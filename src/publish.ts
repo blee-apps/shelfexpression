@@ -53,19 +53,38 @@ export function addPendingCover(key: string, blob: Blob, ext: 'jpg' | 'png' | 'w
   return path;
 }
 
-// Downloads a cover from a book site (through /api/cover, since those sites
-// don't let the browser read their images directly) and resizes it.
-// On a static site there's no /api/cover, so it asks the book site directly,
-// which works for the ones that allow it (like OpenLibrary).
+// Book sites that let the browser read their images directly (they send
+// Access-Control-Allow-Origin). Covers from these skip the cover helper.
+const DIRECT_HOSTS = [/(^|\.)openlibrary\.org$/, /(^|\.)archive\.org$/, /(^|\.)mzstatic\.com$/];
+const allowsDirect = (src: string) => {
+  try { const h = new URL(src).hostname; return DIRECT_HOSTS.some(re => re.test(h)); } catch { return false; }
+};
+
+const fetchDirect = async (src: string): Promise<Blob | null> => {
+  try {
+    const r = await fetch(src, { mode: 'cors', signal: AbortSignal.timeout(15000) });
+    if (r.ok && /^image\//.test(r.headers.get('content-type') || '')) return resizeCover(await r.blob());
+  } catch {}
+  return null;
+};
+
+// Downloads a cover from a book site and resizes it. Apple Books and
+// OpenLibrary covers load straight from the book site. Others (Google Books)
+// go through /api/cover, since those sites don't let the browser read their
+// images. On a static site there's no /api/cover, so it tries direct anyway.
 export async function fetchCover(src: string): Promise<Blob> {
+  if (allowsDirect(src)) {
+    const blob = await fetchDirect(src);
+    if (blob) return blob;
+  }
   let r: Response | null = null;
   try { r = await fetch(`/api/cover?src=${encodeURIComponent(src)}`); } catch {}
   const isImage = r?.ok && /^image\//.test(r.headers.get('content-type') || '');
   if (r && isImage) return resizeCover(await r.blob());
-  try {
-    const direct = await fetch(src, { mode: 'cors', signal: AbortSignal.timeout(15000) });
-    if (direct.ok) return resizeCover(await direct.blob());
-  } catch {}
+  if (!allowsDirect(src)) {
+    const blob = await fetchDirect(src);
+    if (blob) return blob;
+  }
   // No cover helper here (a static site): the page came back instead of JSON.
   const isJson = /json/.test(r?.headers.get('content-type') || '');
   if (!r || !isJson) throw new Error('this site can\u2019t download covers from that source. Upload a photo instead');
