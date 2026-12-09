@@ -446,16 +446,31 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
   const lab = labelFor(L.slotH);
   L = slotLayout(books, box.w, box.h, gap, gap + 6, lab.h, box.h * 0.62);
   const rowGap = gap + 6;
+  // When the covers are sized by the height (few books, square image), the
+  // rows leave room at the sides. Spread the columns into it, just enough for
+  // the longest title or author to fit, keeping `gap` before the next cover.
+  let gapX = gap;
+  const maxCols = Math.max(...L.rows.map(r => r.cols));
+  if (labels && maxCols > 1) {
+    let need = 0;
+    setFont(ctx, lab.t, SANS, 600);
+    for (const b of books) if (!b.decor) need = Math.max(need, ctx.measureText(b.title).width);
+    setFont(ctx, lab.a, SANS, 400);
+    for (const b of books) if (!b.decor) need = Math.max(need, ctx.measureText(b.author).width);
+    const room = (box.w - maxCols * L.slotW) / (maxCols - 1);
+    gapX = Math.max(gap, Math.min(room, need - L.slotW + gap));
+  }
   const total = L.rows.length * (L.slotH + lab.h) + rowGap * (L.rows.length - 1);
   let y = box.y + (box.h - total) / 2;
   for (const row of L.rows) {
-    for (const it of placeRow(books, row, L, box.x, box.w, y, gap)) {
+    for (const it of placeRow(books, row, L, box.x, box.w, y, gapX)) {
       const b = it.b;
       if (b.decor) { drawDecor(ctx, b, it.x, it.y, it.w, it.h, p, false); continue; }
       drawCover(ctx, b.img, it.x, it.y, it.w, it.h, p);
       if (labels) {
         // From the cover's left edge to its slot's right edge.
-        const lw = it.slotX + it.slotW - it.x;
+        // Titles may run into the extra column spacing (never past the image).
+        const lw = Math.min(it.slotX + it.slotW - it.x + gapX - gap, box.x + box.w - it.x);
         ctx.textAlign = 'left';
         setFont(ctx, lab.t, SANS, 600);
         ctx.fillStyle = p.text;
