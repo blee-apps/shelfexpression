@@ -460,7 +460,19 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
     const room = (box.w - maxCols * L.slotW) / (maxCols - 1);
     gapX = Math.max(gap, Math.min(room, need - L.slotW + gap));
   }
-  const total = L.rows.length * (L.slotH + lab.h) + rowGap * (L.rows.length - 1);
+  // A title that still doesn't fit can take a second line, when every row
+  // has height to spare for it.
+  const lineH = lab.t * 1.12;
+  let extra = 0;
+  if (labels) {
+    setFont(ctx, lab.t, SANS, 600);
+    const fitW = L.slotW + gapX - gap;
+    const long = books.some(b => !b.decor && ctx.measureText(b.title).width > fitW);
+    const oneLine = L.rows.length * (L.slotH + lab.h) + rowGap * (L.rows.length - 1);
+    if (long && oneLine + L.rows.length * lineH <= box.h) extra = lineH;
+  }
+  const labH = lab.h + extra;
+  const total = L.rows.length * (L.slotH + labH) + rowGap * (L.rows.length - 1);
   let y = box.y + (box.h - total) / 2;
   for (const row of L.rows) {
     for (const it of placeRow(books, row, L, box.x, box.w, y, gapX)) {
@@ -475,16 +487,19 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
         setFont(ctx, lab.t, SANS, 600);
         ctx.fillStyle = p.text;
         const ty = y + L.slotH + 20;
-        ink(ctx, p, 'text', it.x, ty, lw, lab.t * 1.25 + lab.a * 1.3);
-        ctx.fillText(ellipsize(ctx, b.title, lw), it.x, ty + lab.t * 0.9);
+        const lines = extra ? clampLines(ctx, b.title, lw, 2) : [ellipsize(ctx, b.title, lw)];
+        const down = (lines.length - 1) * lineH;
+        const inkH = lab.t * 1.25 + lab.a * 1.3 + down;
+        ink(ctx, p, 'text', it.x, ty, lw, inkH);
+        lines.forEach((line, i) => ctx.fillText(line, it.x, ty + lab.t * 0.9 + i * lineH));
         setFont(ctx, lab.a, SANS, 400);
         ctx.fillStyle = p.sub;
-        ink(ctx, p, 'sub', it.x, ty, lw, lab.t * 1.25 + lab.a * 1.3);
-        ctx.fillText(ellipsize(ctx, b.author, lw), it.x, ty + lab.t * 1.25 + lab.a * 0.95);
+        ink(ctx, p, 'sub', it.x, ty, lw, inkH);
+        ctx.fillText(ellipsize(ctx, b.author, lw), it.x, ty + lab.t * 1.25 + lab.a * 0.95 + down);
         noInk(ctx);
       }
     }
-    y += L.slotH + lab.h + rowGap;
+    y += L.slotH + labH + rowGap;
   }
 }
 
