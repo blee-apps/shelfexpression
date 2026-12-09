@@ -425,7 +425,9 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
 
         <div className="share-controls" style={{ flex: '1 1 300px', maxWidth: 420, display: 'flex', flexDirection: 'column', gap: 16, paddingBottom: 'env(safe-area-inset-bottom)' }}>
           <Section label="Books" hint={order.some(isTemp) ? 'Dashed ones are just for sharing' : order.length > 1 ? 'Drag to reorder' : undefined}>
-            <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '8px 8px 6px 2px' }}>
+            {/* The books catch every touch for reordering, so the strip keeps a
+                band above and below them where a swipe scrolls it instead. */}
+            <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '18px 8px 18px 2px', margin: '-4px 0 -6px' }}>
               {order.map((b, i) => (
                 <div key={b.id} data-strip={i}
                   onPointerDown={onStripDown(i)} onPointerMove={onStripMove} onPointerUp={onStripUp} onPointerCancel={onStripUp}

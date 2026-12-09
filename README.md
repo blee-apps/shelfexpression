@@ -161,4 +161,4 @@ Choose the full site if you'll update often. The zip suits a shelf you set and f
 
 ## Credits
 
-Made by Brandon Lee ([sangsara.net](https://sangsara.net)). MIT licensed, so use it, change it and make it your own.
+Made by Brandon Lee ([sangsara.net](https://sangsara.net)). Free for non-commercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE): use it, change it and share it for your own shelf, a hobby, a school or a charity, but not to make money. Versions up to 3.18.0 were released under the MIT License.
