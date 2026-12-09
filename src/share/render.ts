@@ -449,14 +449,21 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
   // When the covers are sized by the height (few books, square image), the
   // rows leave room at the sides. Spread the columns into it, just enough for
   // the longest title or author to fit, keeping `gap` before the next cover.
+  // A cover narrower than its slot is centered in it, so its label starts
+  // that much further in.
+  const insetOf = (b: ShareBook) => {
+    const ar = imgRatio(b);
+    return (L.slotW - Math.min(L.slotW, L.slotH * ar)) / 2;
+  };
   let gapX = gap;
   const maxCols = Math.max(...L.rows.map(r => r.cols));
   if (labels && maxCols > 1) {
     let need = 0;
     setFont(ctx, lab.t, SANS, 600);
-    for (const b of books) if (!b.decor) need = Math.max(need, ctx.measureText(b.title).width);
+    for (const b of books) if (!b.decor) need = Math.max(need, ctx.measureText(b.title).width + insetOf(b));
     setFont(ctx, lab.a, SANS, 400);
-    for (const b of books) if (!b.decor) need = Math.max(need, ctx.measureText(b.author).width);
+    for (const b of books) if (!b.decor) need = Math.max(need, ctx.measureText(b.author).width + insetOf(b));
+    need += 2; // a hair of slack so rounding never cuts the last letter
     const room = (box.w - maxCols * L.slotW) / (maxCols - 1);
     gapX = Math.max(gap, Math.min(room, need - L.slotW + gap));
   }
@@ -467,7 +474,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
   if (labels) {
     setFont(ctx, lab.t, SANS, 600);
     const fitW = L.slotW + gapX - gap;
-    const long = books.some(b => !b.decor && ctx.measureText(b.title).width > fitW);
+    const long = books.some(b => !b.decor && ctx.measureText(b.title).width + insetOf(b) > fitW);
     const oneLine = L.rows.length * (L.slotH + lab.h) + rowGap * (L.rows.length - 1);
     if (long && oneLine + L.rows.length * lineH <= box.h) extra = lineH;
   }
