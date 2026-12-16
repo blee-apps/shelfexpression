@@ -764,18 +764,17 @@ function drawFloating(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pale
   const L = slotLayout(books, inner.w, inner.h, FL_GAP, FL_PITCH, 0, inner.h * 0.55);
   const total = (L.slotH + FL_PITCH) * L.rows.length - FL_PITCH;
   let y = inner.y + (inner.h - total) / 2;
-  // The eye is above the shelves, so every plank shows its top, a little more
-  // of it the lower the plank sits.
-  const vx = W / 2, vy = -H * 1.1;
-  const f = (L.slotW * 0.2) / (H / 2 - vy);
+  // Seen a little from above: each plank's top shows, and its sides run back
+  // and in toward the wall, so the back edge is shorter than the front.
+  const depth = Math.max(16, Math.round(L.slotW * 0.2));
+  const tuck = depth * 0.95;
   const thick = Math.max(18, Math.round(L.slotW * 0.1));
   const px0 = box.x + 6, px1 = box.x + box.w - 6;
+  const GRAIN = 0.3;
   for (const row of L.rows) {
-    const front = Math.round(y + L.slotH + (L.slotW * 0.2) * 0.4);
-    const depth = (front - vy) * f;
+    const front = Math.round(y + L.slotH + depth * 0.4);
     const back = front - depth;
-    const bx0 = px0 + (vx - px0) * (depth / (front - vy));
-    const bx1 = px1 + (vx - px1) * (depth / (front - vy));
+    const bx0 = px0 + tuck, bx1 = px1 - tuck;
 
     // Soft shadow on the wall under the plank.
     ctx.save();
@@ -791,7 +790,7 @@ function drawFloating(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pale
     ctx.beginPath();
     ctx.moveTo(bx0, back); ctx.lineTo(bx1, back); ctx.lineTo(px1, front); ctx.lineTo(px0, front); ctx.closePath();
     ctx.clip();
-    wood(ctx, px0, back, px1 - px0, depth + 1, C.top, 'h');
+    wood(ctx, px0, back, px1 - px0, depth + 1, C.top, 'h', GRAIN);
     const tg = ctx.createLinearGradient(0, back, 0, front);
     tg.addColorStop(0, dark ? 'rgba(0,0,0,0.45)' : 'rgba(90,55,25,0.32)');
     tg.addColorStop(0.5, 'rgba(0,0,0,0.06)');
@@ -801,7 +800,7 @@ function drawFloating(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pale
     ctx.restore();
 
     // Front face, with a bright edge where it meets the top.
-    wood(ctx, px0, front, px1 - px0, thick, C.face, 'h');
+    wood(ctx, px0, front, px1 - px0, thick, C.face, 'h', GRAIN);
     vgrad(ctx, px0, front, px1 - px0, thick, [[0, 'rgba(255,255,255,0.06)'], [1, dark ? 'rgba(0,0,0,0.35)' : 'rgba(80,45,15,0.22)']]);
     ctx.fillStyle = C.edge;
     ctx.fillRect(px0, front, px1 - px0, 1.5);
@@ -973,13 +972,14 @@ function grain(dir: 'h' | 'v'): HTMLCanvasElement {
   grainCache[dir] = out;
   return out;
 }
-function wood(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string, dir: 'h' | 'v') {
+function wood(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string, dir: 'h' | 'v', strength = 1) {
   if (w <= 0 || h <= 0) return;
   ctx.fillStyle = color;
   ctx.fillRect(x, y, w, h);
   const pat = ctx.createPattern(grain(dir), 'repeat');
   if (!pat) return;
   ctx.save();
+  ctx.globalAlpha *= strength;
   pat.setTransform?.(new DOMMatrix().translate(x * 0.37, y * 0.61));
   ctx.fillStyle = pat;
   ctx.fillRect(x, y, w, h);
