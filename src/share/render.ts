@@ -368,6 +368,9 @@ function packRows(books: ShareBook[], cols: number): SlotRow[] {
 // Picks the number of columns that makes the slots (and so the books) biggest
 // within the box.
 let FORCE_COLS = 0;
+// Full Vitsoe wall: 1 = tracks and books only, 2 = shelves only, run edge to
+// edge, so neighboring units' shelves don't overlap at the tracks.
+let WALL_PASS = 0;
 function slotLayout(books: ShareBook[], boxW: number, boxH: number, gap: number, rowGap: number, extraPerRow: number, maxSlotH: number): SlotLayout {
   let best: SlotLayout | null = null;
   const n = books.length;
@@ -554,17 +557,28 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   const lc = layer.getContext('2d')!;
   const drawWall = (target: CanvasRenderingContext2D, top: number) => {
     FORCE_COLS = BAY;
+    // Vitsoe: one continuous run of shelves across the whole wall, drawn
+    // after every unit's tracks so the shelves sit in front of them.
+    const shelfCanvas = document.createElement('canvas');
+    shelfCanvas.width = layout === 'shelf' ? target.canvas.width : 1; shelfCanvas.height = layout === 'shelf' ? target.canvas.height : 1;
+    const shelfLayer = shelfCanvas.getContext('2d')!;
+    let shelvesDone = false;
+    if (layout === 'shelf') WALL_PASS = 1;
     try {
       for (let k = 0; k < nb; k++) {
         const box = { x: x0 + k * step, y: top, w: bayW, h: bh };
         if (box.x > W + 200 || box.x + bayW < -200) continue;
         const sub: ShareBook[] = [];
         for (let r = 0; r < R; r++) for (let c = 0; c < BAY; c++) { const b = grid[r * C + k * BAY + c]; if (b) sub.push(b); }
-        if (layout === 'shelf') drawShelf(target, sub, p, box, W, H);
+        if (layout === 'shelf') {
+          drawShelf(target, sub, p, box, W, H);
+          if (!shelvesDone) { WALL_PASS = 2; drawShelf(shelfLayer, sub, p, box, W, H); WALL_PASS = 1; shelvesDone = true; }
+        }
         else if (layout === 'billy') drawBilly(target, sub, p, box, W);
         else drawAthenaeum(target, sub, p, box, W);
       }
-    } finally { FORCE_COLS = 0; }
+      if (shelvesDone) target.drawImage(shelfCanvas, 0, 0);
+    } finally { FORCE_COLS = 0; WALL_PASS = 0; }
   };
   // Measure first: books centered on their area, unless they're taller than
   // it, in which case they start just below the heading and the overflow
@@ -740,11 +754,11 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
     ctx.fillStyle = dark ? 'rgba(0,0,0,0.45)' : 'rgba(40,42,46,0.32)';
     for (let sy = 16; sy < H; sy += 22) ctx.fillRect(x + TRACK / 2 - 1.5, sy, 3, 10);
   };
-  track(xL);
-  track(xR);
+  if (WALL_PASS !== 2) { track(xL); track(xR); }
 
-  const sx = xL - 6, sw = xR + TRACK + 6 - sx;
+  const sx = WALL_PASS === 2 ? 0 : xL - 6, sw = WALL_PASS === 2 ? W : xR + TRACK + 6 - sx;
   for (const row of rows) {
+    if (WALL_PASS !== 1) {
     const lip = Math.round(Math.min(LIP_MAX, Math.max(22, L.slotH * 0.08)));
     const surface = Math.round(lip * 0.4);
     const top = y + L.slotH - Math.round(surface * 0.55);
@@ -777,11 +791,12 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
     }
     ctx.fillStyle = fg;
     ctx.fillRect(sx, face, sw, lip);
+    }
 
-    for (const it of placeRow(books, row, L, inner.x, inner.w, y, gap)) {
+    if (WALL_PASS !== 2) for (const it of placeRow(books, row, L, inner.x, inner.w, y, gap)) {
       if (it.b.ghost) continue;
       if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true); continue; }
-      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark);
+      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark, true);
     }
     y += L.slotH + reserve;
   }
@@ -855,15 +870,32 @@ function drawLedge(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
 
 // A book standing on a shelf: a tight contact shadow where it stands, and a
 // soft one on the back behind it (up and to the side, so it doesn't float).
-function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, dark: boolean) {
+function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, dark: boolean, topLit = false) {
   const standing: CoverDraw = (c, bx, by, bw, bh) => {
     c.fillStyle = `rgba(0,0,0,${dark ? 0.5 : 0.22})`;
     c.fillRect(bx + 1, by + bh - 1, bw - 2, 3);
     c.save();
-    c.shadowColor = `rgba(0,0,0,${dark ? 0.45 : 0.14})`;
-    c.shadowBlur = Math.max(12, bw * 0.07);
-    c.shadowOffsetX = 5;
-    c.shadowOffsetY = -4;
+    if (topLit) {
+      // Vitsoe: lit from above, so the wall shadow is gone at the top edge
+      // and pools toward the base, matching the site.
+      const blur = Math.max(14, bw * 0.08), pad = Math.ceil(blur * 2) + 8;
+      const sc = document.createElement('canvas');
+      sc.width = Math.ceil(bw + pad * 2); sc.height = Math.ceil(bh + pad * 2);
+      const s = sc.getContext('2d')!;
+      s.shadowColor = `rgba(0,0,0,${dark ? 0.7 : 0.3})`;
+      s.shadowBlur = blur; s.shadowOffsetX = 10000 + 5; s.shadowOffsetY = 2;
+      s.fillStyle = '#000'; s.fillRect(pad - 10000, pad, bw, bh);
+      s.globalCompositeOperation = 'destination-in';
+      const g = s.createLinearGradient(0, pad, 0, pad + bh);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.35, 'rgba(0,0,0,0.15)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+      s.fillStyle = g; s.fillRect(0, 0, sc.width, sc.height);
+      c.drawImage(sc, bx - pad, by - pad);
+    } else {
+      c.shadowColor = `rgba(0,0,0,${dark ? 0.45 : 0.14})`;
+      c.shadowBlur = Math.max(12, bw * 0.07);
+      c.shadowOffsetX = 5;
+      c.shadowOffsetY = -4;
+    }
     if (img) c.drawImage(img, bx, by, bw, bh);
     else { c.fillStyle = 'rgba(128,128,128,0.25)'; c.fillRect(bx, by, bw, bh); }
     c.restore();
