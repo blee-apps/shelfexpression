@@ -4,7 +4,7 @@
 // pick, using the same search as Add book.
 import { useMemo, useRef, useState } from 'react';
 import { X, Upload, Check, Search } from 'lucide-react';
-import { Book } from './books';
+import { Book, normRating } from './books';
 import { searchBooks } from './bookSearch';
 import { addPendingCover, fetchCover } from './publish';
 
@@ -59,7 +59,8 @@ export function readGoodreads(text: string): GoodreadsRow[] {
       author: get(r, 'author').replace(/\s+/g, ' '),
       isbn: isbn13 || isbn10,
       year,
-      rating: parseInt(get(r, 'my rating'), 10) || 0,
+      // Goodreads allows quarter stars now; round to the nearest half.
+      rating: normRating(get(r, 'my rating')) ?? 0,
       shelf: get(r, 'exclusive shelf') || 'read',
       dateRead: get(r, 'date read'),
       dateAdded: get(r, 'date added'),
@@ -200,6 +201,7 @@ export default function GoodreadsImport({ existing, freeSlots, slotCount, gbKey,
       synopsis: synopses[i],
       gr: b.grId,
       mult: 1.0,
+      rating: b.rating || undefined,
       coverUrl: covers[i],
     })));
   };
@@ -293,7 +295,7 @@ export default function GoodreadsImport({ existing, freeSlots, slotCount, gbKey,
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: 'block', fontSize: '0.88rem', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.title}</span>
                     <span style={{ display: 'block', fontSize: '0.75rem', color: '#888', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {b.author}{b.year ? ` \u00b7 ${b.year}` : ''}{b.rating ? ` \u00b7 ${'\u2605'.repeat(b.rating)}` : ''}
+                      {b.author}{b.year ? ` \u00b7 ${b.year}` : ''}{b.rating ? ` \u00b7 ${'\u2605'.repeat(Math.floor(b.rating))}${b.rating % 1 ? '\u00bd' : ''}` : ''}
                     </span>
                   </span>
                   {already && <span style={{ flexShrink: 0, fontSize: '0.7rem', color: '#888' }}>On shelf</span>}

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X, Share2, Download, GripVertical, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { zipSync } from 'fflate';
-import { isDecor, WEAR, type Book } from '../books';
+import { isDecor, normRating, WEAR, type Book } from '../books';
 import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
 import { decorDefOf } from '../decor';
 import { renderShare, morphShare, coverColor, setSharePhoto, hasSharePhoto, panPhoto, SIZES, DEFAULT_OPTIONS, ShareOptions, ShareBook, ShareLayout, ShareBg, ShareSize } from './render';
@@ -14,8 +14,11 @@ const MAX_ITEMS = 12;
 // Books and decorations added just for sharing. They last while the page is
 // open (so going back to pick more books keeps them), and are never saved.
 let sessionExtras: Book[] = [];
+// Edits to shelf books, made for the share image only (by id). Your shelf
+// never sees them; they last as long as the extras do.
+const sessionEdits = new Map<string, Book>();
 // Leaving Share Studio altogether lets them go.
-export const clearShareExtras = () => { sessionExtras = []; };
+export const clearShareExtras = () => { sessionExtras = []; sessionEdits.clear(); };
 
 // Carousel: after the main image, one feature slide for each book.
 // Every feature slide shares one background: each book's own cover color,
@@ -72,7 +75,8 @@ interface Props {
 }
 
 export default function ShareStudio({ books, loadCover, footer, onFooterChange, onClose, toast, gbKey, summarize }: Props) {
-  const [order, setOrder] = useState<Book[]>(() => [...books, ...sessionExtras].slice(0, MAX_ITEMS));
+  const [order, setOrder] = useState<Book[]>(() => [...books.map(b => sessionEdits.get(b.id) ?? b), ...sessionExtras].slice(0, MAX_ITEMS));
+  const [editing, setEditing] = useState<Book | null>(null);
   const [adding, setAdding] = useState(false);
   const [carousel, setCarouselState] = useState<Carousel>(loadCarousel);
   const setCarousel = (patch: Partial<Carousel>) => setCarouselState(prev => {
@@ -157,7 +161,8 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       const entries = await Promise.all(missing.map(async b => [b.id,
         // Built-in decorations load like any other; your own temporary things
         // come from the picture you just picked.
-        await (isTemp(b) && (isDecor(b) ? b.decor === 'custom' : true) ? loadDirect(isDecor(b) ? b.src : b.coverUrl) : loadCover(b)).catch(() => null)] as const));
+        // So does a cover you picked while editing a shelf book.
+        await ((isTemp(b) && (isDecor(b) ? b.decor === 'custom' : true)) || b.coverUrl?.startsWith('blob:') ? loadDirect(isDecor(b) ? b.src : b.coverUrl) : loadCover(b)).catch(() => null)] as const));
       setImgs(prev => { const next = new Map(prev); entries.forEach(([id, img]) => next.set(id, img)); return next; });
       setBusy(false);
     })();
@@ -181,9 +186,11 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const coverOf = (b: Book) => (opts.wear !== 'off' && !isDecor(b) && worn.get(`${b.id}|${opts.wear}`)) || imgs.get(b.id) || null;
 
   const shareBooks: ShareBook[] = order.map(b => ({
-    title: b.title, author: b.author, year: b.year, synopsis: b.synopsis, img: coverOf(b),
+    title: b.title, author: b.author, year: b.year, synopsis: b.synopsis, rating: normRating(b.rating), img: coverOf(b),
     decor: decorHeight(b),
   }));
+  // The ratings switch only shows when some book has a rating.
+  const anyRated = order.some(b => !isDecor(b) && normRating(b.rating));
   // Carousel slides: the main image, then a feature for each book in it.
   const features = order.filter(b => !isDecor(b));
   const single = order.length === 1;
@@ -197,6 +204,27 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const slideCount = featureSet ? features.length : carouselOn ? 1 + features.length : 1;
   const current = Math.min(slide, slideCount - 1);
   const photoOn = photoOK && opts.bg === 'photo' && current === 0 && hasSharePhoto();
+
+  // Swiping the preview moves between slides, like the arrows below it. Not
+  // while your own photo is the background, where dragging moves the photo.
+  // touchAction 'pan-y' lets a mostly vertical drag scroll the page; a
+  // sideways drag past 50px changes slide on release. No pointer capture,
+  // which would stop the page scrolling.
+  const swipeOn = slideCount > 1 && !photoOn;
+  const swipe = useRef<{ x: number; y: number; id: number } | null>(null);
+  const onSwipeDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    swipe.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  };
+  const onSwipeUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const sw = swipe.current;
+    swipe.current = null;
+    if (!sw || sw.id !== e.pointerId) return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy)) {
+      setSlide(prev => dx < 0 ? (prev + 1) % slideCount : (prev - 1 + slideCount) % slideCount);
+    }
+  };
+  const onSwipeCancel = () => { swipe.current = null; };
 
   const tintIndex = Math.max(0, order.findIndex(b => b.id === tintId));
   const tintBook = order[tintIndex];
@@ -228,7 +256,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       return;
     }
     const prev = lastDrawn.current;
-    const same = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => x.img === b[i].img && x.title === b[i].title);
+    const same = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => x.img === b[i].img && x.title === b[i].title && x.author === b[i].author && x.year === b[i].year && x.synopsis === b[i].synopsis && x.rating === b[i].rating);
     // Nothing that shows has changed (a re-render): leave the canvas, and any
     // glide in progress, alone.
     if (prev && JSON.stringify(prev.opts) === JSON.stringify(next) && prev.tint === String(tint) && same(prev.books, shareBooks)) return;
@@ -328,12 +356,17 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     }
     downloadFile(file, file.name);
   };
-  const shareAll = async () => {
-    if (!outputs) return;
-    try { await navigator.share({ files: outputs.map(o => o.file) }); }
-    catch (e: any) { if (e?.name !== 'AbortError') toast('Couldn\u2019t open sharing. Save them one by one instead.'); }
+  // Several images: share them all from the title bar, without opening the
+  // images screen. Makes the files first, like openOutputs does.
+  const shareAllImages = async () => {
+    setExporting(true);
+    const files = await allFiles();
+    setExporting(false);
+    if (!files.length) return;
+    try { await navigator.share({ files }); }
+    catch (e: any) { if (e?.name !== 'AbortError') toast('Couldn\u2019t open sharing. Save them from the images screen instead.'); }
   };
-  // On a computer, all of them at once come as one zip, in slide order.
+  // All of them at once as one zip, in slide order.
   const zipAll = () => {
     if (!outputs) return;
     Promise.all(outputs.map(async o => [o.file.name, new Uint8Array(await o.file.arrayBuffer())] as const)).then(list => {
@@ -358,14 +391,22 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     catch (e: any) { if (e?.name !== 'AbortError') { toast('Couldn\u2019t open sharing, so the image was downloaded.'); download(); } }
   };
 
-  // Drag to reorder in the book strip.
+  // Drag to reorder in the book strip; a tap (pressed and released without
+  // moving) opens a book to edit it for this image instead.
   const dragIdx = useRef<number | null>(null);
+  const stripStart = useRef<{ x: number; y: number } | null>(null);
+  const stripDragged = useRef(false);
   const onStripDown = (i: number) => (e: React.PointerEvent) => {
     dragIdx.current = i;
+    stripStart.current = { x: e.clientX, y: e.clientY };
+    stripDragged.current = false;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
   const onStripMove = (e: React.PointerEvent) => {
     if (dragIdx.current === null) return;
+    const st = stripStart.current;
+    if (st && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 8) stripDragged.current = true;
+    if (!stripDragged.current) return;
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-strip]') as HTMLElement | null;
     const to = el ? Number(el.dataset.strip) : -1;
     const from = dragIdx.current;
@@ -373,8 +414,38 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     setOrder(prev => { const next = [...prev]; const [m] = next.splice(from, 1); next.splice(to, 0, m); return next; });
     dragIdx.current = to;
   };
-  const onStripUp = () => { dragIdx.current = null; };
-  const removeBook = (id: string) => setOrder(prev => prev.filter(b => b.id !== id));
+  const onStripCancel = () => {
+    dragIdx.current = null;
+    stripStart.current = null;
+    stripDragged.current = false;
+  };
+  const onStripUp = (i: number) => () => {
+    const wasDrag = stripDragged.current;
+    onStripCancel();
+    const b = order[i];
+    if (!wasDrag && b && !isDecor(b)) setEditing(b);
+  };
+  const removeBook = (id: string) => {
+    const gone = order.find(b => b.id === id);
+    if (gone?.coverUrl?.startsWith('blob:')) URL.revokeObjectURL(gone.coverUrl);
+    sessionEdits.delete(id);
+    setOrder(prev => prev.filter(b => b.id !== id));
+  };
+  // An edit changes the book in place (same id, same spot) for this image
+  // only. Shelf books keep their edit for the visit; your shelf never sees it.
+  const saveEdit = (saved: Book) => {
+    const old = order.find(b => b.id === saved.id);
+    if (old && old.coverUrl !== saved.coverUrl) {
+      // The cover changed: drop the old picture so the new one loads.
+      requested.current.delete(saved.id);
+      setImgs(prev => { const next = new Map(prev); next.delete(saved.id); return next; });
+      setWorn(prev => { const next = new Map(prev); [...next.keys()].filter(k => k.startsWith(`${saved.id}|`)).forEach(k => next.delete(k)); return next; });
+      if (old.coverUrl?.startsWith('blob:')) URL.revokeObjectURL(old.coverUrl);
+    }
+    if (!isTemp(saved)) sessionEdits.set(saved.id, saved);
+    setOrder(prev => prev.map(b => b.id === saved.id ? saved : b));
+    setEditing(null);
+  };
   const addItem = (b: Book) => setOrder(prev => prev.length < MAX_ITEMS ? [...prev, b] : prev);
   const close = () => {
     sessionExtras = order.filter(isTemp);
@@ -394,8 +465,11 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
         <span style={{ fontSize: '0.75rem', color: '#999' }}>{order.length} {order.length === 1 ? 'book' : 'books'}</span>
         <div style={{ flex: 1 }} />
         {canShareFiles && !carouselOn && <button onClick={download} style={btn(true)} title="Download"><Download size={15} /></button>}
-        <button onClick={carouselOn ? openOutputs : canShareFiles ? share : download} style={{ ...btn(false), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length}>
-          {carouselOn ? <><Download size={14} /> Save {slideCount} images</> : canShareFiles ? <><Share2 size={14} /> Share</> : <><Download size={14} /> Download</>}
+        {canShareFiles && carouselOn && <button onClick={openOutputs} style={{ ...btn(true), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length} title="Save" aria-label="Save images"><Download size={15} /></button>}
+        <button onClick={carouselOn ? (canShareFiles ? shareAllImages : openOutputs) : canShareFiles ? share : download} style={{ ...btn(false), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length}>
+          {carouselOn
+            ? (canShareFiles ? <><Share2 size={14} /> Share {slideCount} images</> : <><Download size={14} /> Save {slideCount} images</>)
+            : canShareFiles ? <><Share2 size={14} /> Share</> : <><Download size={14} /> Download</>}
         </button>
       </div>
 
@@ -404,11 +478,14 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
           <div style={{ position: 'relative', lineHeight: 0 }}>
             <canvas ref={canvasRef} width={size.w} height={size.h}
               {...(photoOn ? { onPointerDown: onPhotoDown, onPointerMove: onPhotoMove, onPointerUp: onPhotoUp, onPointerCancel: onPhotoUp,
-              } : {})}
+              } : swipeOn ? { onPointerDown: onSwipeDown, onPointerUp: onSwipeUp, onPointerCancel: onSwipeCancel } : {})}
               style={{ maxWidth: '100%', maxHeight: 'min(74vh, 900px)', width: 'auto', height: 'auto', aspectRatio: `${size.w} / ${size.h}`, borderRadius: 6, boxShadow: '0 8px 30px rgba(0,0,0,0.12)', background: '#fff',
-                ...(photoOn ? { cursor: drag.current ? 'grabbing' : 'grab', touchAction: 'none' } : {}) }} />
+                ...(photoOn ? { cursor: drag.current ? 'grabbing' : 'grab', touchAction: 'none' } : swipeOn ? { cursor: 'grab', touchAction: 'pan-y' } : {}) }} />
             {busy && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: '#999', lineHeight: 1.4 }}>Loading covers…</div>}
-            {!busy && !order.length && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: '#999', lineHeight: 1.4 }}>Add a book to begin</div>}
+            {!busy && !order.length && <button onClick={() => setAdding(true)} aria-label="Add a book" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', lineHeight: 0 }}>
+              <span style={{ fontSize: 13, color: '#999', lineHeight: 1.4 }}>Add a book to begin</span>
+              <Plus size={20} style={{ color: '#999' }} />
+            </button>}
             {slideCount > 1 && (
               <div className="share-slides" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 10, lineHeight: 1 }}>
                 <button onClick={() => setSlide((current - 1 + slideCount) % slideCount)} style={navBtn} aria-label="Previous slide"><ChevronLeft size={16} /></button>
@@ -424,13 +501,13 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
         </div>
 
         <div className="share-controls" style={{ flex: '1 1 300px', maxWidth: 420, display: 'flex', flexDirection: 'column', gap: 16, paddingBottom: 'env(safe-area-inset-bottom)' }}>
-          <Section label="Books" hint={order.some(isTemp) ? 'Dashed ones are just for sharing' : order.length > 1 ? 'Drag to reorder' : undefined}>
+          <Section label="Books" hint={!order.length ? undefined : order.length > 1 ? 'Tap to edit \u00b7 Drag to reorder' : 'Tap to edit'}>
             {/* The books catch every touch for reordering, so the strip keeps a
                 band above and below them where a swipe scrolls it instead. */}
             <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '18px 8px 18px 2px', margin: '-4px 0 -6px' }}>
               {order.map((b, i) => (
                 <div key={b.id} data-strip={i}
-                  onPointerDown={onStripDown(i)} onPointerMove={onStripMove} onPointerUp={onStripUp} onPointerCancel={onStripUp}
+                  onPointerDown={onStripDown(i)} onPointerMove={onStripMove} onPointerUp={onStripUp(i)} onPointerCancel={onStripCancel}
                   style={{ position: 'relative', flexShrink: 0, width: 54, touchAction: 'none', cursor: order.length > 1 ? 'grab' : 'default', userSelect: 'none',
                     ...(isTemp(b) ? { outline: '1.5px dashed #8a8a8a', outlineOffset: 3, borderRadius: 3 } : {}) }}>
                   {isDecor(b) ? (
@@ -443,7 +520,10 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                       {imgs.get(b.id) && <img src={imgs.get(b.id)!.src} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }} />}
                     </div>
                   )}
-                  {(order.length > 1 || isTemp(b)) && (
+                  {/* Books are removed from their edit sheet (tapping a cover opens
+                      it, and a corner X was too easy to hit by accident).
+                      Decorations have nothing to edit, so they keep the X. */}
+                  {isDecor(b) && (
                     <button onPointerDown={e => e.stopPropagation()} onClick={() => removeBook(b.id)} aria-label={`Remove ${b.title}`}
                       style={{ position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, border: 'none', background: '#1a1a1a', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, cursor: 'pointer' }}>
                       <X size={12} />
@@ -491,11 +571,13 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
                 items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
               <Toggle label="Show synopsis" checked={opts.synopsis} onChange={v => set('synopsis', v)} />
+              {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
             </Section>
           )}
           {layout === 'grid' && (
             <Section label="Grid">
               <Toggle label="Show titles and authors" checked={opts.titles} onChange={v => set('titles', v)} />
+              {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
             </Section>
           )}
 
@@ -576,6 +658,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                     </label>
                   </div>
                   <Toggle label="Show synopsis" checked={carousel.synopsis} onChange={v => setCarousel({ synopsis: v })} />
+                  {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
                   <div style={{ marginTop: 10 }}>
                     <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
                       items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
@@ -612,13 +695,11 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
             <button onClick={closeOutputs} style={btn(true)} aria-label="Back to editing"><ChevronLeft size={16} /></button>
             <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{outputs.length} images</span>
             <div style={{ flex: 1 }} />
-            {canShareFiles
-              ? <button onClick={shareAll} style={btn(false)}><Share2 size={14} /> Share all</button>
-              : <button onClick={zipAll} style={btn(false)}><Download size={14} /> Download all (zip)</button>}
+            <button onClick={zipAll} style={btn(false)}><Download size={14} /> Download as .zip</button>
           </div>
           <div style={{ flex: 1, overflowY: 'auto', padding: 16, paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
             <div style={{ fontSize: 13, color: '#888', textAlign: 'center', marginBottom: 14, lineHeight: 1.4 }}>
-              In carousel order. {canShareFiles ? 'Save opens the share sheet, where you can tap Save Image.' : 'Save downloads that image.'}
+              In carousel order. {canShareFiles ? 'Save opens the share sheet, where you can tap Save Image.' : 'Save downloads that image.'} Or get them all as one zip.
             </div>
             <div className="share-outputs-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16, maxWidth: 1100, margin: '0 auto' }}>
               {outputs.map((o, i) => (
@@ -636,6 +717,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       )}
 
       {adding && <AddForShare gbKey={gbKey} summarize={summarize} onAdd={addItem} onClose={() => setAdding(false)} toast={toast} />}
+      {editing && <AddForShare gbKey={gbKey} summarize={summarize} editBook={editing} currentCover={imgs.get(editing.id)?.src} onAdd={addItem} onSave={saveEdit} onDelete={removeBook} onClose={() => setEditing(null)} toast={toast} />}
 
       <style>{`
         @media (max-width: 700px) {
@@ -644,7 +726,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
           .share-preview { position: static !important; flex: none !important; height: auto !important; align-self: stretch !important; padding: 12px; }
           .share-preview canvas { max-height: 42vh !important; }
           .share-controls { max-width: none !important; flex: 1 1 auto !important; min-height: 0; overflow-y: auto; padding: 12px 12px max(16px, env(safe-area-inset-bottom)) !important; gap: 12px !important; }
-          .share-studio input, .share-add input, .share-add textarea { font-size: 16px !important; }
+          .share-studio input, .share-add input, .share-add textarea:not(.cover-title-input):not(.cover-author-input) { font-size: 16px !important; }
           .share-slides { margin-top: 6px !important; }
           .share-outputs-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 10px !important; }
         }

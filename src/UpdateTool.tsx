@@ -1,8 +1,9 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { X, Search, Copy, GripVertical, Upload, RotateCw, ChevronLeft, ChevronRight, Sparkles, Plus, Share2, ClipboardPaste, Globe, PenLine, Flower2, AlertTriangle, ImagePlus, Minus, ArrowUpCircle, ChevronDown, BookDown } from 'lucide-react';
+import { X, Search, Copy, GripVertical, Upload, RotateCw, ChevronLeft, ChevronRight, Sparkles, Plus, Share2, ClipboardPaste, Globe, PenLine, Flower2, AlertTriangle, ImagePlus, Minus, ArrowUpCircle, ChevronDown, BookDown, ExternalLink } from 'lucide-react';
 import { coverCache, fetchingSet, aspectRatioCache } from '../digital_bookshelf';
 import { WEAR_OPTIONS, isWear, type Wear } from './wear';
-import { Book, SHELF_STYLE, ShelfStyle, COLOR_MODE, WEAR, ColorMode, SHARE_FOOTER, SORT_ORDER, SortOrder, isSortOrder, isDecor, decorBook, decorFromRaw, decorEntry } from './books';
+import { StarPicker } from './Stars';
+import { Book, normRating, SHELF_STYLE, ShelfStyle, COLOR_MODE, WEAR, ColorMode, SHARE_FOOTER, SORT_ORDER, SortOrder, isSortOrder, isDecor, decorBook, decorFromRaw, decorEntry } from './books';
 import { DECOR_CATALOGUE, decorById, decorDefOf, customDecor, CUSTOM_DECOR, CUSTOM_HEIGHT, CUSTOM_LABEL, BOOK_ASPECT, DecorDef, PHOTO_FRAME, customMaxHeight } from './decor';
 import { prepareDecorImage, loadPhoto, loadFrame, drawFramed, framedDecor, FramePlace } from './decorUpload';
 import { panFill } from './photoFill';
@@ -17,6 +18,7 @@ import { getToken } from './github';
 import { pendingCovers, coverSrc, addPendingCover, fetchCover, resizeCover, describeChanges, publish, PublishError, PublishResult,
   markCoversPublished, canonicalShelf, fetchLatestShelf, fetchPublishedCover, deployStatus, testPreviewStatus, TestPreview, Deploy, Draft, loadDraft, saveDraft, clearDraft, restoreDraftCovers } from './publish';
 import { searchBooks, measureImage, BookResult, CoverCandidate } from './bookSearch';
+import { AI_PROMPT, SHORTCUT_URL } from './aiPrompt';
 
 interface Props {
   onClose: () => void;
@@ -160,6 +162,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
   const [editIsbn, setEditIsbn] = useState('');
   const [editGr, setEditGr] = useState('');
   const [editSynopsis, setEditSynopsis] = useState('');
+  const [editRating, setEditRating] = useState<number | undefined>(undefined);
   const [synopsisOptions, setSynopsisOptions] = useState<string[]>([]);
   const [synopsisIndex, setSynopsisIndex] = useState(0);
   const [summarizing, setSummarizing] = useState(false);
@@ -356,6 +359,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
           id: String(b.id ?? ''), isbn: String(b.isbn ?? ''), title: String(b.title ?? ''), author: String(b.author ?? ''),
           year: Number(b.year) || 0, synopsis: String(b.synopsis ?? ''), gr: String(b.gr ?? ''), mult: 1.0,
           coverUrl: b.coverUrl || undefined, coverLocked: b.coverLocked === true || undefined,
+          rating: normRating(b.rating),
         })), quiet);
         applyMeta(data);
         return;
@@ -602,6 +606,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     setEditIsbn(book?.isbn || '');
     setEditGr(book?.gr || '');
     setEditSynopsis(book?.synopsis || '');
+    setEditRating(normRating(book?.rating));
     setSynopsisOptions([]);
     setSynopsisIndex(0);
     setSearchQuery(book?.title || '');
@@ -678,6 +683,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         // Keep the existing cover unless a different one was picked.
         coverUrl: coverUrl || '',
         coverLocked: locked || undefined,
+        rating: editRating,
       };
       // A new book goes in at the top and pushes the rest down.
       if (isNew) return compact([saved, ...prev]);
@@ -743,13 +749,30 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${orKey}` },
       body: JSON.stringify({
         model: selectedModel,
-        messages: [{ role: 'user', content: `Summarize this book synopsis in 2-3 short, punchy sentences. Keep it tight — avoid long clauses, elaborate phrasing, and unnecessary detail. Preserve the key details and tone:\n\n${text}` }],
+        messages: [{ role: 'user', content: `${AI_PROMPT}\n\n${text}` }],
       }),
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const out = (await r.json())?.choices?.[0]?.message?.content;
     if (!out) throw new Error('empty');
     return String(out).trim();
+  };
+
+  // "Summarize with an AI tool": the prompt and synopsis to copy into any AI
+  // app. After copying, the panel closes and Paste pulses, showing where the
+  // shortened synopsis goes.
+  const [aiOpen, setAiOpen] = useState(false);
+  const [pastePulse, setPastePulse] = useState(false);
+  const aiTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (aiTimer.current) window.clearTimeout(aiTimer.current); }, []);
+  const copyAiPrompt = async () => {
+    const text = editSynopsis.trim() ? `${AI_PROMPT}\n\n${editSynopsis.trim()}` : AI_PROMPT;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(editSynopsis.trim() ? 'Prompt and synopsis copied.' : 'Prompt copied.');
+      if (aiTimer.current) window.clearTimeout(aiTimer.current);
+      aiTimer.current = window.setTimeout(() => { aiTimer.current = null; setAiOpen(false); setPastePulse(true); }, 1000);
+    } catch { showToast('Couldn\u2019t copy. Select the text and copy it instead.'); }
   };
 
   const summarizeSynopsis = async () => {
@@ -761,7 +784,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${orKey}` },
         body: JSON.stringify({
           model: selectedModel,
-          messages: [{ role: 'user', content: `Summarize this book synopsis in 2-3 short, punchy sentences. Keep it tight — avoid long clauses, elaborate phrasing, and unnecessary detail. Preserve the key details and tone:\n\n${editSynopsis}` }],
+          messages: [{ role: 'user', content: `${AI_PROMPT}\n\n${editSynopsis}` }],
         }),
       });
       if (!r.ok) {
@@ -845,6 +868,8 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         year: Number(book.year) || 0, synopsis: book.synopsis || '', gr: book.gr || '',
       };
       if (book.coverUrl) entry.coverUrl = book.coverUrl;
+      const rating = normRating(book.rating);
+      if (rating) entry.rating = rating;
       return entry;
     });
     // useVitsoeShelf stays for older builds; Billy is a Vitsoe-style layout.
@@ -1903,6 +1928,9 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                 )}
               </div>
 
+              <label style={labelStyle}>Your rating <span style={{ fontWeight: 400, color: '#aaa' }}>(optional)</span></label>
+              <StarPicker value={editRating} onChange={setEditRating} size={24} />
+
               <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
                 <label style={labelStyle}>Synopsis</label>
                 <div style={{ display: 'flex', gap: 5 }}>
@@ -1916,7 +1944,8 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                   </button>
                 )}
                 {/* iOS shows a small Paste bubble to tap the first time, to allow it. */}
-                <button onClick={async () => {
+                <button className={pastePulse ? 'paste-pulse' : undefined} onAnimationEnd={() => setPastePulse(false)} onClick={async () => {
+                  setPastePulse(false);
                   try {
                     const text = (await navigator.clipboard.readText()).trim();
                     if (!text) { showToast('The clipboard is empty.'); return; }
@@ -1956,7 +1985,26 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                   {synopsisIndex + 1} / {synopsisOptions.length}
                 </div>
               )}
-              {orKey && editSynopsis && models.length > 0 && (
+              <div style={{ border: '1px solid #eee', borderRadius: 8, marginTop: 6, overflow: 'hidden' }}>
+                <button onClick={() => { if (aiTimer.current) { window.clearTimeout(aiTimer.current); aiTimer.current = null; } setPastePulse(false); setAiOpen(o => !o); }}
+                  aria-expanded={aiOpen}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '7px 10px', minHeight: 34, border: 'none', background: '#fafafa', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.75rem', fontWeight: 600, color: '#1a1a1a', textAlign: 'left' }}>
+                  <ChevronDown size={14} style={{ flexShrink: 0, color: '#888', transform: aiOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
+                  Summarize with an AI tool
+                </button>
+                {aiOpen && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '0 10px 10px' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#666', lineHeight: 1.45 }}>Copy this prompt with the synopsis into an AI app, then paste the short version back.</div>
+                    <textarea readOnly value={editSynopsis.trim() ? `${AI_PROMPT}\n\n${editSynopsis.trim()}` : AI_PROMPT} rows={4} aria-label="AI prompt and synopsis"
+                      style={{ ...inputStyle, resize: 'none', fontFamily: 'inherit', color: '#555', background: '#fafafa' }} />
+                    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                      <button onClick={() => window.open(SHORTCUT_URL, '_blank', 'noopener,noreferrer')} style={{ ...btnStyle({ secondary: true, small: true }), fontSize: '0.7rem' }}>
+                        <ExternalLink size={12} /> Apple Intelligence Shortcut
+                      </button>
+                      <button onClick={copyAiPrompt} style={{ ...btnStyle({ secondary: true, small: true }), fontSize: '0.7rem' }}><Copy size={12} /> Copy</button>
+                    </div>
+                    {/* Running locally with an AI key: summarize right here. */}
+                    {orKey && editSynopsis && models.length > 0 && (
                 <div style={{ display: 'flex', gap: 4, marginTop: 4, width: '100%' }}>
                   <select value={selectedModel} onChange={e => setSelectedModel(e.target.value)}
                     style={{
@@ -1974,6 +2022,9 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                   </button>
                 </div>
               )}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="sheet-footer" style={{ padding: '10px 18px', borderTop: '1px solid #eee', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>

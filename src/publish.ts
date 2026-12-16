@@ -94,7 +94,7 @@ export async function fetchCover(src: string): Promise<Blob> {
 }
 
 // --- Commit message -------------------------------------------------------
-type BookLike = { title: string; author: string; isbn?: string; year?: number; synopsis?: string; gr?: string; coverUrl?: string; type?: string; decor?: string; label?: string; src?: string; height?: number };
+type BookLike = { title: string; author: string; isbn?: string; year?: number; synopsis?: string; gr?: string; rating?: number; coverUrl?: string; type?: string; decor?: string; label?: string; src?: string; height?: number };
 type Shelf = { useVitsoeShelf: boolean; shelf?: string; colorMode?: string; wear?: string; books: BookLike[]; share?: { footer?: string } };
 
 const quote = (titles: string[]) => titles.map(t => `\u201c${t}\u201d`).join(', ');
@@ -120,10 +120,10 @@ export function describeChanges(before: Shelf, after: Shelf): { summary: string;
     if (isDecorItem(b)) continue;
     const o = old.get(keyOf(b));
     if (!o) continue;
-    const changed = (['isbn', 'year', 'synopsis', 'gr', 'coverUrl'] as const).filter(k => (o[k] ?? '') !== (b[k] ?? ''));
+    const changed = (['isbn', 'year', 'synopsis', 'gr', 'rating', 'coverUrl'] as const).filter(k => (o[k] ?? '') !== (b[k] ?? ''));
     if (changed.length) {
       updated.push(b.title);
-      const words = changed.map(k => ({ isbn: 'ISBN', year: 'year', synopsis: 'synopsis', gr: 'Goodreads link', coverUrl: 'cover' }[k]));
+      const words = changed.map(k => ({ isbn: 'ISBN', year: 'year', synopsis: 'synopsis', gr: 'Goodreads link', rating: 'rating', coverUrl: 'cover' }[k]));
       details.push(`Updated \u201c${b.title}\u201d: ${words.join(', ')}`);
     }
   }
@@ -180,6 +180,7 @@ export const canonicalShelf = (json: string) => {
         year: Number(b.year) || 0, synopsis: b.synopsis || '', gr: b.gr || '',
       };
       if (b.coverUrl) e.coverUrl = b.coverUrl;
+      if (Number(b.rating) > 0) e.rating = Number(b.rating);
       return e;
     });
     return JSON.stringify({ useVitsoeShelf: d.useVitsoeShelf !== false, shelf: d.shelf === 'billy' || d.shelf === 'athenaeum' ? d.shelf : null, colorMode: d.colorMode || 'light', wear: d.wear === 'light' || d.wear === 'heavy' ? d.wear : 'off', books, footer: d.share?.footer ?? null });
