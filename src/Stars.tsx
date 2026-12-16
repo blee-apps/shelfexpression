@@ -1,6 +1,6 @@
 // Star ratings: a row of five stars filled to a rating in half stars.
 // <Stars> shows one; <StarPicker> sets one in the edit forms.
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ratingLabel } from './books';
 
 // A five-point star in a 24 × 24 box.
@@ -27,33 +27,65 @@ export function Stars({ rating, size = 16, color = 'currentColor', empty = 'rgba
   );
 }
 
-// Tap a star's left half for a half star, its right half for a whole one.
-// Tapping the rating you already have clears it. Arrow keys work too.
+// Tap a star's left half for a half star, its right half for a whole one,
+// or drag across the stars to fill them. Tapping the rating you already have
+// clears it, and so does dragging off the left end. Arrow keys work too.
 export function StarPicker({ value, onChange, size = 28 }: { value?: number; onChange: (r: number | undefined) => void; size?: number }) {
   const [hover, setHover] = useState<number | null>(null);
-  const at = (e: React.PointerEvent<HTMLButtonElement> | React.MouseEvent<HTMLButtonElement>, i: number) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return e.clientX - r.left < r.width / 2 ? i - 0.5 : i;
+  const row = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; moved: boolean; id: number } | null>(null);
+  // The rating under a point: which star, and which half of it.
+  const at = (clientX: number) => {
+    const stars = row.current ? Array.from(row.current.children) as HTMLElement[] : [];
+    if (!stars.length) return 0;
+    const first = stars[0].getBoundingClientRect();
+    if (clientX < first.left + first.width * 0.15) return 0;
+    for (let i = 0; i < stars.length; i++) {
+      const r = stars[i].getBoundingClientRect();
+      if (clientX < r.right || i === stars.length - 1) return clientX - r.left < r.width / 2 ? i + 0.5 : i + 1;
+    }
+    return 5;
   };
   const shown = hover ?? value ?? 0;
-  const pick = (r: number) => onChange(r === value ? undefined : r);
+  const end = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    const r = at(e.clientX);
+    setHover(null);
+    if (d.moved) onChange(r || undefined);
+    else if (r) onChange(r === value ? undefined : r);
+  };
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-      <div role="slider" tabIndex={0} aria-label="Your rating" aria-valuemin={0} aria-valuemax={5} aria-valuenow={value ?? 0}
+      <div ref={row} role="slider" tabIndex={0} aria-label="Your rating" aria-valuemin={0} aria-valuemax={5} aria-valuenow={value ?? 0}
         aria-valuetext={value ? ratingLabel(value) : 'No rating'}
         onKeyDown={e => {
           if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); onChange(Math.min(5, (value ?? 0) + 0.5)); }
           if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); const n = (value ?? 0) - 0.5; onChange(n >= 0.5 ? n : undefined); }
         }}
-        onPointerLeave={() => setHover(null)}
-        style={{ display: 'inline-flex', gap: 2, outline: 'none', touchAction: 'manipulation' }}>
+        onPointerDown={e => {
+          if (e.button !== 0) return;
+          drag.current = { x: e.clientX, moved: false, id: e.pointerId };
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setHover(at(e.clientX));
+        }}
+        onPointerMove={e => {
+          const d = drag.current;
+          if (d && d.id === e.pointerId) {
+            if (Math.abs(e.clientX - d.x) > 4) d.moved = true;
+            setHover(at(e.clientX));
+          } else if (!d && e.pointerType === 'mouse') setHover(at(e.clientX) || null);
+        }}
+        onPointerUp={end}
+        onPointerCancel={() => { drag.current = null; setHover(null); }}
+        onPointerLeave={() => { if (!drag.current) setHover(null); }}
+        // Sideways drags fill the stars; up and down still scroll the sheet.
+        style={{ display: 'inline-flex', gap: 2, outline: 'none', touchAction: 'pan-y', cursor: 'pointer', userSelect: 'none', WebkitUserSelect: 'none' }}>
         {[1, 2, 3, 4, 5].map(i => (
-          <button key={i} type="button" tabIndex={-1}
-            onPointerMove={e => { if (e.pointerType === 'mouse') setHover(at(e, i)); }}
-            onClick={e => { setHover(null); pick(at(e, i)); }}
-            style={{ border: 'none', background: 'none', padding: 3, margin: 0, cursor: 'pointer', minHeight: 0, lineHeight: 0 }}>
+          <span key={i} style={{ padding: 3, lineHeight: 0 }}>
             <Star fill={shown >= i ? 1 : shown >= i - 0.5 ? 0.5 : 0} size={size} color="#1a1a1a" empty="#dcdcdc" />
-          </button>
+          </span>
         ))}
       </div>
       <span style={{ fontSize: 12, color: '#888', fontVariantNumeric: 'tabular-nums', minWidth: 60 }}>
