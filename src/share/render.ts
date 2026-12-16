@@ -7,7 +7,7 @@ import { fillPhoto, panFill } from '../photoFill';
 
 export type ShareSize = 'story' | 'post' | 'square';
 // 'shelf' is the Vitsoe 606 (its saved name from before Billy).
-export type ShareLayout = 'grid' | 'shelf' | 'billy' | 'athenaeum' | 'floating' | 'feature';
+export type ShareLayout = 'grid' | 'shelf' | 'billy' | 'athenaeum' | 'ledge' | 'feature';
 export type ShareBg = 'paper' | 'white' | 'dark' | 'cover' | 'custom' | 'photo';
 
 export interface ShareOptions {
@@ -430,7 +430,7 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   const featureLeft = layout === 'feature' && o.align === 'left';
   // Full shelves: the heading and footer go on a layer drawn over the shelf
   // after it, with the shelf faded out beneath them.
-  const full = layout === 'shelf' || layout === 'billy' || layout === 'athenaeum' || layout === 'floating';
+  const full = layout === 'shelf' || layout === 'billy' || layout === 'athenaeum' || layout === 'ledge';
   const layer = full ? document.createElement('canvas') : null;
   if (layer) { layer.width = W; layer.height = H; }
   const main = ctx;
@@ -495,10 +495,10 @@ type Box = { x: number; y: number; w: number; h: number };
 // top and bottom so the heading and footer sit on the background.
 function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, area: Box, W: number, H: number,
   layout: ShareLayout, headEnd: number, footStart: number, pad: number) {
-  const spec = layout === 'floating' ? { gap: FL_GAP, inset: FL_INSET, pitch: FL_PITCH, join: 70 } : layout === 'shelf' ? { gap: 18, inset: 18, pitch: 90, join: 50 } : layout === 'billy' ? { gap: 40, inset: 51, pitch: 72, join: 82 } : { gap: 40, inset: 60, pitch: 80, join: 80 };
+  const spec = layout === 'ledge' ? { gap: FL_GAP, inset: FL_INSET, pitch: FL_PITCH, join: 70 } : layout === 'shelf' ? { gap: 18, inset: 18, pitch: 90, join: 50 } : layout === 'billy' ? { gap: 40, inset: 51, pitch: 72, join: 82 } : { gap: 40, inset: 60, pitch: 80, join: 80 };
   // Books as big as a single unit would hold them: the books are the focus,
   // and the shelving around them may run off the edges.
-  const L0 = layout === 'floating'
+  const L0 = layout === 'ledge'
     ? slotLayout(books, area.w - FL_INSET * 2, area.h, FL_GAP, FL_PITCH, 0, area.h * 0.55)
     : layout === 'shelf'
     ? slotLayout(books, area.w - 36, area.h, spec.gap, 84, 0, area.h * 0.55)
@@ -510,12 +510,12 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   // Floating shelves aren't a continuous unit, so there's no wall of them:
   // just a plank under each row of books, longer than the row so there's
   // room on either side of the last books.
-  if (layout === 'floating') {
+  if (layout === 'ledge') {
     const rowW = C0 * slotW + (C0 - 1) * FL_GAP;
     const plankW = Math.min(W - 40, rowW + slotW * 1.5 + 2 * FL_INSET);
     const inset = (plankW - rowW) / 2;
     FORCE_COLS = C0;
-    try { drawFloating(ctx, books, p, { x: W / 2 - plankW / 2, y: area.y, w: plankW, h: area.h }, inset); }
+    try { drawLedge(ctx, books, p, { x: W / 2 - plankW / 2, y: area.y, w: plankW, h: area.h }, inset); }
     finally { FORCE_COLS = 0; }
     return;
   }
@@ -761,12 +761,12 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
   }
 }
 
-// Floating shelves: wooden planks on the wall with no visible brackets, seen
+// Ledge (floating shelves): wooden planks on the wall with no visible brackets, seen
 // a little from above, so each plank's top runs back toward a vanishing point
 // at the middle of the image, like the old Leopard dock. Light oak, or walnut
 // on dark backgrounds.
 const FL_GAP = 40, FL_INSET = 64, FL_PITCH = 120;
-function drawFloating(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, box: Box, inset = FL_INSET) {
+function drawLedge(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, box: Box, inset = FL_INSET) {
   const dark = p.dark;
   const C = dark
     ? { top: '#5b3b25', topBack: '#3a2416', face: '#4a2e1c', faceLo: '#2c190e', edge: 'rgba(255,214,170,0.22)', shadow: 'rgba(0,0,0,0.6)' }

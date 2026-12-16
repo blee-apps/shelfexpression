@@ -780,7 +780,7 @@ function TintArrow({ dir, onClick }: { dir: 1 | -1; onClick: () => void }) {
 }
 
 // Share layouts that are shelves, in picker order. 'shelf' is Vitsoe.
-const SHELF_LAYOUTS: ShareLayout[] = ['shelf', 'billy', 'athenaeum', 'floating'];
+const SHELF_LAYOUTS: ShareLayout[] = ['shelf', 'billy', 'athenaeum', 'ledge'];
 
 // A dropdown under the Shelf tab. A native select under the styling, so
 // phones show their own menu.
