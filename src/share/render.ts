@@ -796,7 +796,7 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
     if (WALL_PASS !== 2) for (const it of placeRow(books, row, L, inner.x, inner.w, y, gap)) {
       if (it.b.ghost) continue;
       if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true); continue; }
-      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark);
+      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark, true);
     }
     y += L.slotH + reserve;
   }
@@ -870,15 +870,32 @@ function drawLedge(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
 
 // A book standing on a shelf: a tight contact shadow where it stands, and a
 // soft one on the back behind it (up and to the side, so it doesn't float).
-function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, dark: boolean) {
+function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, dark: boolean, topLit = false) {
   const standing: CoverDraw = (c, bx, by, bw, bh) => {
     c.fillStyle = `rgba(0,0,0,${dark ? 0.5 : 0.22})`;
     c.fillRect(bx + 1, by + bh - 1, bw - 2, 3);
     c.save();
-    c.shadowColor = `rgba(0,0,0,${dark ? 0.45 : 0.14})`;
-    c.shadowBlur = Math.max(12, bw * 0.07);
-    c.shadowOffsetX = 5;
-    c.shadowOffsetY = -4;
+    if (topLit) {
+      // Vitsoe: lit from above, so the wall shadow is gone at the top edge
+      // and pools toward the base, matching the site.
+      const blur = Math.max(14, bw * 0.08), pad = Math.ceil(blur * 2) + 8;
+      const sc = document.createElement('canvas');
+      sc.width = Math.ceil(bw + pad * 2); sc.height = Math.ceil(bh + pad * 2);
+      const s = sc.getContext('2d')!;
+      s.shadowColor = `rgba(0,0,0,${dark ? 0.7 : 0.3})`;
+      s.shadowBlur = blur; s.shadowOffsetX = 10000 + 5; s.shadowOffsetY = 2;
+      s.fillStyle = '#000'; s.fillRect(pad - 10000, pad, bw, bh);
+      s.globalCompositeOperation = 'destination-in';
+      const g = s.createLinearGradient(0, pad, 0, pad + bh);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.35, 'rgba(0,0,0,0.15)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+      s.fillStyle = g; s.fillRect(0, 0, sc.width, sc.height);
+      c.drawImage(sc, bx - pad, by - pad);
+    } else {
+      c.shadowColor = `rgba(0,0,0,${dark ? 0.45 : 0.14})`;
+      c.shadowBlur = Math.max(12, bw * 0.07);
+      c.shadowOffsetX = 5;
+      c.shadowOffsetY = -4;
+    }
     if (img) c.drawImage(img, bx, by, bw, bh);
     else { c.fillStyle = 'rgba(128,128,128,0.25)'; c.fillRect(bx, by, bw, bh); }
     c.restore();

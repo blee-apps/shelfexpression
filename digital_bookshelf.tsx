@@ -1352,8 +1352,18 @@ export default function App() {
           will-change: translate, rotate, scale;
         }
         /* A tight contact shadow where the book meets the shelf, and a soft one on the wall behind */
+        /* Lit from above: a contact line on the shelf, and a wall shadow that is
+           gone at the top edge and pools toward the base */
         .vitsoe-rest-shadow {
-          box-shadow: 0 1px 1px rgba(0,0,0,0.18), 3px -2px 10px rgba(0,0,0,0.10);
+          box-shadow: 0 1px 2px rgba(0,0,0,0.28);
+        }
+        .vitsoe-rest-shadow::before {
+          content: '';
+          position: absolute;
+          left: 4px; right: -5px; top: 30%; bottom: -2px;
+          border-radius: 2px;
+          background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,0.05) 35%, rgba(0,0,0,0.26));
+          filter: blur(7px);
         }
         /* Lifted: wider, softer and fainter, because the book is now away from the wall */
         /* (a blurred dark card rather than a box-shadow, so it has no hard inner edge) */
@@ -1502,7 +1512,10 @@ export default function App() {
             0 28px 36px -14px rgba(0,0,0,0.45);
         }
         .dark .vitsoe-rest-shadow {
-          box-shadow: 0 1px 1px rgba(0,0,0,0.5), 3px -2px 10px rgba(0,0,0,0.35);
+          box-shadow: 0 1px 2px rgba(0,0,0,0.55);
+        }
+        .dark .vitsoe-rest-shadow::before {
+          background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,0.15) 35%, rgba(0,0,0,0.6));
         }
         .dark .vitsoe-lift-shadow {
           background: rgba(0,0,0,0.65);
