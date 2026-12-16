@@ -342,7 +342,6 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
           )}
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 600, fontSize: 15 }}>{isEdit ? 'Edit for this image' : 'Add just for sharing'}</div>
-            <div style={{ fontSize: 12, color: '#999', marginTop: 2 }}>{isEdit ? 'Changes only the share image, never your shelf.' : 'It stays out of your shelf and goes when you leave.'}</div>
           </div>
           <button onClick={onClose} style={iconBtn} aria-label="Close"><X size={16} /></button>
         </div>
