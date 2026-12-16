@@ -443,69 +443,63 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
     return { t, a: t * 0.82, h: labels ? t * 1.25 + t * 0.82 * 1.3 + 22 : 0 };
   };
   let L = slotLayout(books, box.w, box.h, gap, gap + 6, labelFor(400).h, box.h * 0.62);
-  const lab = labelFor(L.slotH);
+  let lab = labelFor(L.slotH);
   L = slotLayout(books, box.w, box.h, gap, gap + 6, lab.h, box.h * 0.62);
   const rowGap = gap + 6;
-  // When the covers are sized by the height (few books, square image), the
-  // rows leave room at the sides. Spread the columns into it, just enough for
-  // the longest title or author to fit, keeping `gap` before the next cover.
-  // A cover narrower than its slot is centered in it, so its label starts
-  // that much further in.
-  const insetOf = (b: ShareBook) => {
-    const ar = imgRatio(b);
-    return (L.slotW - Math.min(L.slotW, L.slotH * ar)) / 2;
-  };
-  let gapX = gap;
-  const maxCols = Math.max(...L.rows.map(r => r.cols));
-  if (labels && maxCols > 1) {
-    let need = 0;
-    setFont(ctx, lab.t, SANS, 600);
-    for (const b of books) if (!b.decor) need = Math.max(need, ctx.measureText(b.title).width + insetOf(b));
-    setFont(ctx, lab.a, SANS, 400);
-    for (const b of books) if (!b.decor) need = Math.max(need, ctx.measureText(b.author).width + insetOf(b));
-    need += 2; // a hair of slack so rounding never cuts the last letter
-    const room = (box.w - maxCols * L.slotW) / (maxCols - 1);
-    gapX = Math.max(gap, Math.min(room, need - L.slotW + gap));
-  }
-  // A title that still doesn't fit can take a second line, when every row
-  // has height to spare for it.
-  const lineH = lab.t * 1.12;
+  // A label is about as wide as its cover: out to the slot's edge (a narrow
+  // cover is centered in its slot) and a little into the gap, never more,
+  // so long titles don't run off and unbalance the grid.
+  const reach = 0.4;
+  const labelW = (coverW: number, slotW: number) => (slotW + coverW) / 2 + gap * reach;
+  const coverW = (b: ShareBook) => Math.min(L.slotW, L.slotH * imgRatio(b));
+  // A title longer than that wraps to a second line, and the covers shrink
+  // a little to make room for it.
   let extra = 0;
   if (labels) {
-    setFont(ctx, lab.t, SANS, 600);
-    const fitW = L.slotW + gapX - gap;
-    const long = books.some(b => !b.decor && ctx.measureText(b.title).width + insetOf(b) > fitW);
-    const oneLine = L.rows.length * (L.slotH + lab.h) + rowGap * (L.rows.length - 1);
-    if (long && oneLine + L.rows.length * lineH <= box.h) extra = lineH;
+    const long = () => {
+      setFont(ctx, lab.t, SANS, 600);
+      return books.some(b => !b.decor && ctx.measureText(b.title).width > labelW(coverW(b), L.slotW));
+    };
+    if (long()) {
+      for (let i = 0; i < 2; i++) {
+        L = slotLayout(books, box.w, box.h, gap, gap + 6, lab.h + lab.t * 1.12, box.h * 0.62);
+        lab = labelFor(L.slotH);
+      }
+      extra = lab.t * 1.12;
+    }
   }
+  const lineH = lab.t * 1.12;
   const labH = lab.h + extra;
   const total = L.rows.length * (L.slotH + labH) + rowGap * (L.rows.length - 1);
   let y = box.y + (box.h - total) / 2;
   for (const row of L.rows) {
-    for (const it of placeRow(books, row, L, box.x, box.w, y, gapX)) {
+    const items = placeRow(books, row, L, box.x, box.w, y, gap);
+    // Lay out the titles first, so the authors in a row line up even when
+    // only some titles wrap.
+    setFont(ctx, lab.t, SANS, 600);
+    const lw = (it: (typeof items)[number]) => Math.min(labelW(it.w, it.slotW), box.x + box.w - it.x);
+    const titles = items.map(it => it.b.decor ? [] : extra ? clampLines(ctx, it.b.title, lw(it), 2) : [ellipsize(ctx, it.b.title, lw(it))]);
+    const down = (Math.max(1, ...titles.map(t => t.length)) - 1) * lineH;
+    items.forEach((it, n) => {
       const b = it.b;
-      if (b.decor) { drawDecor(ctx, b, it.x, it.y, it.w, it.h, p, false); continue; }
+      if (b.decor) { drawDecor(ctx, b, it.x, it.y, it.w, it.h, p, false); return; }
       drawCover(ctx, b.img, it.x, it.y, it.w, it.h, p);
       if (labels) {
-        // From the cover's left edge to its slot's right edge.
-        // Titles may run into the extra column spacing (never past the image).
-        const lw = Math.min(it.slotX + it.slotW - it.x + gapX - gap, box.x + box.w - it.x);
+        const w = lw(it);
         ctx.textAlign = 'left';
         setFont(ctx, lab.t, SANS, 600);
         ctx.fillStyle = p.text;
         const ty = y + L.slotH + 20;
-        const lines = extra ? clampLines(ctx, b.title, lw, 2) : [ellipsize(ctx, b.title, lw)];
-        const down = (lines.length - 1) * lineH;
         const inkH = lab.t * 1.25 + lab.a * 1.3 + down;
-        ink(ctx, p, 'text', it.x, ty, lw, inkH);
-        lines.forEach((line, i) => ctx.fillText(line, it.x, ty + lab.t * 0.9 + i * lineH));
+        ink(ctx, p, 'text', it.x, ty, w, inkH);
+        titles[n].forEach((line, i) => ctx.fillText(line, it.x, ty + lab.t * 0.9 + i * lineH));
         setFont(ctx, lab.a, SANS, 400);
         ctx.fillStyle = p.sub;
-        ink(ctx, p, 'sub', it.x, ty, lw, inkH);
-        ctx.fillText(ellipsize(ctx, b.author, lw), it.x, ty + lab.t * 1.25 + lab.a * 0.95 + down);
+        ink(ctx, p, 'sub', it.x, ty, w, inkH);
+        ctx.fillText(ellipsize(ctx, b.author, w), it.x, ty + lab.t * 1.25 + lab.a * 0.95 + down);
         noInk(ctx);
       }
-    }
+    });
     y += L.slotH + labH + rowGap;
   }
 }
