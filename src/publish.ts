@@ -4,6 +4,7 @@ import { SITE } from './shelfData';
 import { githubHeaders } from './github';
 import { updateSiteFile, SiteDetails } from '../server/siteFile';
 import { customDecor } from './decor';
+import { NAMED_SHELVES, shelfLabel } from './books';
 
 // --- Covers waiting to be published -------------------------------------
 // A cover picked or uploaded in the editor lives in the browser until you
@@ -134,7 +135,7 @@ export function describeChanges(before: Shelf, after: Shelf): { summary: string;
   if (added.length) details.unshift(`Added ${quote(added)}`);
   if (removed.length) details.splice(added.length ? 1 : 0, 0, `Removed ${quote(removed)}`);
   if (reordered) details.push('Changed the order');
-  const shelfName = (x: Shelf) => x.shelf === 'billy' ? 'Billy' : x.shelf === 'athenaeum' ? 'Athenaeum' : x.useVitsoeShelf ? 'Vitsoe' : 'Minimal';
+  const shelfName = (x: Shelf) => x.shelf && NAMED_SHELVES.includes(x.shelf) ? shelfLabel(x.shelf) : x.useVitsoeShelf ? 'Vitsoe' : 'Minimal';
   const shelfChanged = shelfName(before) !== shelfName(after);
   if (shelfChanged) details.push(`Shelf: ${shelfName(after)}`);
   const modeBefore = before.colorMode || 'light', modeAfter = after.colorMode || 'light';
@@ -183,7 +184,7 @@ export const canonicalShelf = (json: string) => {
       if (Number(b.rating) > 0) e.rating = Number(b.rating);
       return e;
     });
-    return JSON.stringify({ useVitsoeShelf: d.useVitsoeShelf !== false, shelf: d.shelf === 'billy' || d.shelf === 'athenaeum' ? d.shelf : null, colorMode: d.colorMode || 'light', wear: d.wear === 'light' || d.wear === 'heavy' ? d.wear : 'off', books, footer: d.share?.footer ?? null });
+    return JSON.stringify({ useVitsoeShelf: d.useVitsoeShelf !== false, shelf: d.shelf && NAMED_SHELVES.includes(d.shelf) ? d.shelf : null, colorMode: d.colorMode || 'light', wear: d.wear === 'light' || d.wear === 'heavy' ? d.wear : 'off', books, footer: d.share?.footer ?? null });
   } catch { return json; }
 };
 const normalize = canonicalShelf;

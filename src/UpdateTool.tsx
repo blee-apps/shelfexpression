@@ -3,7 +3,7 @@ import { X, Search, Copy, GripVertical, Upload, RotateCw, ChevronLeft, ChevronRi
 import { coverCache, fetchingSet, aspectRatioCache } from '../digital_bookshelf';
 import { WEAR_OPTIONS, isWear, type Wear } from './wear';
 import { StarPicker } from './Stars';
-import { Book, normRating, SHELF_STYLE, ShelfStyle, COLOR_MODE, WEAR, ColorMode, SHARE_FOOTER, SORT_ORDER, SortOrder, isSortOrder, isDecor, decorBook, decorFromRaw, decorEntry } from './books';
+import { Book, normRating, SHELF_STYLE, ShelfStyle, SHELF_OPTIONS, NAMED_SHELVES, COLOR_MODE, WEAR, ColorMode, SHARE_FOOTER, SORT_ORDER, SortOrder, isSortOrder, isDecor, decorBook, decorFromRaw, decorEntry } from './books';
 import { DECOR_CATALOGUE, decorById, decorDefOf, customDecor, CUSTOM_DECOR, CUSTOM_HEIGHT, CUSTOM_LABEL, BOOK_ASPECT, DecorDef, PHOTO_FRAME, customMaxHeight } from './decor';
 import { prepareDecorImage, loadPhoto, loadFrame, drawFramed, framedDecor, FramePlace } from './decorUpload';
 import { panFill } from './photoFill';
@@ -230,7 +230,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
   // Picks up settings saved alongside the books.
   const applyMeta = (data: any) => {
     if (data && !Array.isArray(data)) {
-      if (data.shelf === 'billy' || data.shelf === 'athenaeum') setShelfStyle(data.shelf);
+      if (NAMED_SHELVES.includes(data.shelf)) setShelfStyle(data.shelf);
       else if (typeof data.useVitsoeShelf === 'boolean') setShelfStyle(data.useVitsoeShelf ? 'vitsoe' : 'minimal');
       setColorMode(data.colorMode === 'dark' || data.colorMode === 'auto' ? data.colorMode : 'light');
       setWear(isWear(data.wear) ? data.wear : 'off');
@@ -873,7 +873,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
       return entry;
     });
     // useVitsoeShelf stays for older builds; Billy is a Vitsoe-style layout.
-    const data: Record<string, unknown> = { useVitsoeShelf, ...(shelfStyle === 'billy' || shelfStyle === 'athenaeum' ? { shelf: shelfStyle } : {}), colorMode, books };
+    const data: Record<string, unknown> = { useVitsoeShelf, ...(NAMED_SHELVES.includes(shelfStyle) ? { shelf: shelfStyle } : {}), colorMode, books };
     if (wear !== 'off') data.wear = wear;
     if (sortOrder !== 'manual') data.sort = sortOrder;
     if (shareFooter !== undefined) data.share = { footer: shareFooter };
@@ -1508,8 +1508,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
 
         {/* LOOK: shelf style and light/dark, published with the books */}
         <div className="admin-look" style={{ display: 'flex', flexWrap: 'wrap', gap: '12px 24px', alignItems: 'center', justifyContent: 'center', margin: '0 0 22px' }}>
-          <LookSwitch label="Shelf" value={shelfStyle} onChange={v => setShelfStyle(v as ShelfStyle)}
-            items={[{ value: 'minimal', label: 'Minimal' }, { value: 'vitsoe', label: 'Vitsoe' }, { value: 'billy', label: 'Billy' }, { value: 'athenaeum', label: 'Athenaeum' }]} />
+          <LookSelect label="Shelf" value={shelfStyle} onChange={v => setShelfStyle(v as ShelfStyle)} items={SHELF_OPTIONS} />
           <LookSwitch label="Mode" value={colorMode} onChange={v => setColorMode(v as ColorMode)}
             items={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }]}
             title="Auto follows each visitor's device setting" />
@@ -2424,6 +2423,23 @@ const SORT_NOTES: Record<SortOrder, string> = {
   'author': 'Visitors see books A to Z by author\u2019s surname.',
   'random': 'Visitors see the books in a new order every visit.',
 };
+
+// A dropdown for a setting with more options than fit in a switch. It's a
+// native select under the styling, so phones show their own menu.
+function LookSelect({ label, value, onChange, items }: { label: string; value: string; onChange: (v: string) => void; items: { value: string; label: string }[] }) {
+  return (
+    <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <span style={{ fontSize: '0.78rem', color: '#888' }}>{label}</span>
+      <span style={{ position: 'relative', display: 'inline-flex' }}>
+        <select value={value} onChange={e => onChange(e.target.value)}
+          style={{ appearance: 'none', WebkitAppearance: 'none', border: 'none', borderRadius: 7, background: '#f0f0f0', color: '#1a1a1a', font: 'inherit', fontSize: '0.8rem', fontWeight: 600, padding: '7px 30px 7px 12px', minHeight: 0, cursor: 'pointer' }}>
+          {items.map(it => <option key={it.value} value={it.value}>{it.label}</option>)}
+        </select>
+        <svg aria-hidden="true" width="10" height="6" viewBox="0 0 10 6" style={{ position: 'absolute', right: 12, top: '50%', marginTop: -3, pointerEvents: 'none' }}><path d="M1 1l4 4 4-4" fill="none" stroke="#777" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </span>
+    </label>
+  );
+}
 
 function LookSwitch({ label, value, onChange, items, title }: { label: string; value: string; onChange: (v: string) => void; items: { value: string; label: string }[]; title?: string }) {
   return (

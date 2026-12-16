@@ -77,6 +77,17 @@ const shelfSetting = (content as { shelf?: string }).shelf;
 export const SHELF_STYLE: ShelfStyle = shelfSetting === 'billy' ? 'billy' : shelfSetting === 'athenaeum' ? 'athenaeum' : shelfSetting === 'floating' ? 'floating' : content.useVitsoeShelf ? 'vitsoe' : 'minimal';
 export const USE_VITSOE_SHELF: boolean = SHELF_STYLE !== 'minimal';
 // Billy and Athenaeum are bookcases with bays: books stand in pairs, a size smaller.
+// Shelf styles in picker order, with the names people see. Styles past
+// Vitsoe are saved by name in books.json's `shelf` key.
+export const SHELF_OPTIONS: { value: ShelfStyle; label: string }[] = [
+  { value: 'minimal', label: 'Minimal' },
+  { value: 'vitsoe', label: 'Vitsoe' },
+  { value: 'billy', label: 'Billy' },
+  { value: 'athenaeum', label: 'Athenaeum' },
+  { value: 'floating', label: 'Floating' },
+];
+export const NAMED_SHELVES: string[] = ['billy', 'athenaeum', 'floating'];
+export const shelfLabel = (s: string) => SHELF_OPTIONS.find(o => o.value === s)?.label ?? 'Vitsoe';
 export const BAY_SHELF: boolean = SHELF_STYLE === 'billy' || SHELF_STYLE === 'athenaeum';
 
 // Worn covers: off, light, or heavy (Well-loved).

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X, Share2, Download, GripVertical, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { zipSync } from 'fflate';
-import { isDecor, normRating, WEAR, type Book } from '../books';
+import { isDecor, normRating, WEAR, shelfLabel, type Book } from '../books';
 import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
 import { decorDefOf } from '../decor';
 import { renderShare, morphShare, coverColor, setSharePhoto, hasSharePhoto, panPhoto, SIZES, DEFAULT_OPTIONS, ShareOptions, ShareBook, ShareLayout, ShareBg, ShareSize } from './render';
@@ -199,6 +199,8 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   // decorations it falls back to a grid.
   const layout: ShareLayout = single && opts.layout === 'grid' ? 'feature' : !single && opts.layout === 'feature' && !features.length ? 'grid' : opts.layout;
   const featureSet = layout === 'feature' && !single;
+  // The shelf style picked last, so the Shelf tab comes back to it.
+  const lastShelf = useRef<ShareLayout>(SHELF_LAYOUTS.includes(opts.layout) ? opts.layout : 'shelf');
   const photoOK = layout === 'grid' && !featureSet;
   const carouselOn = featureSet || (carousel.on && order.length > 1 && features.length > 0);
   const slideCount = featureSet ? features.length : carouselOn ? 1 + features.length : 1;
@@ -547,14 +549,17 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
           </Section>
 
           <Section label="Layout">
-            <Segmented value={layout} onChange={v => { set('layout', v as ShareLayout); setSlide(0); }}
+            <Segmented value={SHELF_LAYOUTS.includes(layout) ? 'shelves' : layout}
+              onChange={v => { set('layout', (v === 'shelves' ? lastShelf.current : v) as ShareLayout); setSlide(0); }}
               items={[
                 { value: 'grid', label: 'Grid', disabled: single },
-                { value: 'shelf', label: 'Vitsoe' },
-                { value: 'billy', label: 'Billy' },
-                { value: 'athenaeum', label: 'Athenaeum' },
+                { value: 'shelves', label: 'Shelf' },
                 { value: 'feature', label: 'Feature', disabled: !features.length },
               ]} />
+            {SHELF_LAYOUTS.includes(layout) && (
+              <Select value={layout} onChange={v => { lastShelf.current = v as ShareLayout; set('layout', v as ShareLayout); setSlide(0); }}
+                items={SHELF_LAYOUTS.map(l => ({ value: l, label: shelfLabel(l === 'shelf' ? 'vitsoe' : l) }))} />
+            )}
             <div style={{ fontSize: 12, color: '#999', marginTop: 6, lineHeight: 1.4 }}>
               {single ? 'Feature shows one book with its details.'
                 : featureSet ? `Each book gets its own slide, ${slideCount} in all.${features.length < order.length ? ' Decorations are left out.' : ''}`
@@ -726,7 +731,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
           .share-preview { position: static !important; flex: none !important; height: auto !important; align-self: stretch !important; padding: 12px; }
           .share-preview canvas { max-height: 42vh !important; }
           .share-controls { max-width: none !important; flex: 1 1 auto !important; min-height: 0; overflow-y: auto; padding: 12px 12px max(16px, env(safe-area-inset-bottom)) !important; gap: 12px !important; }
-          .share-studio input, .share-add input, .share-add textarea:not(.cover-title-input):not(.cover-author-input) { font-size: 16px !important; }
+          .share-studio input, .share-studio select, .share-add input, .share-add textarea:not(.cover-title-input):not(.cover-author-input) { font-size: 16px !important; }
           .share-slides { margin-top: 6px !important; }
           .share-outputs-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 10px !important; }
         }
@@ -771,6 +776,23 @@ function TintArrow({ dir, onClick }: { dir: 1 | -1; onClick: () => void }) {
         <path d={dir < 0 ? 'M7 1 1 7l6 6' : 'M2 1l6 6-6 6'} />
       </svg>
     </button>
+  );
+}
+
+// Share layouts that are shelves, in picker order. 'shelf' is Vitsoe.
+const SHELF_LAYOUTS: ShareLayout[] = ['shelf', 'billy', 'athenaeum', 'floating'];
+
+// A dropdown under the Shelf tab. A native select under the styling, so
+// phones show their own menu.
+function Select({ value, onChange, items }: { value: string; onChange: (v: string) => void; items: { value: string; label: string }[] }) {
+  return (
+    <div style={{ position: 'relative', marginTop: 8 }}>
+      <select value={value} onChange={e => onChange(e.target.value)} aria-label="Shelf"
+        style={{ appearance: 'none', WebkitAppearance: 'none', width: '100%', border: 'none', borderRadius: 9, background: '#f0f0f0', color: '#1a1a1a', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, padding: '9px 34px 9px 12px', minHeight: 40, cursor: 'pointer' }}>
+        {items.map(it => <option key={it.value} value={it.value}>{it.label}</option>)}
+      </select>
+      <svg aria-hidden="true" width="12" height="7" viewBox="0 0 12 7" style={{ position: 'absolute', right: 14, top: '50%', marginTop: -3.5, pointerEvents: 'none' }}><path d="M1 1l5 5 5-5" fill="none" stroke="#777" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    </div>
   );
 }
 
