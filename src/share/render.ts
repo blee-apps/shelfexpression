@@ -552,21 +552,37 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   const layer = document.createElement('canvas');
   layer.width = W; layer.height = H;
   const lc = layer.getContext('2d')!;
-  FORCE_COLS = BAY;
+  const drawWall = (target: CanvasRenderingContext2D, top: number) => {
+    FORCE_COLS = BAY;
+    try {
+      for (let k = 0; k < nb; k++) {
+        const box = { x: x0 + k * step, y: top, w: bayW, h: bh };
+        if (box.x > W + 200 || box.x + bayW < -200) continue;
+        const sub: ShareBook[] = [];
+        for (let r = 0; r < R; r++) for (let c = 0; c < BAY; c++) { const b = grid[r * C + k * BAY + c]; if (b) sub.push(b); }
+        if (layout === 'shelf') drawShelf(target, sub, p, box, W, H);
+        else if (layout === 'billy') drawBilly(target, sub, p, box, W);
+        else drawAthenaeum(target, sub, p, box, W);
+      }
+    } finally { FORCE_COLS = 0; }
+  };
+  // Measure first: books centered on their area, unless they're taller than
+  // it, in which case they start just below the heading and the overflow
+  // goes down instead of up into the text (staying clear of a footer).
+  let top0 = cy - bh / 2;
+  deferred = [];
+  span = { top: Infinity, bot: -Infinity };
+  const scratch = document.createElement('canvas'); scratch.width = 1; scratch.height = 1;
+  try { drawWall(scratch.getContext('2d')!, top0); } finally { deferred = null; }
+  if (span.bot > span.top && span.top < area.y) {
+    const limit = footStart < H ? footStart - 40 : H - 24;
+    const dy = Math.max(0, Math.min(area.y - span.top, limit - span.bot));
+    top0 += dy;
+  }
   deferred = [];
   span = { top: Infinity, bot: -Infinity };
   const books2 = deferred;
-  try {
-    for (let k = 0; k < nb; k++) {
-      const box = { x: x0 + k * step, y: cy - bh / 2, w: bayW, h: bh };
-      if (box.x > W + 200 || box.x + bayW < -200) continue;
-      const sub: ShareBook[] = [];
-      for (let r = 0; r < R; r++) for (let c = 0; c < BAY; c++) { const b = grid[r * C + k * BAY + c]; if (b) sub.push(b); }
-      if (layout === 'shelf') drawShelf(lc, sub, p, box, W, H);
-      else if (layout === 'billy') drawBilly(lc, sub, p, box, W);
-      else drawAthenaeum(lc, sub, p, box, W);
-    }
-  } finally { FORCE_COLS = 0; deferred = null; }
+  try { drawWall(lc, top0); } finally { deferred = null; }
 
   // Solid under the heading and footer, then easing in toward the books.
   let topSolid = headEnd ? headEnd + 30 : pad;
