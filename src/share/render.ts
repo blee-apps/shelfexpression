@@ -492,7 +492,8 @@ type Box = { x: number; y: number; w: number; h: number };
 
 // A wall of shelving: units side by side running off every edge, the books
 // in the middle bay and the other spots empty. The shelving fades out at the
-// top and bottom so the heading and footer sit on the background.
+// top and bottom only where a heading or footer sits, so the text reads
+// on the background; an edge with no text stays full bleed.
 function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, area: Box, W: number, H: number,
   layout: ShareLayout, headEnd: number, footStart: number, pad: number) {
   const spec = layout === 'ledge' ? { gap: FL_GAP, inset: FL_INSET, pitch: FL_PITCH, join: 70 } : layout === 'shelf' ? { gap: 18, inset: 18, pitch: 90, join: 50 } : layout === 'billy' ? { gap: 40, inset: 51, pitch: 72, join: 82 } : { gap: 40, inset: 60, pitch: 80, join: 80 };
@@ -581,20 +582,29 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
     if (topEnd > keepTop) { topEnd = keepTop; topSolid = Math.min(topSolid, topEnd - 60); }
     if (botEnd < keepBot) { botEnd = keepBot; botSolid = Math.max(botSolid, Math.min(H, botEnd + 60)); }
   }
-  const g = lc.createLinearGradient(0, 0, 0, H);
-  const at = (y: number) => Math.max(0, Math.min(1, y / H));
-  g.addColorStop(0, 'rgba(0,0,0,0)');
-  g.addColorStop(at(topSolid), 'rgba(0,0,0,0)');
-  g.addColorStop(at((topSolid + topEnd) / 2), 'rgba(0,0,0,0.45)');
-  g.addColorStop(at(topEnd), 'rgba(0,0,0,1)');
-  g.addColorStop(at(botEnd), 'rgba(0,0,0,1)');
-  g.addColorStop(at((botSolid + botEnd) / 2), 'rgba(0,0,0,0.45)');
-  g.addColorStop(at(botSolid), 'rgba(0,0,0,0)');
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  lc.globalCompositeOperation = 'destination-in';
-  lc.fillStyle = g;
-  lc.fillRect(0, 0, W, H);
-  lc.globalCompositeOperation = 'source-over';
+  // Fade only toward an edge that has text on it; with no heading (or no
+  // footer) the shelving runs full bleed to that edge.
+  const fadeTop = headEnd > 0, fadeBot = footStart < H;
+  if (fadeTop || fadeBot) {
+    const g = lc.createLinearGradient(0, 0, 0, H);
+    const at = (y: number) => Math.max(0, Math.min(1, y / H));
+    if (fadeTop) {
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(at(topSolid), 'rgba(0,0,0,0)');
+      g.addColorStop(at((topSolid + topEnd) / 2), 'rgba(0,0,0,0.45)');
+      g.addColorStop(at(topEnd), 'rgba(0,0,0,1)');
+    } else g.addColorStop(0, 'rgba(0,0,0,1)');
+    if (fadeBot) {
+      g.addColorStop(at(botEnd), 'rgba(0,0,0,1)');
+      g.addColorStop(at((botSolid + botEnd) / 2), 'rgba(0,0,0,0.45)');
+      g.addColorStop(at(botSolid), 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+    } else g.addColorStop(1, 'rgba(0,0,0,1)');
+    lc.globalCompositeOperation = 'destination-in';
+    lc.fillStyle = g;
+    lc.fillRect(0, 0, W, H);
+    lc.globalCompositeOperation = 'source-over';
+  }
   books2.forEach(f => f());
   ctx.drawImage(layer, 0, 0);
 }
