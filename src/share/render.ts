@@ -507,6 +507,18 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
       : slotLayout(books, area.w - 120, area.h - 166, spec.gap, 0, 46 + 22 * 0.45 + 22, (area.h - 166) * 0.55);
   const slotW = L0.slotW, slotH = slotW / BOOK_ASPECT;
   const C0 = L0.cols, R0 = L0.rows.length;
+  // Floating shelves aren't a continuous unit, so there's no wall of them:
+  // just a plank under each row of books, longer than the row so there's
+  // room on either side of the last books.
+  if (layout === 'floating') {
+    const rowW = C0 * slotW + (C0 - 1) * FL_GAP;
+    const plankW = Math.min(W - 40, rowW + slotW * 1.5 + 2 * FL_INSET);
+    const inset = (plankW - rowW) / 2;
+    FORCE_COLS = C0;
+    try { drawFloating(ctx, books, p, { x: W / 2 - plankW / 2, y: area.y, w: plankW, h: area.h }, inset); }
+    finally { FORCE_COLS = 0; }
+    return;
+  }
   // A bay is as wide as the books' columns, so they fill the middle one.
   const BAY = C0 === 1 ? 3 : C0;
   const bayIn = BAY * slotW + (BAY - 1) * spec.gap;       // books' room in a bay
@@ -549,8 +561,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
       if (box.x > W + 200 || box.x + bayW < -200) continue;
       const sub: ShareBook[] = [];
       for (let r = 0; r < R; r++) for (let c = 0; c < BAY; c++) { const b = grid[r * C + k * BAY + c]; if (b) sub.push(b); }
-      if (layout === 'floating') drawFloating(lc, sub, p, box, W, H);
-      else if (layout === 'shelf') drawShelf(lc, sub, p, box, W, H);
+      if (layout === 'shelf') drawShelf(lc, sub, p, box, W, H);
       else if (layout === 'billy') drawBilly(lc, sub, p, box, W);
       else drawAthenaeum(lc, sub, p, box, W);
     }
@@ -566,7 +577,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   // the fade into whatever room is left.
   if (span.bot > span.top) {
     const keepTop = span.top - 24;
-    const keepBot = span.bot + (layout === 'floating' ? 90 : layout === 'shelf' ? 70 : layout === 'billy' ? 60 : 80);
+    const keepBot = span.bot + (layout === 'shelf' ? 70 : layout === 'billy' ? 60 : 80);
     if (topEnd > keepTop) { topEnd = keepTop; topSolid = Math.min(topSolid, topEnd - 60); }
     if (botEnd < keepBot) { botEnd = keepBot; botSolid = Math.max(botSolid, Math.min(H, botEnd + 60)); }
   }
@@ -755,12 +766,12 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
 // at the middle of the image, like the old Leopard dock. Light oak, or walnut
 // on dark backgrounds.
 const FL_GAP = 40, FL_INSET = 64, FL_PITCH = 120;
-function drawFloating(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, box: Box, W: number, H: number) {
+function drawFloating(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, box: Box, inset = FL_INSET) {
   const dark = p.dark;
   const C = dark
     ? { top: '#5b3b25', topBack: '#3a2416', face: '#4a2e1c', faceLo: '#2c190e', edge: 'rgba(255,214,170,0.22)', shadow: 'rgba(0,0,0,0.6)' }
     : { top: '#d2a777', topBack: '#b98a5c', face: '#c08e5e', faceLo: '#9c6c42', edge: 'rgba(255,244,226,0.7)', shadow: 'rgba(60,40,20,0.32)' };
-  const inner = { ...box, x: box.x + FL_INSET, w: box.w - FL_INSET * 2 };
+  const inner = { ...box, x: box.x + inset, w: box.w - inset * 2 };
   const L = slotLayout(books, inner.w, inner.h, FL_GAP, FL_PITCH, 0, inner.h * 0.55);
   const total = (L.slotH + FL_PITCH) * L.rows.length - FL_PITCH;
   let y = inner.y + (inner.h - total) / 2;
@@ -769,7 +780,7 @@ function drawFloating(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pale
   const depth = Math.max(16, Math.round(L.slotW * 0.2));
   const tuck = depth * 0.95;
   const thick = Math.max(18, Math.round(L.slotW * 0.1));
-  const px0 = box.x + 6, px1 = box.x + box.w - 6;
+  const px0 = box.x, px1 = box.x + box.w;
   const GRAIN = 0.3;
   for (const row of L.rows) {
     const front = Math.round(y + L.slotH + depth * 0.4);
