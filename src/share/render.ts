@@ -278,6 +278,10 @@ const setFont = (ctx: CanvasRenderingContext2D, size: number, family: string, we
 type CoverDraw = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => void;
 type Placed = { x: number; y: number; w: number; h: number; draw: CoverDraw };
 let capture: Map<HTMLImageElement, Placed> | null = null;
+// Full shelves draw the books after the shelving has been faded, so the fade
+// never touches a book.
+let deferred: (() => void)[] | null = null;
+const later = (f: () => void) => { if (deferred) deferred.push(f); else f(); };
 const captured = (img: HTMLImageElement | null, x: number, y: number, w: number, h: number, draw: CoverDraw) => {
   if (!capture || !img) return false;
   capture.set(img, { x, y, w, h, draw });
@@ -324,7 +328,7 @@ function drawDecor(ctx: CanvasRenderingContext2D, b: ShareBook, x: number, top: 
     if (img) c.drawImage(img, dx, dy, dw, dh);
     c.restore();
   };
-  if (!captured(img, x, top, w, h, draw)) draw(ctx, x, top, w, h);
+  if (!captured(img, x, top, w, h, draw)) later(() => draw(ctx, x, top, w, h));
 }
 
 // Every item stands in a slot the shape of a paperback (BOOK_ASPECT), and every
@@ -487,9 +491,14 @@ type Box = { x: number; y: number; w: number; h: number };
 function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, area: Box, W: number, H: number,
   layout: ShareLayout, headEnd: number, footStart: number, pad: number) {
   const spec = layout === 'shelf' ? { gap: 18, inset: 18, pitch: 90, join: 50 } : layout === 'billy' ? { gap: 40, inset: 51, pitch: 72, join: 82 } : { gap: 40, inset: 60, pitch: 80, join: 80 };
-  // How big the books are: smaller than they'd be alone, so the shelf shows.
-  const L0 = slotLayout(books, area.w - 60, area.h, spec.gap, 0, spec.pitch, area.h * 0.5);
-  const slotW = Math.min(L0.slotW * 0.78, 230), slotH = slotW / BOOK_ASPECT;
+  // Books as big as a single unit would hold them: the books are the focus,
+  // and the shelving around them may run off the edges.
+  const L0 = layout === 'shelf'
+    ? slotLayout(books, area.w - 36, area.h, spec.gap, 84, 0, area.h * 0.55)
+    : layout === 'billy'
+      ? slotLayout(books, area.w - 102, area.h - 78, spec.gap, 0, 44 + 16 * 0.45 + 20, (area.h - 78) * 0.55)
+      : slotLayout(books, area.w - 120, area.h - 166, spec.gap, 0, 46 + 22 * 0.45 + 22, (area.h - 166) * 0.55);
+  const slotW = L0.slotW, slotH = slotW / BOOK_ASPECT;
   const C0 = L0.cols, R0 = L0.rows.length;
   // A bay is as wide as the books' columns, so they fill the middle one.
   const BAY = C0 === 1 ? 3 : C0;
@@ -524,6 +533,8 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   layer.width = W; layer.height = H;
   const lc = layer.getContext('2d')!;
   FORCE_COLS = BAY;
+  deferred = [];
+  const books2 = deferred;
   try {
     for (let k = 0; k < nb; k++) {
       const box = { x: x0 + k * step, y: cy - bh / 2, w: bayW, h: bh };
@@ -534,7 +545,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
       else if (layout === 'billy') drawBilly(lc, sub, p, box, W);
       else drawAthenaeum(lc, sub, p, box, W);
     }
-  } finally { FORCE_COLS = 0; }
+  } finally { FORCE_COLS = 0; deferred = null; }
 
   // Solid under the heading and footer, then easing in toward the books.
   const topSolid = headEnd ? headEnd + 30 : pad;
@@ -554,6 +565,8 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   lc.globalCompositeOperation = 'destination-in';
   lc.fillStyle = g;
   lc.fillRect(0, 0, W, H);
+  lc.globalCompositeOperation = 'source-over';
+  books2.forEach(f => f());
   ctx.drawImage(layer, 0, 0);
 }
 
@@ -734,7 +747,7 @@ function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | nul
     else { c.fillStyle = 'rgba(128,128,128,0.25)'; c.fillRect(bx, by, bw, bh); }
     c.restore();
   };
-  if (!captured(img, x, y, w, h, standing)) standing(ctx, x, y, w, h);
+  if (!captured(img, x, y, w, h, standing)) later(() => standing(ctx, x, y, w, h));
 }
 
 function drawBilly(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, box: Box, W: number) {
