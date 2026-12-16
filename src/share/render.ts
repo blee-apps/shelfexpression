@@ -282,6 +282,10 @@ let capture: Map<HTMLImageElement, Placed> | null = null;
 // never touches a book.
 let deferred: (() => void)[] | null = null;
 const later = (f: () => void) => { if (deferred) deferred.push(f); else f(); };
+// While deferring, how far up and down the books (and decorations) reach, so
+// the fade can stay clear of them and of the shelf they stand on.
+let span = { top: Infinity, bot: -Infinity };
+const mark = (y: number, h: number) => { if (deferred) { span.top = Math.min(span.top, y); span.bot = Math.max(span.bot, y + h); } };
 const captured = (img: HTMLImageElement | null, x: number, y: number, w: number, h: number, draw: CoverDraw) => {
   if (!capture || !img) return false;
   capture.set(img, { x, y, w, h, draw });
@@ -328,6 +332,7 @@ function drawDecor(ctx: CanvasRenderingContext2D, b: ShareBook, x: number, top: 
     if (img) c.drawImage(img, dx, dy, dw, dh);
     c.restore();
   };
+  mark(top, h);
   if (!captured(img, x, top, w, h, draw)) later(() => draw(ctx, x, top, w, h));
 }
 
@@ -534,6 +539,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   const lc = layer.getContext('2d')!;
   FORCE_COLS = BAY;
   deferred = [];
+  span = { top: Infinity, bot: -Infinity };
   const books2 = deferred;
   try {
     for (let k = 0; k < nb; k++) {
@@ -548,10 +554,19 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   } finally { FORCE_COLS = 0; deferred = null; }
 
   // Solid under the heading and footer, then easing in toward the books.
-  const topSolid = headEnd ? headEnd + 30 : pad;
-  const topEnd = topSolid + (headEnd ? 200 : 160);
-  const botSolid = footStart < H ? footStart - 30 : H - pad;
-  const botEnd = botSolid - 180;
+  let topSolid = headEnd ? headEnd + 30 : pad;
+  let topEnd = topSolid + (headEnd ? 200 : 160);
+  let botSolid = footStart < H ? footStart - 30 : H - pad;
+  let botEnd = botSolid - 180;
+  // Never fade the books' rows: keep the shelving solid from a little above
+  // the top book to below the shelf the bottom books stand on, and squeeze
+  // the fade into whatever room is left.
+  if (span.bot > span.top) {
+    const keepTop = span.top - 24;
+    const keepBot = span.bot + (layout === 'shelf' ? 70 : layout === 'billy' ? 60 : 80);
+    if (topEnd > keepTop) { topEnd = keepTop; topSolid = Math.min(topSolid, topEnd - 60); }
+    if (botEnd < keepBot) { botEnd = keepBot; botSolid = Math.max(botSolid, Math.min(H, botEnd + 60)); }
+  }
   const g = lc.createLinearGradient(0, 0, 0, H);
   const at = (y: number) => Math.max(0, Math.min(1, y / H));
   g.addColorStop(0, 'rgba(0,0,0,0)');
@@ -747,6 +762,7 @@ function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | nul
     else { c.fillStyle = 'rgba(128,128,128,0.25)'; c.fillRect(bx, by, bw, bh); }
     c.restore();
   };
+  mark(y, h);
   if (!captured(img, x, y, w, h, standing)) later(() => standing(ctx, x, y, w, h));
 }
 
