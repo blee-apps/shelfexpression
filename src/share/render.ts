@@ -42,6 +42,7 @@ export interface ShareBook {
   // A decoration: its height next to a paperback (1 = as tall). It stands at
   // the bottom of its row, at that size, instead of filling the row.
   decor?: number;
+  ghost?: boolean;            // an empty spot on a full shelf
 }
 
 export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hint: string }> = {
@@ -357,13 +358,14 @@ function packRows(books: ShareBook[], cols: number): SlotRow[] {
 
 // Picks the number of columns that makes the slots (and so the books) biggest
 // within the box.
+let FORCE_COLS = 0;
 function slotLayout(books: ShareBook[], boxW: number, boxH: number, gap: number, rowGap: number, extraPerRow: number, maxSlotH: number): SlotLayout {
   let best: SlotLayout | null = null;
   const n = books.length;
-  for (let cols = 1; cols <= n; cols++) {
+  for (let cols = FORCE_COLS || 1; cols <= (FORCE_COLS || n); cols++) {
     const rows = packRows(books, cols);
     const used = Math.max(...rows.map(r => r.cols));
-    if (used < cols) break; // more columns than any row fills: no bigger
+    if (used < cols && !FORCE_COLS) break; // more columns than any row fills: no bigger
     const r = rows.length;
     const byWidth = (boxW - gap * (cols - 1)) / cols;
     const byHeight = ((boxH - (r - 1) * rowGap - r * extraPerRow) / r) * BOOK_ASPECT;
@@ -417,9 +419,20 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   const pad = 84;
   const story = o.size === 'story';
   const featureLeft = layout === 'feature' && o.align === 'left';
+  // Full shelves: the heading and footer go on a layer drawn over the shelf
+  // after it, with the shelf faded out beneath them.
+  const full = layout === 'shelf' || layout === 'billy' || layout === 'athenaeum';
+  const layer = full ? document.createElement('canvas') : null;
+  if (layer) { layer.width = W; layer.height = H; }
+  const main = ctx;
+  let top = pad + (story ? 60 : 0);
+  let bottom = H - pad - (story ? 60 : 0);
+  let headEnd = 0, footStart = H;
+  {
+  const ctx = layer ? layer.getContext('2d')! : main;
+  ctx.textBaseline = 'alphabetic';
 
   // Heading at the top.
-  let top = pad + (story ? 60 : 0);
   const heading = o.heading.trim();
   if (heading) {
     const df = display(o);
@@ -436,11 +449,11 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
     });
     if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '0px';
     noInk(ctx);
+    headEnd = top + lines.length * size * 1.12;
     top += lines.length * size * 1.12 + (story ? 70 : 48);
   }
 
   // Footer at the bottom.
-  let bottom = H - pad - (story ? 60 : 0);
   const footer = o.footerOn ? o.footer.trim() : '';
   if (footer) {
     // Pinned near the bottom edge, well clear of the books and text.
@@ -455,18 +468,94 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
     noInk(ctx);
     if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '0px';
     bottom = Math.min(bottom, H - 46 - size - 64);
+    footStart = H - 46 - size;
+  }
   }
 
   const box = { x: pad, y: top, w: W - pad * 2, h: bottom - top };
-  if (layout === 'feature') drawFeature(ctx, books[0], o, p, box, W);
-  else if (layout === 'shelf') drawShelf(ctx, books, p, box, W, H);
-  else if (layout === 'billy') drawBilly(ctx, books, p, box, W);
-  else if (layout === 'athenaeum') drawAthenaeum(ctx, books, p, box, W);
+  if (full) { drawFullShelf(ctx, books, p, box, W, H, layout, headEnd, footStart, pad); ctx.drawImage(layer!, 0, 0); }
+  else if (layout === 'feature') drawFeature(ctx, books[0], o, p, box, W);
   else drawGrid(ctx, books, o, p, box);
   ctx.textAlign = 'left';
 }
 
 type Box = { x: number; y: number; w: number; h: number };
+
+// A wall of shelving: units side by side running off every edge, the books
+// in the middle bay and the other spots empty. The shelving fades out at the
+// top and bottom so the heading and footer sit on the background.
+function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, area: Box, W: number, H: number,
+  layout: ShareLayout, headEnd: number, footStart: number, pad: number) {
+  const spec = layout === 'shelf' ? { gap: 18, inset: 18, pitch: 90, join: 50 } : layout === 'billy' ? { gap: 40, inset: 51, pitch: 72, join: 82 } : { gap: 40, inset: 60, pitch: 80, join: 80 };
+  // How big the books are: smaller than they'd be alone, so the shelf shows.
+  const L0 = slotLayout(books, area.w - 60, area.h, spec.gap, 0, spec.pitch, area.h * 0.5);
+  const slotW = Math.min(L0.slotW * 0.78, 230), slotH = slotW / BOOK_ASPECT;
+  const C0 = L0.cols, R0 = L0.rows.length;
+  // A bay is as wide as the books' columns, so they fill the middle one.
+  const BAY = C0 === 1 ? 3 : C0;
+  const bayIn = BAY * slotW + (BAY - 1) * spec.gap;       // books' room in a bay
+  const bayW = bayIn + spec.inset * 2;                     // the box a bay is drawn in
+  const step = bayW + spec.join;                           // one unit to the next
+  const nb = Math.ceil(W / step / 2) * 2 + 3;              // odd, past both edges
+  const C = nb * BAY;
+  const extraR = Math.ceil((H / 2) / (slotH + spec.pitch)) + 1;
+  const R = R0 + extraR * 2;
+  // Every spot: a book, an empty spot, or null under a two-slot decoration.
+  const ghost: ShareBook = { title: '', author: '', img: null, ghost: true };
+  const grid: (ShareBook | null)[] = Array.from({ length: C * R }, () => ghost);
+  const c0 = Math.floor((C - C0) / 2);
+  L0.rows.forEach((row, j) => {
+    let col = c0 + Math.floor((C0 - row.cols) / 2);
+    row.items.forEach(it => {
+      grid[(extraR + j) * C + col] = books[it.k];
+      for (let s = 1; s < it.span; s++) grid[(extraR + j) * C + col + s] = null;
+      col += it.span;
+    });
+  });
+  const bh = R * (slotH + spec.pitch) + 400;
+  const cy = area.y + area.h / 2;
+  // The books' middle sits at the canvas middle.
+  const colX = (c: number) => Math.floor(c / BAY) * step + spec.inset + (c % BAY) * (slotW + spec.gap);
+  const x0 = W / 2 - (colX(c0) + colX(c0 + C0 - 1) + slotW) / 2;
+
+  // Drawn on its own layer, then faded at the top and bottom, so it fades
+  // into any background, a photo included.
+  const layer = document.createElement('canvas');
+  layer.width = W; layer.height = H;
+  const lc = layer.getContext('2d')!;
+  FORCE_COLS = BAY;
+  try {
+    for (let k = 0; k < nb; k++) {
+      const box = { x: x0 + k * step, y: cy - bh / 2, w: bayW, h: bh };
+      if (box.x > W + 200 || box.x + bayW < -200) continue;
+      const sub: ShareBook[] = [];
+      for (let r = 0; r < R; r++) for (let c = 0; c < BAY; c++) { const b = grid[r * C + k * BAY + c]; if (b) sub.push(b); }
+      if (layout === 'shelf') drawShelf(lc, sub, p, box, W, H);
+      else if (layout === 'billy') drawBilly(lc, sub, p, box, W);
+      else drawAthenaeum(lc, sub, p, box, W);
+    }
+  } finally { FORCE_COLS = 0; }
+
+  // Solid under the heading and footer, then easing in toward the books.
+  const topSolid = headEnd ? headEnd + 30 : pad;
+  const topEnd = topSolid + (headEnd ? 200 : 160);
+  const botSolid = footStart < H ? footStart - 30 : H - pad;
+  const botEnd = botSolid - 180;
+  const g = lc.createLinearGradient(0, 0, 0, H);
+  const at = (y: number) => Math.max(0, Math.min(1, y / H));
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(at(topSolid), 'rgba(0,0,0,0)');
+  g.addColorStop(at((topSolid + topEnd) / 2), 'rgba(0,0,0,0.45)');
+  g.addColorStop(at(topEnd), 'rgba(0,0,0,1)');
+  g.addColorStop(at(botEnd), 'rgba(0,0,0,1)');
+  g.addColorStop(at((botSolid + botEnd) / 2), 'rgba(0,0,0,0.45)');
+  g.addColorStop(at(botSolid), 'rgba(0,0,0,0)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  lc.globalCompositeOperation = 'destination-in';
+  lc.fillStyle = g;
+  lc.fillRect(0, 0, W, H);
+  ctx.drawImage(layer, 0, 0);
+}
 
 function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOptions, p: Palette, box: Box) {
   const gap = books.length > 6 ? 22 : 30;
@@ -569,7 +658,7 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
 
   const dark = p.dark;
   const TRACK = 14;
-  const xL = box.x - 32, xR = W - box.x + 32 - TRACK;
+  const xL = box.x - 32, xR = box.x + box.w + 32 - TRACK;
 
   // E-Track: satin aluminium with a column of slots.
   const track = (x: number) => {
@@ -622,6 +711,7 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
     ctx.fillRect(sx, face, sw, lip);
 
     for (const it of placeRow(books, row, L, inner.x, inner.w, y, gap)) {
+      if (it.b.ghost) continue;
       if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true); continue; }
       drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark);
     }
@@ -656,7 +746,7 @@ function drawBilly(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
     ? { front: '#3a332e', edge: '#241f1b', topBack: '#2a2521', topFront: '#362f2a', lip: '#4a423b', back: '#1e1b18', wall: '#2b2622', hole: 'rgba(0,0,0,0.75)' }
     : { front: '#f8f7f3', edge: '#d9d6cf', topBack: '#e9e6df', topFront: '#f5f3ee', lip: '#fdfcfa', back: '#e7e4dd', wall: '#d8d4cb', hole: 'rgba(60,55,45,0.45)' };
   const SIDE = 24, BOARD = 20, SURFACE = 16, SLIVER = 11, PLINTH = 58, HEAD = 44;
-  const ox = box.x - 40, ow = W - ox * 2;          // the cabinet
+  const ox = box.x - 40, ow = box.w + 80;          // the cabinet
   const ix = ox + SIDE, iw = ow - SIDE * 2;         // inside it
   const margin = 56;                                // books keep clear of the walls
   const inner = { x: ix + SLIVER + margin, w: iw - (SLIVER + margin) * 2 };
@@ -745,6 +835,7 @@ function drawBilly(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
   L.rows.forEach((row, i) => {
     const y = y0 + BOARD + rowH * i + HEAD;
     for (const it of placeRow(books, row, L, inner.x, inner.w, y, gap)) {
+      if (it.b.ghost) continue;
       if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true); continue; }
       drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark);
     }
@@ -812,7 +903,7 @@ function drawAthenaeum(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
     : { wood: '#4a2c1a', hi: '#6b4129', lo: '#2e1a0f', back: '#2a170d' };
   const GOLD = '#c9a45c', GOLD_LO = '#8a6a30', LEATHER = '#0f3d26';
   const SIDE = 40, BOARD = 22, SURFACE = 22, PLINTH = 70, CORNICE = 74, OVER = 16, HEAD = 46, FRINGE = 13;
-  const ox = box.x - 40, ow = W - ox * 2;
+  const ox = box.x - 40, ow = box.w + 80;
   const ix = ox + SIDE, iw = ow - SIDE * 2;
   const margin = 60;
   const inner = { x: ix + margin, w: iw - margin * 2 };
@@ -929,6 +1020,7 @@ function drawAthenaeum(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   L.rows.forEach((row, i) => {
     const y = y0 + BOARD + rowH * i + HEAD;
     for (const it of placeRow(books, row, L, inner.x, inner.w, y, gap)) {
+      if (it.b.ghost) continue;
       if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true); continue; }
       drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, true);
     }
