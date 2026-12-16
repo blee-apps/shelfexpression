@@ -2,7 +2,8 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { X, Search, Copy, GripVertical, Upload, RotateCw, ChevronLeft, ChevronRight, Sparkles, Plus, Share2, ClipboardPaste, Globe, PenLine, Flower2, AlertTriangle, ImagePlus, Minus, ArrowUpCircle, ChevronDown, BookDown, ExternalLink } from 'lucide-react';
 import { coverCache, fetchingSet, aspectRatioCache } from '../digital_bookshelf';
 import { WEAR_OPTIONS, isWear, type Wear } from './wear';
-import { Book, SHELF_STYLE, ShelfStyle, COLOR_MODE, WEAR, ColorMode, SHARE_FOOTER, SORT_ORDER, SortOrder, isSortOrder, isDecor, decorBook, decorFromRaw, decorEntry } from './books';
+import { StarPicker } from './Stars';
+import { Book, normRating, SHELF_STYLE, ShelfStyle, COLOR_MODE, WEAR, ColorMode, SHARE_FOOTER, SORT_ORDER, SortOrder, isSortOrder, isDecor, decorBook, decorFromRaw, decorEntry } from './books';
 import { DECOR_CATALOGUE, decorById, decorDefOf, customDecor, CUSTOM_DECOR, CUSTOM_HEIGHT, CUSTOM_LABEL, BOOK_ASPECT, DecorDef, PHOTO_FRAME, customMaxHeight } from './decor';
 import { prepareDecorImage, loadPhoto, loadFrame, drawFramed, framedDecor, FramePlace } from './decorUpload';
 import { panFill } from './photoFill';
@@ -161,6 +162,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
   const [editIsbn, setEditIsbn] = useState('');
   const [editGr, setEditGr] = useState('');
   const [editSynopsis, setEditSynopsis] = useState('');
+  const [editRating, setEditRating] = useState<number | undefined>(undefined);
   const [synopsisOptions, setSynopsisOptions] = useState<string[]>([]);
   const [synopsisIndex, setSynopsisIndex] = useState(0);
   const [summarizing, setSummarizing] = useState(false);
@@ -357,6 +359,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
           id: String(b.id ?? ''), isbn: String(b.isbn ?? ''), title: String(b.title ?? ''), author: String(b.author ?? ''),
           year: Number(b.year) || 0, synopsis: String(b.synopsis ?? ''), gr: String(b.gr ?? ''), mult: 1.0,
           coverUrl: b.coverUrl || undefined, coverLocked: b.coverLocked === true || undefined,
+          rating: normRating(b.rating),
         })), quiet);
         applyMeta(data);
         return;
@@ -603,6 +606,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     setEditIsbn(book?.isbn || '');
     setEditGr(book?.gr || '');
     setEditSynopsis(book?.synopsis || '');
+    setEditRating(normRating(book?.rating));
     setSynopsisOptions([]);
     setSynopsisIndex(0);
     setSearchQuery(book?.title || '');
@@ -679,6 +683,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         // Keep the existing cover unless a different one was picked.
         coverUrl: coverUrl || '',
         coverLocked: locked || undefined,
+        rating: editRating,
       };
       // A new book goes in at the top and pushes the rest down.
       if (isNew) return compact([saved, ...prev]);
@@ -863,6 +868,8 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         year: Number(book.year) || 0, synopsis: book.synopsis || '', gr: book.gr || '',
       };
       if (book.coverUrl) entry.coverUrl = book.coverUrl;
+      const rating = normRating(book.rating);
+      if (rating) entry.rating = rating;
       return entry;
     });
     // useVitsoeShelf stays for older builds; Billy is a Vitsoe-style layout.
@@ -1920,6 +1927,9 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                   </>
                 )}
               </div>
+
+              <label style={labelStyle}>Your rating <span style={{ fontWeight: 400, color: '#aaa' }}>(optional)</span></label>
+              <StarPicker value={editRating} onChange={setEditRating} size={24} />
 
               <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
                 <label style={labelStyle}>Synopsis</label>

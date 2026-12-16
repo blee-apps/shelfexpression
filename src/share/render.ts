@@ -19,6 +19,7 @@ export interface ShareOptions {
   align: 'left' | 'center';   // feature layout
   synopsis: boolean;          // feature layout
   titles: boolean;            // grid layout
+  ratings: boolean;           // star ratings, under the titles (grid and feature)
   heading: string;
   headingFont: 'serif' | 'sans';  // heading and feature titles
   photoBlur: number;          // 0 to 100, for bg 'photo' (grid only)
@@ -36,6 +37,7 @@ export interface ShareBook {
   author: string;
   year?: number;
   synopsis?: string;
+  rating?: number;            // 0.5 to 5, in half stars
   img: HTMLImageElement | null;
   // A decoration: its height next to a paperback (1 = as tall). It stands at
   // the bottom of its row, at that size, instead of filling the row.
@@ -50,7 +52,7 @@ export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hin
 
 export const DEFAULT_OPTIONS: ShareOptions = {
   size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'off', align: 'center',
-  synopsis: false, titles: false, heading: '', headingFont: 'serif',
+  synopsis: false, titles: false, ratings: true, heading: '', headingFont: 'serif',
   photoBlur: 40, photoLight: -20, photoKey: 0, photoX: 0.5, photoY: 0.5, photoZoom: 100, footerOn: true, footer: '',
 };
 
@@ -124,6 +126,38 @@ const ink = (ctx: CanvasRenderingContext2D, p: Palette, role: 'text' | 'sub', x:
   ctx.shadowBlur = 16; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
 };
 const noInk = (ctx: CanvasRenderingContext2D) => { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; };
+
+// --- Star ratings -----------------------------------------------------------
+// Five stars filled to a rating in half stars, `size` px each, in the current
+// fill color (empty stars at a faint tint of it).
+const STAR_GAP = 0.16;
+export const starsWidth = (size: number) => size * 5 + size * STAR_GAP * 4;
+const starPath = (ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) => {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5;
+    const rr = i % 2 ? r * 0.45 : r;
+    ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+  }
+  ctx.closePath();
+};
+function drawStars(ctx: CanvasRenderingContext2D, rating: number, x: number, y: number, size: number) {
+  const r = size / 2, cy = y + r * 1.05;
+  for (let i = 0; i < 5; i++) {
+    const cx = x + i * size * (1 + STAR_GAP) + r;
+    const fill = rating >= i + 1 ? 1 : rating >= i + 0.5 ? 0.5 : 0;
+    ctx.save();
+    ctx.globalAlpha *= 0.22;
+    starPath(ctx, cx, cy, r); ctx.fill();
+    ctx.restore();
+    if (fill) {
+      ctx.save();
+      if (fill < 1) { ctx.beginPath(); ctx.rect(cx - r - 1, cy - r - 1, r + 1, size + 2); ctx.clip(); }
+      starPath(ctx, cx, cy, r); ctx.fill();
+      ctx.restore();
+    }
+  }
+}
 
 // --- Colors ---------------------------------------------------------------
 
@@ -436,11 +470,16 @@ type Box = { x: number; y: number; w: number; h: number };
 
 function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOptions, p: Palette, box: Box) {
   const gap = books.length > 6 ? 22 : 30;
-  const labels = o.titles;
+  // Stars go under the title and author (or under the cover alone, with
+  // titles off), only when some book has a rating.
+  const stars = o.ratings && books.some(b => !b.decor && b.rating);
+  const titled = o.titles;
+  const labels = titled || stars;
   // Label size depends on how big the covers end up, so try once, then refine.
   const labelFor = (rowH: number) => {
     const t = Math.max(17, Math.min(32, rowH * 0.075));
-    return { t, a: t * 0.82, h: labels ? t * 1.25 + t * 0.82 * 1.3 + 22 : 0 };
+    const s = t * 0.78;
+    return { t, a: t * 0.82, s, h: labels ? (titled ? t * 1.25 + t * 0.82 * 1.3 : 0) + (stars ? s * 1.5 : 0) + 22 : 0 };
   };
   let L = slotLayout(books, box.w, box.h, gap, gap + 6, labelFor(400).h, box.h * 0.62);
   let lab = labelFor(L.slotH);
@@ -455,7 +494,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
   // A title longer than that wraps to a second line, and the covers shrink
   // a little to make room for it.
   let extra = 0;
-  if (labels) {
+  if (titled) {
     const long = () => {
       setFont(ctx, lab.t, SANS, 600);
       return books.some(b => !b.decor && ctx.measureText(b.title).width > labelW(coverW(b), L.slotW));
@@ -478,7 +517,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
     // only some titles wrap.
     setFont(ctx, lab.t, SANS, 600);
     const lw = (it: (typeof items)[number]) => Math.min(labelW(it.w, it.slotW), box.x + box.w - it.x);
-    const titles = items.map(it => it.b.decor ? [] : extra ? clampLines(ctx, it.b.title, lw(it), 2) : [ellipsize(ctx, it.b.title, lw(it))]);
+    const titles = items.map(it => it.b.decor || !titled ? [] : extra ? clampLines(ctx, it.b.title, lw(it), 2) : [ellipsize(ctx, it.b.title, lw(it))]);
     const down = (Math.max(1, ...titles.map(t => t.length)) - 1) * lineH;
     items.forEach((it, n) => {
       const b = it.b;
@@ -487,16 +526,26 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
       if (labels) {
         const w = lw(it);
         ctx.textAlign = 'left';
-        setFont(ctx, lab.t, SANS, 600);
-        ctx.fillStyle = p.text;
         const ty = y + L.slotH + 20;
-        const inkH = lab.t * 1.25 + lab.a * 1.3 + down;
-        ink(ctx, p, 'text', it.x, ty, w, inkH);
-        titles[n].forEach((line, i) => ctx.fillText(line, it.x, ty + lab.t * 0.9 + i * lineH));
-        setFont(ctx, lab.a, SANS, 400);
-        ctx.fillStyle = p.sub;
-        ink(ctx, p, 'sub', it.x, ty, w, inkH);
-        ctx.fillText(ellipsize(ctx, b.author, w), it.x, ty + lab.t * 1.25 + lab.a * 0.95 + down);
+        const textH = titled ? lab.t * 1.25 + lab.a * 1.3 + down : 0;
+        const inkH = textH + (stars ? lab.s * 1.5 : 0);
+        if (titled) {
+          setFont(ctx, lab.t, SANS, 600);
+          ctx.fillStyle = p.text;
+          ink(ctx, p, 'text', it.x, ty, w, inkH);
+          titles[n].forEach((line, i) => ctx.fillText(line, it.x, ty + lab.t * 0.9 + i * lineH));
+          setFont(ctx, lab.a, SANS, 400);
+          ctx.fillStyle = p.sub;
+          ink(ctx, p, 'sub', it.x, ty, w, inkH);
+          ctx.fillText(ellipsize(ctx, b.author, w), it.x, ty + lab.t * 1.25 + lab.a * 0.95 + down);
+        }
+        if (stars && b.rating) {
+          // Fit the stars to the label width on very narrow covers.
+          const size = Math.min(lab.s, w / (5 + STAR_GAP * 4));
+          ctx.fillStyle = p.text;
+          ink(ctx, p, 'text', it.x, ty, w, inkH);
+          drawStars(ctx, b.rating, it.x, ty + textH + (titled ? lab.s * 0.2 : 0), size);
+        }
         noInk(ctx);
       }
     });
@@ -891,6 +940,7 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
   const left = o.align === 'left';
   const byline = [book.author, book.year ? String(book.year) : ''].filter(Boolean).join('  \u00b7  ');
   const synopsis = o.synopsis ? (book.synopsis || '').trim() : '';
+  const rated = o.ratings && !book.decor && book.rating ? book.rating : 0;
 
   // Measures the text block for a given width and sizes.
   const measure = (tw: number, ts: number, ss: number, maxSynLines: number) => {
@@ -899,8 +949,9 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
     setFont(ctx, ss, SANS);
     const syn = synopsis ? clampLines(ctx, synopsis, tw, maxSynLines) : [];
     const as = Math.round(ts * 0.42);
-    const h = title.length * ts * 1.08 + 18 + as * 1.2 + (syn.length ? 44 + syn.length * ss * 1.5 : 0);
-    return { title, syn, ts, ss, as, h };
+    const st = rated ? Math.round(ts * 0.42) : 0;
+    const h = title.length * ts * 1.08 + 18 + as * 1.2 + (st ? 20 + st * 1.1 : 0) + (syn.length ? 44 + syn.length * ss * 1.5 : 0);
+    return { title, syn, ts, ss, as, st, h };
   };
 
   const drawText = (t: ReturnType<typeof measure>, x: number, y: number, align: 'left' | 'center') => {
@@ -915,6 +966,14 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
     ctx.fillText(byline.toUpperCase(), x, y + t.as * 0.9);
     if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '0px';
     y += t.as * 1.2;
+    if (t.st) {
+      // The stars, under the byline.
+      y += 20;
+      const sw = starsWidth(t.st);
+      ctx.fillStyle = p.text;
+      drawStars(ctx, rated, align === 'center' ? x - sw / 2 : x, y, t.st);
+      y += t.st * 1.1;
+    }
     if (t.syn.length) {
       y += 44;
       setFont(ctx, t.ss, SANS);

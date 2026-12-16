@@ -9,6 +9,8 @@ export interface Book {
   year: number; synopsis: string; gr: string; mult: number;
   coverUrl?: string;
   coverLocked?: boolean;
+  // Your star rating, 0.5 to 5 in half stars. Optional and purely for show.
+  rating?: number;
   // A decoration (a cactus, a camera…) standing in a slot instead of a book.
   // In books.json it's just { "id", "type": "decor", "decor": "cactus" }.
   // One you uploaded yourself has "decor": "custom" and also carries its
@@ -23,6 +25,15 @@ export interface Book {
 }
 
 export type RawBook = Omit<Book, 'mult'>;
+
+// A rating as half stars from 0.5 to 5, or undefined for none. Anything in
+// between (a Goodreads quarter star, say) rounds to the nearest half.
+export const normRating = (v: unknown): number | undefined => {
+  const n = Math.round(Number(v) * 2) / 2;
+  return Number.isFinite(n) && n >= 0.5 ? Math.min(5, n) : undefined;
+};
+// "4.5 stars", for screen readers and tooltips.
+export const ratingLabel = (r: number) => `${r} ${r === 1 ? 'star' : 'stars'}`;
 
 export const isDecor = (b: { type?: string } | null | undefined): boolean => b?.type === 'decor';
 
@@ -44,7 +55,11 @@ export const decorEntry = (id: string, b: Book): Record<string, unknown> => {
 };
 
 const toItem = (raw: any): RawBook => {
-  if (raw?.type !== 'decor') return raw;
+  if (raw?.type !== 'decor') {
+    const { rating, ...rest } = raw;
+    const r = normRating(rating);
+    return r ? { ...rest, rating: r } : rest;
+  }
   const { mult: _m, ...item } = decorFromRaw(raw);
   return item;
 };

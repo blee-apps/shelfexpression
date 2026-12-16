@@ -9,7 +9,8 @@ import { searchBooks, BookResult, CoverCandidate } from '../bookSearch';
 import { fetchCover, resizeCover } from '../publish';
 import { prepareDecorImage } from '../decorUpload';
 import { DECOR_CATALOGUE, CUSTOM_DECOR, CUSTOM_HEIGHT, BOOK_ASPECT } from '../decor';
-import { decorBook, type Book } from '../books';
+import { decorBook, normRating, type Book } from '../books';
+import { StarPicker } from '../Stars';
 import { AI_PROMPT, SHORTCUT_URL } from '../aiPrompt';
 
 // Temporary items are told apart by their id.
@@ -80,6 +81,7 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
   const [synopsis, setSynopsis] = useState(editBook?.synopsis ?? '');
   const [year, setYear] = useState(editBook?.year ? String(editBook.year) : '');
   const [adding, setAdding] = useState(false);
+  const [rating, setRating] = useState<number | undefined>(() => normRating(editBook?.rating));
   const [shortening, setShortening] = useState(false);
   // Your own decoration
   const [custom, setCustom] = useState<{ preview: string; aspect: number; base: [number, number]; height: number } | null>(null);
@@ -280,7 +282,7 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
       if (!src && !keepCurrent && (uploadedFile || covers.length > 1)) toast('Couldn\u2019t get that cover, so the old one stays.');
       onSave?.({
         ...editBook, title: picked.title, author: picked.author,
-        year: Number(year) || 0, synopsis: synopsis.trim(),
+        year: Number(year) || 0, synopsis: synopsis.trim(), rating,
         ...(src ? { coverUrl: src } : {}),
       });
       onClose();
@@ -289,7 +291,7 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
     if (!src) { toast('Couldn\u2019t get a cover for it. Upload one instead.'); return; }
     onAdd({
       id: tempId(), isbn: picked.isbns[0] || '', title: picked.title, author: picked.author,
-      year: Number(year) || 0, synopsis: synopsis.trim(), gr: '', mult: 1, coverUrl: src,
+      year: Number(year) || 0, synopsis: synopsis.trim(), gr: '', mult: 1, coverUrl: src, rating,
     });
     onClose();
   };
@@ -462,6 +464,10 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
                   <button onClick={() => coverFile.current?.click()} style={{ ...secondary, marginTop: 8 }}><Upload size={13} /> Upload a cover</button>
                   <input ref={coverFile} type="file" accept="image/*" hidden onChange={e => { uploadCover(e.target.files?.[0]); e.target.value = ''; }} />
                 </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: '#888', marginBottom: 4 }}>Your rating <span style={{ fontWeight: 400, color: '#aaa' }}>(optional)</span></div>
+                <StarPicker value={rating} onChange={setRating} size={26} />
               </div>
               {/* Synopsis: an accordion, sharing the one-open-at-a-time rule
                   with the AI panel below so the modal stays short on phones. */}

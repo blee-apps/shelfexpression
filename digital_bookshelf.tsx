@@ -1,9 +1,10 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
 import { X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
-import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor } from './src/books';
+import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating } from './src/books';
 import { wearArt, wearLevel, type WearArt } from './src/wear';
 import { decorDefOf, BOOK_ASPECT, DecorDef } from './src/decor';
 import { SITE, coverInfo, EDITOR_AVAILABLE } from './src/shelfData';
+import { Stars } from './src/Stars';
 
 const AdminGate = lazy(() => import('./src/AdminGate'));
 
@@ -1711,6 +1712,13 @@ export default function App() {
                 <span className="w-1 h-1 bg-gray-400 rounded-full" />
                 <span>{selectedBook.year}</span>
               </div>
+
+              {/* Your rating, when you've given one. */}
+              {normRating(selectedBook.rating) && (
+                <div className="-mt-3 mb-6 text-gray-900 dark:text-neutral-100">
+                  <Stars rating={normRating(selectedBook.rating)!} size={18} empty="rgba(128,128,128,0.28)" />
+                </div>
+              )}
 
               <div className="w-8 h-[2px] bg-gray-900 dark:bg-neutral-100 mb-6" />
 

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X, Share2, Download, GripVertical, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { zipSync } from 'fflate';
-import { isDecor, WEAR, type Book } from '../books';
+import { isDecor, normRating, WEAR, type Book } from '../books';
 import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
 import { decorDefOf } from '../decor';
 import { renderShare, morphShare, coverColor, setSharePhoto, hasSharePhoto, panPhoto, SIZES, DEFAULT_OPTIONS, ShareOptions, ShareBook, ShareLayout, ShareBg, ShareSize } from './render';
@@ -186,9 +186,11 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const coverOf = (b: Book) => (opts.wear !== 'off' && !isDecor(b) && worn.get(`${b.id}|${opts.wear}`)) || imgs.get(b.id) || null;
 
   const shareBooks: ShareBook[] = order.map(b => ({
-    title: b.title, author: b.author, year: b.year, synopsis: b.synopsis, img: coverOf(b),
+    title: b.title, author: b.author, year: b.year, synopsis: b.synopsis, rating: normRating(b.rating), img: coverOf(b),
     decor: decorHeight(b),
   }));
+  // The ratings switch only shows when some book has a rating.
+  const anyRated = order.some(b => !isDecor(b) && normRating(b.rating));
   // Carousel slides: the main image, then a feature for each book in it.
   const features = order.filter(b => !isDecor(b));
   const single = order.length === 1;
@@ -254,7 +256,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       return;
     }
     const prev = lastDrawn.current;
-    const same = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => x.img === b[i].img && x.title === b[i].title && x.author === b[i].author && x.year === b[i].year && x.synopsis === b[i].synopsis);
+    const same = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => x.img === b[i].img && x.title === b[i].title && x.author === b[i].author && x.year === b[i].year && x.synopsis === b[i].synopsis && x.rating === b[i].rating);
     // Nothing that shows has changed (a re-render): leave the canvas, and any
     // glide in progress, alone.
     if (prev && JSON.stringify(prev.opts) === JSON.stringify(next) && prev.tint === String(tint) && same(prev.books, shareBooks)) return;
@@ -569,11 +571,13 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
                 items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
               <Toggle label="Show synopsis" checked={opts.synopsis} onChange={v => set('synopsis', v)} />
+              {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
             </Section>
           )}
           {layout === 'grid' && (
             <Section label="Grid">
               <Toggle label="Show titles and authors" checked={opts.titles} onChange={v => set('titles', v)} />
+              {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
             </Section>
           )}
 
@@ -654,6 +658,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                     </label>
                   </div>
                   <Toggle label="Show synopsis" checked={carousel.synopsis} onChange={v => setCarousel({ synopsis: v })} />
+                  {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
                   <div style={{ marginTop: 10 }}>
                     <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
                       items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
