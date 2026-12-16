@@ -7,7 +7,7 @@ import { fillPhoto, panFill } from '../photoFill';
 
 export type ShareSize = 'story' | 'post' | 'square';
 // 'shelf' is the Vitsoe 606 (its saved name from before Billy).
-export type ShareLayout = 'grid' | 'shelf' | 'billy' | 'athenaeum' | 'feature';
+export type ShareLayout = 'grid' | 'shelf' | 'billy' | 'athenaeum' | 'ledge' | 'feature';
 export type ShareBg = 'paper' | 'white' | 'dark' | 'cover' | 'custom' | 'photo';
 
 export interface ShareOptions {
@@ -430,7 +430,7 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   const featureLeft = layout === 'feature' && o.align === 'left';
   // Full shelves: the heading and footer go on a layer drawn over the shelf
   // after it, with the shelf faded out beneath them.
-  const full = layout === 'shelf' || layout === 'billy' || layout === 'athenaeum';
+  const full = layout === 'shelf' || layout === 'billy' || layout === 'athenaeum' || layout === 'ledge';
   const layer = full ? document.createElement('canvas') : null;
   if (layer) { layer.width = W; layer.height = H; }
   const main = ctx;
@@ -495,16 +495,30 @@ type Box = { x: number; y: number; w: number; h: number };
 // top and bottom so the heading and footer sit on the background.
 function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, area: Box, W: number, H: number,
   layout: ShareLayout, headEnd: number, footStart: number, pad: number) {
-  const spec = layout === 'shelf' ? { gap: 18, inset: 18, pitch: 90, join: 50 } : layout === 'billy' ? { gap: 40, inset: 51, pitch: 72, join: 82 } : { gap: 40, inset: 60, pitch: 80, join: 80 };
+  const spec = layout === 'ledge' ? { gap: FL_GAP, inset: FL_INSET, pitch: FL_PITCH, join: 70 } : layout === 'shelf' ? { gap: 18, inset: 18, pitch: 90, join: 50 } : layout === 'billy' ? { gap: 40, inset: 51, pitch: 72, join: 82 } : { gap: 40, inset: 60, pitch: 80, join: 80 };
   // Books as big as a single unit would hold them: the books are the focus,
   // and the shelving around them may run off the edges.
-  const L0 = layout === 'shelf'
+  const L0 = layout === 'ledge'
+    ? slotLayout(books, area.w - FL_INSET * 2, area.h, FL_GAP, FL_PITCH, 0, area.h * 0.55)
+    : layout === 'shelf'
     ? slotLayout(books, area.w - 36, area.h, spec.gap, 84, 0, area.h * 0.55)
     : layout === 'billy'
       ? slotLayout(books, area.w - 102, area.h - 78, spec.gap, 0, 44 + 16 * 0.45 + 20, (area.h - 78) * 0.55)
       : slotLayout(books, area.w - 120, area.h - 166, spec.gap, 0, 46 + 22 * 0.45 + 22, (area.h - 166) * 0.55);
   const slotW = L0.slotW, slotH = slotW / BOOK_ASPECT;
   const C0 = L0.cols, R0 = L0.rows.length;
+  // Floating shelves aren't a continuous unit, so there's no wall of them:
+  // just a plank under each row of books, longer than the row so there's
+  // room on either side of the last books.
+  if (layout === 'ledge') {
+    const rowW = C0 * slotW + (C0 - 1) * FL_GAP;
+    const plankW = Math.min(W - 40, rowW + slotW * 1.5 + 2 * FL_INSET);
+    const inset = (plankW - rowW) / 2;
+    FORCE_COLS = C0;
+    try { drawLedge(ctx, books, p, { x: W / 2 - plankW / 2, y: area.y, w: plankW, h: area.h }, inset); }
+    finally { FORCE_COLS = 0; }
+    return;
+  }
   // A bay is as wide as the books' columns, so they fill the middle one.
   const BAY = C0 === 1 ? 3 : C0;
   const bayIn = BAY * slotW + (BAY - 1) * spec.gap;       // books' room in a bay
@@ -747,6 +761,72 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
   }
 }
 
+// Ledge (floating shelves): wooden planks on the wall with no visible brackets, seen
+// a little from above, so each plank's top runs back toward a vanishing point
+// at the middle of the image, like the old Leopard dock. Light oak, or walnut
+// on dark backgrounds.
+const FL_GAP = 40, FL_INSET = 64, FL_PITCH = 120;
+function drawLedge(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, box: Box, inset = FL_INSET) {
+  const dark = p.dark;
+  const C = dark
+    ? { top: '#5b3b25', topBack: '#3a2416', face: '#4a2e1c', faceLo: '#2c190e', edge: 'rgba(255,214,170,0.22)', shadow: 'rgba(0,0,0,0.6)' }
+    : { top: '#d2a777', topBack: '#b98a5c', face: '#c08e5e', faceLo: '#9c6c42', edge: 'rgba(255,244,226,0.7)', shadow: 'rgba(60,40,20,0.32)' };
+  const inner = { ...box, x: box.x + inset, w: box.w - inset * 2 };
+  const L = slotLayout(books, inner.w, inner.h, FL_GAP, FL_PITCH, 0, inner.h * 0.55);
+  const total = (L.slotH + FL_PITCH) * L.rows.length - FL_PITCH;
+  let y = inner.y + (inner.h - total) / 2;
+  // Seen a little from above: each plank's top shows, and its sides run back
+  // and in toward the wall, so the back edge is shorter than the front.
+  const depth = Math.max(16, Math.round(L.slotW * 0.2));
+  const tuck = depth * 0.95;
+  const thick = Math.max(18, Math.round(L.slotW * 0.1));
+  const px0 = box.x, px1 = box.x + box.w;
+  const GRAIN = 0.3;
+  for (const row of L.rows) {
+    const front = Math.round(y + L.slotH + depth * 0.4);
+    const back = front - depth;
+    const bx0 = px0 + tuck, bx1 = px1 - tuck;
+
+    // Soft shadow on the wall under the plank.
+    ctx.save();
+    ctx.shadowColor = C.shadow;
+    ctx.shadowBlur = thick * 1.6;
+    ctx.shadowOffsetY = thick * 0.9;
+    ctx.fillStyle = C.faceLo;
+    ctx.fillRect(px0 + 8, front, px1 - px0 - 16, thick);
+    ctx.restore();
+
+    // Top: a trapezoid narrowing toward the wall, darker at the back.
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(bx0, back); ctx.lineTo(bx1, back); ctx.lineTo(px1, front); ctx.lineTo(px0, front); ctx.closePath();
+    ctx.clip();
+    wood(ctx, px0, back, px1 - px0, depth + 1, C.top, 'h', GRAIN);
+    const tg = ctx.createLinearGradient(0, back, 0, front);
+    tg.addColorStop(0, dark ? 'rgba(0,0,0,0.45)' : 'rgba(90,55,25,0.32)');
+    tg.addColorStop(0.5, 'rgba(0,0,0,0.06)');
+    tg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = tg;
+    ctx.fillRect(px0, back, px1 - px0, depth + 1);
+    ctx.restore();
+
+    // Front face, with a bright edge where it meets the top.
+    wood(ctx, px0, front, px1 - px0, thick, C.face, 'h', GRAIN);
+    vgrad(ctx, px0, front, px1 - px0, thick, [[0, 'rgba(255,255,255,0.06)'], [1, dark ? 'rgba(0,0,0,0.35)' : 'rgba(80,45,15,0.22)']]);
+    ctx.fillStyle = C.edge;
+    ctx.fillRect(px0, front, px1 - px0, 1.5);
+
+    // Books stand a little back from the front edge.
+    const standY = front - depth * 0.42;
+    for (const it of placeRow(books, row, L, inner.x, inner.w, standY - L.slotH, FL_GAP)) {
+      if (it.b.ghost) continue;
+      if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true); continue; }
+      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark);
+    }
+    y += L.slotH + FL_PITCH;
+  }
+}
+
 // A book standing on a shelf: a tight contact shadow where it stands, and a
 // soft one on the back behind it (up and to the side, so it doesn't float).
 function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, dark: boolean) {
@@ -903,13 +983,14 @@ function grain(dir: 'h' | 'v'): HTMLCanvasElement {
   grainCache[dir] = out;
   return out;
 }
-function wood(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string, dir: 'h' | 'v') {
+function wood(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string, dir: 'h' | 'v', strength = 1) {
   if (w <= 0 || h <= 0) return;
   ctx.fillStyle = color;
   ctx.fillRect(x, y, w, h);
   const pat = ctx.createPattern(grain(dir), 'repeat');
   if (!pat) return;
   ctx.save();
+  ctx.globalAlpha *= strength;
   pat.setTransform?.(new DOMMatrix().translate(x * 0.37, y * 0.61));
   ctx.fillStyle = pat;
   ctx.fillRect(x, y, w, h);

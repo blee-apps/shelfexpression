@@ -489,6 +489,31 @@ const useOverscrollTail = (wallRef: React.RefObject<HTMLDivElement | null>, rows
   }, [wallRef, rowsKey]);
 };
 
+// Ledge: floating shelves, a wooden plank under each row of books, with no
+// brackets or uprights. Seen a little from above, so the plank's top shows,
+// its sides running back and in to the wall. Light oak, or walnut in dark mode.
+const LedgeStructure = ({ gridRef, animState }: { gridRef: React.RefObject<HTMLDivElement | null>; animState: string }) => {
+  const { rows, gridOffsetTop } = useShelfRows(gridRef, animState);
+  if (rows.length === 0) return null;
+  const PAD = 24;
+  return (
+    <div className="ledge-wall" style={{ top: gridOffsetTop - PAD, left: -PAD, right: -PAD }} aria-hidden="true">
+      {rows.map((row, i) => {
+        const h = row.bottom - row.top;
+        const depth = Math.round(Math.max(12, Math.min(40, h * 0.12)));
+        const thick = Math.round(Math.max(10, Math.min(26, h * 0.065)));
+        const top = row.bottom + PAD - Math.round(depth * 0.58);
+        return (
+          <div key={`plank-${i}`} className="plank" style={{ top, height: depth + thick, '--depth': `${depth}px`, '--thick': `${thick}px` } as React.CSSProperties}>
+            <div className="plank-top" />
+            <div className="plank-face" />
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
 const ShelfStructure = ({ gridRef, animState }: { gridRef: React.RefObject<HTMLDivElement | null>; animState: string }) => {
   const { rows, gridOffsetTop } = useShelfRows(gridRef, animState);
   const wallRef = useRef<HTMLDivElement>(null);
@@ -1379,6 +1404,33 @@ export default function App() {
           animation: fadeIn 220ms ease-out 260ms backwards;
         }
 
+        /* ── Ledge (floating shelves): oak planks, walnut in dark mode ─────────────── */
+        .ledge-wall { position: absolute; bottom: 0; pointer-events: none; z-index: 0; background: linear-gradient(to bottom, rgba(244,242,238,0), #F4F2EE 64px); }
+        .dark .ledge-wall { background: linear-gradient(to bottom, rgba(27,27,28,0), #1b1b1c 64px); }
+        .plank { position: absolute; left: 0; right: 0; z-index: 2; --wood-top: #d2a777; --wood-face: #c08e5e; --wood-lo: #9c6c42; --wood-edge: rgba(255,244,226,0.75); }
+        @media (max-width: 767px) { .plank { left: 10px; right: 10px; } }
+        .dark .plank { --wood-top: #6a4730; --wood-face: #4f321f; --wood-lo: #2c190e; --wood-edge: rgba(255,214,170,0.25); }
+        .plank-top {
+          position: absolute; left: 0; right: 0; top: 0; height: var(--depth);
+          clip-path: polygon(var(--depth) 0, calc(100% - var(--depth)) 0, 100% 100%, 0 100%);
+          background:
+            linear-gradient(to bottom, rgba(90,55,25,0.32), rgba(0,0,0,0.05) 55%, rgba(255,255,255,0)),
+            url(/wood-grain.png) 0 0 / 512px auto,
+            var(--wood-top);
+          background-blend-mode: normal, soft-light, normal;
+        }
+        .dark .plank-top { background: linear-gradient(to bottom, rgba(0,0,0,0.5), rgba(0,0,0,0.08) 55%, rgba(0,0,0,0)), url(/wood-grain.png) 0 0 / 512px auto, var(--wood-top); }
+        .plank-face {
+          position: absolute; left: 0; right: 0; top: var(--depth); height: var(--thick);
+          border-top: 1.5px solid var(--wood-edge);
+          background:
+            linear-gradient(to bottom, rgba(255,255,255,0.05), rgba(80,45,15,0.25)),
+            url(/wood-grain.png) 37px 11px / 512px auto,
+            var(--wood-face);
+          box-shadow: 0 10px 18px -6px rgba(60,40,20,0.35), 0 26px 34px -14px rgba(60,40,20,0.2);
+        }
+        .dark .plank-face { background: linear-gradient(to bottom, rgba(255,255,255,0.03), rgba(0,0,0,0.35)), url(/wood-grain.png) 37px 11px / 512px auto, var(--wood-face); box-shadow: 0 10px 18px -6px rgba(0,0,0,0.65), 0 26px 34px -14px rgba(0,0,0,0.5); }
+
         /* Wall: a plain, faintly warm plaster colour, square at the edges */
         .shelf-wall {
           position: absolute;
@@ -1559,6 +1611,7 @@ export default function App() {
           {SHELF_STYLE === 'vitsoe' && <ShelfStructure gridRef={gridRef} animState={animState} />}
           {SHELF_STYLE === 'billy' && <BillyStructure gridRef={gridRef} animState={animState} />}
           {SHELF_STYLE === 'athenaeum' && <AthenaeumStructure gridRef={gridRef} animState={animState} />}
+          {SHELF_STYLE === 'ledge' && <LedgeStructure gridRef={gridRef} animState={animState} />}
 
           {/* Books grid — untouched logic, added px/gap-y for shelf breathing room */}
           <div ref={gridRef} className={BAY_SHELF ? "grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-14 md:gap-x-12 md:gap-y-20 items-end px-6 md:px-0 pt-8 md:pt-12 w-full relative" : USE_VITSOE_SHELF ? "grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-14 md:gap-x-6 md:gap-y-20 items-end px-4 md:px-8 pt-8 md:pt-12 w-full relative" : "grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 items-center w-full relative"} style={{ zIndex: 4, ...(SHELF_STYLE === 'athenaeum' ? { marginTop: 'clamp(44px, 6vw, 76px)' } : {}) }}>
