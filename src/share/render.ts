@@ -20,6 +20,7 @@ export interface ShareOptions {
   synopsis: boolean;          // feature layout
   titles: boolean;            // grid layout
   ratings: boolean;           // star ratings, under the titles (grid and feature)
+  pattern: boolean;           // feature layout: contour lines traced from the cover
   heading: string;
   headingFont: 'serif' | 'sans';  // heading and feature titles
   photoBlur: number;          // 0 to 100, for bg 'photo' (grid only)
@@ -54,7 +55,7 @@ export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hin
 
 export const DEFAULT_OPTIONS: ShareOptions = {
   size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'off', align: 'center',
-  synopsis: false, titles: false, ratings: true, heading: '', headingFont: 'serif',
+  synopsis: false, titles: false, ratings: true, pattern: false, heading: '', headingFont: 'serif',
   photoBlur: 40, photoLight: -20, photoKey: 0, photoX: 0.5, photoY: 0.5, photoZoom: 100, footerOn: true, footer: '',
 };
 
@@ -426,6 +427,86 @@ function placeRow(books: ShareBook[], row: SlotRow, L: SlotLayout, boxX: number,
 
 // --- Main -----------------------------------------------------------------
 
+
+// --- Background pattern ---------------------------------------------------------
+// Faint contour lines, like a relief map, traced from the cover: its blurred
+// brightness sets the hills, gentle noise seeded from its own pixels keeps
+// them organic (the same cover always gives the same terrain). The lines are
+// a shade of the background, lighter on dark and darker on light.
+const CONTOUR = { blur: 7, levels: 10, width: 2, shift: 0.08, noise: 0.45 };
+
+function drawContours(ctx: CanvasRenderingContext2D, img: HTMLImageElement, p: Palette, W: number, H: number) {
+  const gw = 120, gh = Math.round(gw * H / W);
+  const c = document.createElement('canvas'); c.width = gw; c.height = gh;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  // Cover cropped to fill the frame, shrunk and blurred.
+  const ir = img.naturalWidth / img.naturalHeight, fr = W / H;
+  let sw = img.naturalWidth, sh = img.naturalHeight, sx = 0, sy = 0;
+  if (ir > fr) { sw = sh * fr; sx = (img.naturalWidth - sw) / 2; } else { sh = sw / fr; sy = (img.naturalHeight - sh) / 2; }
+  const pad = CONTOUR.blur * 3;
+  g.filter = `blur(${CONTOUR.blur}px)`;
+  g.drawImage(img, sx, sy, sw, sh, -pad, -pad, gw + pad * 2, gh + pad * 2);
+  let d: Uint8ClampedArray;
+  try { d = g.getImageData(0, 0, gw, gh).data; } catch { return; } // a cover the browser won't let us read
+  const f = new Float32Array(gw * gh);
+  let lo = 1, hi = 0;
+  for (let i = 0; i < gw * gh; i++) {
+    const v = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255;
+    f[i] = v; if (v < lo) lo = v; if (v > hi) hi = v;
+  }
+  {
+    // Seeded terrain: gentle noise, seeded from the cover's own pixels, laid
+    // over its blurred brightness so the hills wander naturally.
+    let seed = 2166136261;
+    for (let i = 0; i < d.length; i += 97) seed = Math.imul(seed ^ d[i], 16777619);
+    const rand = () => { seed = Math.imul(seed ^ (seed >>> 15), 2246822507); seed = Math.imul(seed ^ (seed >>> 13), 3266489909); return ((seed ^= seed >>> 16) >>> 0) / 4294967296; };
+    const span = hi - lo || 1;
+    for (let i = 0; i < f.length; i++) f[i] = (f[i] - lo) / span;
+    const octave = (cell: number, amp: number) => {
+      const cw = Math.ceil(gw / cell) + 2, ch = Math.ceil(gh / cell) + 2;
+      const lat = new Float32Array(cw * ch).map(() => rand());
+      const sm = (t: number) => t * t * (3 - 2 * t);
+      for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+        const fx = x / cell, fy = y / cell, ix = Math.floor(fx), iy = Math.floor(fy), tx = sm(fx - ix), ty = sm(fy - iy);
+        const a = lat[iy * cw + ix], b = lat[iy * cw + ix + 1], c2 = lat[(iy + 1) * cw + ix], d2 = lat[(iy + 1) * cw + ix + 1];
+        f[y * gw + x] += amp * CONTOUR.noise * ((a + (b - a) * tx) + ((c2 + (d2 - c2) * tx) - (a + (b - a) * tx)) * ty - 0.5);
+      }
+    };
+    octave(40, 1); octave(18, 0.5); octave(8, 0.2);
+    lo = 1e9; hi = -1e9;
+    for (const v of f) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  }
+  if (hi - lo < 0.02) return;
+  // Line color: the background, a little lighter on dark, darker on light.
+  const m = p.bg.match(/^#(..)(..)(..)$/);
+  const rgb = m ? [1, 2, 3].map(i => parseInt(m[i], 16)) : [128, 128, 128];
+  const t = p.dark ? 255 : 0, k = CONTOUR.shift * (p.dark ? 1.3 : 1);
+  const col = rgb.map(v => Math.round(v + (t - v) * k));
+  ctx.save();
+  ctx.strokeStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+  ctx.lineWidth = CONTOUR.width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const sx2 = W / (gw - 1), sy2 = H / (gh - 1);
+  ctx.beginPath();
+  for (let L = 1; L <= CONTOUR.levels; L++) {
+    const lv = lo + (hi - lo) * L / (CONTOUR.levels + 1);
+    for (let y = 0; y < gh - 1; y++) for (let x = 0; x < gw - 1; x++) {
+      const a = f[y * gw + x], b = f[y * gw + x + 1], cc = f[(y + 1) * gw + x + 1], dd = f[(y + 1) * gw + x];
+      const idx = (a > lv ? 8 : 0) | (b > lv ? 4 : 0) | (cc > lv ? 2 : 0) | (dd > lv ? 1 : 0);
+      if (idx === 0 || idx === 15) continue;
+      const lerp = (p1: number, p2: number) => (lv - p1) / (p2 - p1);
+      const top = [x + lerp(a, b), y], right = [x + 1, y + lerp(b, cc)], bot = [x + lerp(dd, cc), y + 1], left = [x, y + lerp(a, dd)];
+      const segs: number[][][] = ({
+        1: [[left, bot]], 2: [[bot, right]], 3: [[left, right]], 4: [[top, right]], 5: [[left, top], [bot, right]],
+        6: [[top, bot]], 7: [[left, top]], 8: [[left, top]], 9: [[top, bot]], 10: [[top, right], [left, bot]],
+        11: [[top, right]], 12: [[left, right]], 13: [[bot, right]], 14: [[left, bot]],
+      } as Record<number, number[][][]>)[idx];
+      for (const [p1, p2] of segs) { ctx.moveTo(p1[0] * sx2, p1[1] * sy2); ctx.lineTo(p2[0] * sx2, p2[1] * sy2); }
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: ShareOptions, tint: [number, number, number] | null) {
   const { w: W, h: H } = SIZES[o.size];
   canvas.width = W; canvas.height = H;
@@ -438,6 +519,7 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   if (p.photo) ctx.drawImage(p.photo, 0, 0);
   ctx.textBaseline = 'alphabetic';
   if (!books.length) return;
+  if (o.pattern && layout === 'feature' && books[0].img && !books[0].decor) drawContours(ctx, books[0].img, p, W, H);
 
   const pad = 84;
   const story = o.size === 'story';

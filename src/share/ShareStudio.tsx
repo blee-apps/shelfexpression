@@ -580,6 +580,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                 items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
               <Toggle label="Show synopsis" checked={opts.synopsis} onChange={v => set('synopsis', v)} />
               {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
+              <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />
             </Section>
           )}
           {layout === 'grid' && (
@@ -667,6 +668,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                   </div>
                   <Toggle label="Show synopsis" checked={carousel.synopsis} onChange={v => setCarousel({ synopsis: v })} />
                   {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
+                  <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />
                   <div style={{ marginTop: 10 }}>
                     <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
                       items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
