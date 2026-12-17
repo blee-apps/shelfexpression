@@ -623,13 +623,16 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   // start at the cabinet's top, so the books sit on its first shelf.
   const few = books.length <= 2;
   const cap = few ? 0.8 : 0.55;
+  // A lone book in Billy or Athenaeum is sized so its two-book nook fits.
+  const lone = books.length === 1 && (layout === 'billy' || layout === 'athenaeum');
+  const fit = (w: number) => lone ? (w - spec.gap) / 2 : w;
   const L0 = layout === 'ledge'
     ? slotLayout(books, area.w - FL_INSET * 2, area.h, FL_GAP, FL_PITCH, 0, area.h * 0.55)
     : layout === 'shelf'
     ? slotLayout(books, area.w - 36, area.h, spec.gap, 84, 0, area.h * cap)
     : layout === 'billy'
-      ? slotLayout(books, area.w - 102, area.h - 78, spec.gap, 0, 44 + 16 * 0.45 + 20, (area.h - 78) * cap)
-      : slotLayout(books, area.w - 120, area.h - 166, spec.gap, 0, 46 + 22 * 0.45 + 22, (area.h - 166) * cap);
+      ? slotLayout(books, fit(area.w - 102), area.h - 78, spec.gap, 0, 44 + 16 * 0.45 + 20, (area.h - 78) * cap)
+      : slotLayout(books, fit(area.w - 120), area.h - 166, spec.gap, 0, 46 + 22 * 0.45 + 22, (area.h - 166) * cap);
   const topped = few && L0.rows.length === 1 && (layout === 'billy' || layout === 'athenaeum');
   const slotW = L0.slotW, slotH = slotW / BOOK_ASPECT;
   const C0 = L0.cols, R0 = L0.rows.length;
@@ -646,7 +649,8 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
     return;
   }
   // A bay is as wide as the books' columns, so they fill the middle one.
-  const BAY = C0 === 1 && !topped ? 3 : C0;
+  // A single book gets a nook wide enough for two, and sits centered in it.
+  const BAY = C0 === 1 ? (topped ? 2 : 3) : C0;
   const bayIn = BAY * slotW + (BAY - 1) * spec.gap;       // books' room in a bay
   const bayW = bayIn + spec.inset * 2;                     // the box a bay is drawn in
   const step = bayW + spec.join;                           // one unit to the next
@@ -662,7 +666,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   L0.rows.forEach((row, j) => {
     // A short row sits centered under the row above, half a slot over when
     // it's an odd number of spots short. Shelves have no fixed spots.
-    const half = (C0 - row.cols) / 2;
+    const half = (Math.max(C0, topped ? BAY : 0) - row.cols) / 2;
     let col = c0 + Math.floor(half);
     const nudge = half - Math.floor(half);
     row.items.forEach(it => {
@@ -675,7 +679,8 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   const cy = area.y + area.h / 2;
   // The books' middle sits at the canvas middle.
   const colX = (c: number) => Math.floor(c / BAY) * step + spec.inset + (c % BAY) * (slotW + spec.gap);
-  const x0 = W / 2 - (colX(c0) + colX(c0 + C0 - 1) + slotW) / 2;
+  const cN = topped ? Math.max(C0, BAY) : C0;
+  const x0 = W / 2 - (colX(c0) + colX(c0 + cN - 1) + slotW) / 2;
 
   // Drawn on its own layer, then faded at the top and bottom, so it fades
   // into any background, a photo included.
