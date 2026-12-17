@@ -354,7 +354,7 @@ const AthenaeumStructure = ({ gridRef, animState }: { gridRef: React.RefObject<H
   const board = Math.round(Math.min(24, Math.max(12, rowH * 0.085)));
   const plinth = Math.round(Math.min(78, Math.max(36, rowH * 0.3)));
   const cornice = Math.round(Math.min(70, Math.max(34, rowH * 0.26)));
-  const seat = Math.round(board * 1.1), surface = seat + Math.round(board * 0.75);
+  const seat = Math.round(board * 1.1), surface = seat + Math.round(board * 0.4);
   const shelfTops = rows.map(r => r.bottom + PAD - Math.round(seat * 0.55));
   const last = shelfTops[shelfTops.length - 1];
   const height = last + surface + board + plinth;

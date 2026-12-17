@@ -292,7 +292,7 @@ let span = { top: Infinity, bot: -Infinity };
 let cabTop = Infinity;
 // How much deeper Billy and Athenaeum shelves are than the seat the books
 // stand on: extra top surface in front of the books.
-const BILLY_DEEP = 14, LIB_DEEP = 16;
+const BILLY_DEEP = 14, LIB_DEEP = 8;
 const mark = (y: number, h: number) => { if (deferred) { span.top = Math.min(span.top, y); span.bot = Math.max(span.bot, y + h); } };
 const captured = (img: HTMLImageElement | null, x: number, y: number, w: number, h: number, draw: CoverDraw) => {
   if (!capture || !img) return false;
@@ -619,7 +619,7 @@ type Box = { x: number; y: number; w: number; h: number };
 // on the background; an edge with no text stays full bleed.
 function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, area: Box, W: number, H: number,
   layout: ShareLayout, headEnd: number, footStart: number, pad: number) {
-  const spec = layout === 'ledge' ? { gap: FL_GAP, inset: FL_INSET, pitch: FL_PITCH, join: 70 } : layout === 'shelf' ? { gap: 18, inset: 18, pitch: 90, join: 50 } : layout === 'billy' ? { gap: 40, inset: 51, pitch: 86, join: 82 } : { gap: 40, inset: 60, pitch: 96, join: 80 };
+  const spec = layout === 'ledge' ? { gap: FL_GAP, inset: FL_INSET, pitch: FL_PITCH, join: 70 } : layout === 'shelf' ? { gap: 18, inset: 18, pitch: 90, join: 50 } : layout === 'billy' ? { gap: 40, inset: 51, pitch: 86, join: 82 } : { gap: 40, inset: 60, pitch: 88, join: 80 };
   // Books as big as a single unit would hold them: the books are the focus,
   // and the shelving around them may run off the edges.
   // One or two books: bigger, in a bay just their width. Billy and Athenaeum
