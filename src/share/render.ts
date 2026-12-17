@@ -43,6 +43,7 @@ export interface ShareBook {
   // the bottom of its row, at that size, instead of filling the row.
   decor?: number;
   ghost?: boolean;            // an empty spot on a full shelf
+  nudge?: number;             // full shelves: shift right by this many slots (a short row centered)
 }
 
 export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hint: string }> = {
@@ -416,7 +417,8 @@ function placeRow(books: ShareBook[], row: SlotRow, L: SlotLayout, boxX: number,
       const ar = imgRatio(b);
       w = Math.min(L.slotW, L.slotH * ar); h = w / ar;
     }
-    const item = { k, b, slotX: x, slotW: sw, x: x + (sw - w) / 2, y: y + L.slotH - h, w, h };
+    const dx = (b.nudge || 0) * (L.slotW + gap);
+    const item = { k, b, slotX: x + dx, slotW: sw, x: x + dx + (sw - w) / 2, y: y + L.slotH - h, w, h };
     x += sw + gap;
     return item;
   });
@@ -546,9 +548,13 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   const grid: (ShareBook | null)[] = Array.from({ length: C * R }, () => ghost);
   const c0 = Math.floor((C - C0) / 2);
   L0.rows.forEach((row, j) => {
-    let col = c0 + Math.floor((C0 - row.cols) / 2);
+    // A short row sits centered under the row above, half a slot over when
+    // it's an odd number of spots short. Shelves have no fixed spots.
+    const half = (C0 - row.cols) / 2;
+    let col = c0 + Math.floor(half);
+    const nudge = half - Math.floor(half);
     row.items.forEach(it => {
-      grid[(extraR + j) * C + col] = books[it.k];
+      grid[(extraR + j) * C + col] = nudge ? { ...books[it.k], nudge } : books[it.k];
       for (let s = 1; s < it.span; s++) grid[(extraR + j) * C + col + s] = null;
       col += it.span;
     });
