@@ -55,7 +55,7 @@ export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hin
 
 export const DEFAULT_OPTIONS: ShareOptions = {
   size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'off', align: 'center',
-  synopsis: false, titles: false, ratings: true, pattern: false, heading: '', headingFont: 'serif',
+  synopsis: false, titles: false, ratings: true, pattern: true, heading: '', headingFont: 'serif',
   photoBlur: 40, photoLight: -20, photoKey: 0, photoX: 0.5, photoY: 0.5, photoZoom: 100, footerOn: true, footer: '',
 };
 
@@ -287,6 +287,12 @@ const later = (f: () => void) => { if (deferred) deferred.push(f); else f(); };
 // While deferring, how far up and down the books (and decorations) reach, so
 // the fade can stay clear of them and of the shelf they stand on.
 let span = { top: Infinity, bot: -Infinity };
+// The highest cabinet top drawn (Billy, Athenaeum), so one or two books can
+// sit on a cabinet's first shelf with its top in view.
+let cabTop = Infinity;
+// How much deeper Billy and Athenaeum shelves are than the seat the books
+// stand on: extra top surface in front of the books.
+const BILLY_DEEP = 14, LIB_DEEP = 8;
 const mark = (y: number, h: number) => { if (deferred) { span.top = Math.min(span.top, y); span.bot = Math.max(span.bot, y + h); } };
 const captured = (img: HTMLImageElement | null, x: number, y: number, w: number, h: number, draw: CoverDraw) => {
   if (!capture || !img) return false;
@@ -613,16 +619,24 @@ type Box = { x: number; y: number; w: number; h: number };
 // on the background; an edge with no text stays full bleed.
 function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, area: Box, W: number, H: number,
   layout: ShareLayout, headEnd: number, footStart: number, pad: number) {
-  const spec = layout === 'ledge' ? { gap: FL_GAP, inset: FL_INSET, pitch: FL_PITCH, join: 70 } : layout === 'shelf' ? { gap: 18, inset: 18, pitch: 90, join: 50 } : layout === 'billy' ? { gap: 40, inset: 51, pitch: 72, join: 82 } : { gap: 40, inset: 60, pitch: 80, join: 80 };
+  const spec = layout === 'ledge' ? { gap: FL_GAP, inset: FL_INSET, pitch: FL_PITCH, join: 70 } : layout === 'shelf' ? { gap: 18, inset: 18, pitch: 90, join: 50 } : layout === 'billy' ? { gap: 40, inset: 51, pitch: 86, join: 82 } : { gap: 40, inset: 60, pitch: 88, join: 80 };
   // Books as big as a single unit would hold them: the books are the focus,
   // and the shelving around them may run off the edges.
+  // One or two books: bigger, in a bay just their width. Billy and Athenaeum
+  // start at the cabinet's top, so the books sit on its first shelf.
+  const few = books.length <= 2;
+  const cap = few ? 0.8 : 0.55;
+  // A lone book in Billy or Athenaeum is sized so its two-book nook fits.
+  const lone = books.length === 1 && (layout === 'billy' || layout === 'athenaeum');
+  const fit = (w: number) => lone ? (w - spec.gap) / 2 : w;
   const L0 = layout === 'ledge'
     ? slotLayout(books, area.w - FL_INSET * 2, area.h, FL_GAP, FL_PITCH, 0, area.h * 0.55)
     : layout === 'shelf'
-    ? slotLayout(books, area.w - 36, area.h, spec.gap, 84, 0, area.h * 0.55)
+    ? slotLayout(books, area.w - 36, area.h, spec.gap, 84, 0, area.h * cap)
     : layout === 'billy'
-      ? slotLayout(books, area.w - 102, area.h - 78, spec.gap, 0, 44 + 16 * 0.45 + 20, (area.h - 78) * 0.55)
-      : slotLayout(books, area.w - 120, area.h - 166, spec.gap, 0, 46 + 22 * 0.45 + 22, (area.h - 166) * 0.55);
+      ? slotLayout(books, fit(area.w - 102), area.h - 78, spec.gap, 0, 44 + 16 * 0.45 + BILLY_DEEP + 20, (area.h - 78) * cap)
+      : slotLayout(books, fit(area.w - 120), area.h - 166, spec.gap, 0, 46 + 22 * 0.45 + LIB_DEEP + 22, (area.h - 166) * cap);
+  const topped = few && L0.rows.length === 1 && (layout === 'billy' || layout === 'athenaeum');
   const slotW = L0.slotW, slotH = slotW / BOOK_ASPECT;
   const C0 = L0.cols, R0 = L0.rows.length;
   // Floating shelves aren't a continuous unit, so there's no wall of them:
@@ -638,14 +652,16 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
     return;
   }
   // A bay is as wide as the books' columns, so they fill the middle one.
-  const BAY = C0 === 1 ? 3 : C0;
+  // A single book gets a nook wide enough for two, and sits centered in it.
+  const BAY = C0 === 1 ? (topped ? 2 : 3) : C0;
   const bayIn = BAY * slotW + (BAY - 1) * spec.gap;       // books' room in a bay
   const bayW = bayIn + spec.inset * 2;                     // the box a bay is drawn in
   const step = bayW + spec.join;                           // one unit to the next
   const nb = Math.ceil(W / step / 2) * 2 + 3;              // odd, past both edges
   const C = nb * BAY;
   const extraR = Math.ceil((H / 2) / (slotH + spec.pitch)) + 1;
-  const R = R0 + extraR * 2;
+  const above = topped ? 0 : extraR;                       // rows over the books
+  const R = R0 + above + extraR;
   // Every spot: a book, an empty spot, or null under a two-slot decoration.
   const ghost: ShareBook = { title: '', author: '', img: null, ghost: true };
   const grid: (ShareBook | null)[] = Array.from({ length: C * R }, () => ghost);
@@ -653,12 +669,12 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   L0.rows.forEach((row, j) => {
     // A short row sits centered under the row above, half a slot over when
     // it's an odd number of spots short. Shelves have no fixed spots.
-    const half = (C0 - row.cols) / 2;
+    const half = (Math.max(C0, topped ? BAY : 0) - row.cols) / 2;
     let col = c0 + Math.floor(half);
     const nudge = half - Math.floor(half);
     row.items.forEach(it => {
-      grid[(extraR + j) * C + col] = nudge ? { ...books[it.k], nudge } : books[it.k];
-      for (let s = 1; s < it.span; s++) grid[(extraR + j) * C + col + s] = null;
+      grid[(above + j) * C + col] = nudge ? { ...books[it.k], nudge } : books[it.k];
+      for (let s = 1; s < it.span; s++) grid[(above + j) * C + col + s] = null;
       col += it.span;
     });
   });
@@ -666,7 +682,8 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   const cy = area.y + area.h / 2;
   // The books' middle sits at the canvas middle.
   const colX = (c: number) => Math.floor(c / BAY) * step + spec.inset + (c % BAY) * (slotW + spec.gap);
-  const x0 = W / 2 - (colX(c0) + colX(c0 + C0 - 1) + slotW) / 2;
+  const cN = topped ? Math.max(C0, BAY) : C0;
+  const x0 = W / 2 - (colX(c0) + colX(c0 + cN - 1) + slotW) / 2;
 
   // Drawn on its own layer, then faded at the top and bottom, so it fades
   // into any background, a photo included.
@@ -704,9 +721,13 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   let top0 = cy - bh / 2;
   deferred = [];
   span = { top: Infinity, bot: -Infinity };
+  cabTop = Infinity;
   const scratch = document.createElement('canvas'); scratch.width = 1; scratch.height = 1;
   try { drawWall(scratch.getContext('2d')!, top0); } finally { deferred = null; }
-  if (span.bot > span.top && span.top < area.y) {
+  if (topped && cabTop < Infinity) {
+    // The cabinet's top just under the heading, or near the top edge.
+    top0 += (headEnd ? headEnd + 40 : pad) - cabTop;
+  } else if (span.bot > span.top && span.top < area.y) {
     const limit = footStart < H ? footStart - 40 : H - 24;
     const dy = Math.max(0, Math.min(area.y - span.top, limit - span.bot));
     top0 += dy;
@@ -732,7 +753,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   }
   // Fade only toward an edge that has text on it; with no heading (or no
   // footer) the shelving runs full bleed to that edge.
-  const fadeTop = headEnd > 0, fadeBot = footStart < H;
+  const fadeTop = headEnd > 0 && !topped, fadeBot = footStart < H;
   if (fadeTop || fadeBot) {
     const g = lc.createLinearGradient(0, 0, 0, H);
     const at = (y: number) => Math.max(0, Math.min(1, y / H));
@@ -878,8 +899,8 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
   for (const row of rows) {
     if (WALL_PASS !== 1) {
     const lip = Math.round(Math.min(LIP_MAX, Math.max(22, L.slotH * 0.08)));
-    const surface = Math.round(lip * 0.4);
-    const top = y + L.slotH - Math.round(surface * 0.55);
+    const seat = Math.round(lip * 0.4), surface = Math.round(lip * 0.8);
+    const top = y + L.slotH - Math.round(seat * 0.55);
     const face = top + surface;
 
     // Soft shadow on the wall under the shelf.
@@ -1054,18 +1075,19 @@ function drawBilly(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
   const C = dark
     ? { front: '#3a332e', edge: '#241f1b', topBack: '#2a2521', topFront: '#362f2a', lip: '#4a423b', back: '#1e1b18', wall: '#2b2622', hole: 'rgba(0,0,0,0.75)' }
     : { front: '#f8f7f3', edge: '#d9d6cf', topBack: '#e9e6df', topFront: '#f5f3ee', lip: '#fdfcfa', back: '#e7e4dd', wall: '#d8d4cb', hole: 'rgba(60,55,45,0.45)' };
-  const SIDE = 24, BOARD = 20, SURFACE = 16, SLIVER = 11, PLINTH = 58, HEAD = 44;
+  const SIDE = 24, BOARD = 20, SEAT = 16, SURFACE = SEAT + BILLY_DEEP, SLIVER = 11, PLINTH = 58, HEAD = 44;
   const ox = box.x - 40, ow = box.w + 80;          // the cabinet
   const ix = ox + SIDE, iw = ow - SIDE * 2;         // inside it
   const margin = 56;                                // books keep clear of the walls
   const inner = { x: ix + SLIVER + margin, w: iw - (SLIVER + margin) * 2 };
   const gap = 40;
-  const perRow = HEAD + SURFACE * 0.45 + BOARD;
+  const perRow = HEAD + SURFACE - SEAT * 0.55 + BOARD;
   const avail = box.h - BOARD - PLINTH;
   const L = slotLayout(books, inner.w, avail, gap, 0, perRow, avail * 0.55);
   const rowH = L.slotH + perRow;
   const total = BOARD + rowH * L.rows.length + PLINTH;
   const y0 = box.y + (box.h - total) / 2;
+  cabTop = Math.min(cabTop, y0);
 
   // The cabinet, with a soft shadow on the wall and floor.
   ctx.save();
@@ -1083,7 +1105,7 @@ function drawBilly(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
   const shelfTops: number[] = [];
   L.rows.forEach((_, i) => {
     const top = y0 + BOARD + rowH * i;
-    const shelf = top + HEAD + L.slotH - SURFACE * 0.55;
+    const shelf = top + HEAD + L.slotH - SEAT * 0.55;
     shelfTops.push(shelf);
     const bh = shelf - top;
     ctx.fillStyle = C.back;
@@ -1212,18 +1234,19 @@ function drawAthenaeum(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
     ? { wood: '#3b2214', hi: '#573420', lo: '#22130a', back: '#1d0f08' }
     : { wood: '#4a2c1a', hi: '#6b4129', lo: '#2e1a0f', back: '#2a170d' };
   const GOLD = '#c9a45c', GOLD_LO = '#8a6a30', LEATHER = '#0f3d26';
-  const SIDE = 40, BOARD = 22, SURFACE = 22, PLINTH = 70, CORNICE = 74, OVER = 16, HEAD = 46, FRINGE = 13;
+  const SIDE = 40, BOARD = 22, SEAT = 22, SURFACE = SEAT + LIB_DEEP, PLINTH = 70, CORNICE = 74, OVER = 16, HEAD = 46, FRINGE = 13;
   const ox = box.x - 40, ow = box.w + 80;
   const ix = ox + SIDE, iw = ow - SIDE * 2;
   const margin = 60;
   const inner = { x: ix + margin, w: iw - margin * 2 };
   const gap = 40;
-  const perRow = HEAD + SURFACE * 0.45 + BOARD;
+  const perRow = HEAD + SURFACE - SEAT * 0.55 + BOARD;
   const avail = box.h - CORNICE - BOARD - PLINTH;
   const L = slotLayout(books, inner.w, avail, gap, 0, perRow, avail * 0.55);
   const rowH = L.slotH + perRow;
   const total = CORNICE + BOARD + rowH * L.rows.length + PLINTH;
   const top0 = box.y + (box.h - total) / 2;   // top of the cornice
+  cabTop = Math.min(cabTop, top0);
   const y0 = top0 + CORNICE;                    // top of the carcass
 
   // Carcass, with a soft shadow on the wall and floor.
@@ -1241,7 +1264,7 @@ function drawAthenaeum(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   const shelfTops: number[] = [];
   L.rows.forEach((_, i) => {
     const top = y0 + BOARD + rowH * i;
-    const shelf = top + HEAD + L.slotH - SURFACE * 0.55;
+    const shelf = top + HEAD + L.slotH - SEAT * 0.55;
     shelfTops.push(shelf);
     const bh = shelf - top;
     wood(ctx, ix, top, iw, bh, C.back, 'v');

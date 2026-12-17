@@ -317,8 +317,10 @@ const BillyStructure = ({ gridRef, animState }: { gridRef: React.RefObject<HTMLD
   // Seen from a little above, like the Vitsoe shelf: a strip of each shelf's
   // top surface shows above its front edge, and the books stand on its front
   // half, so the back half shows behind them.
-  const surface = Math.round(board * 1.2);
-  const shelfTops = rows.map(r => r.bottom + PAD - Math.round(surface * 0.55));
+  // The books stand on a seat near the back; the rest of the top surface
+  // runs in front of them, so they sit a little deeper in the case.
+  const seat = Math.round(board * 1.2), surface = seat + Math.round(board * 0.7);
+  const shelfTops = rows.map(r => r.bottom + PAD - Math.round(seat * 0.55));
   const last = shelfTops[shelfTops.length - 1];
   const height = last + surface + board + plinth;
   const holeStep = Math.max(14, Math.round(rowH * 0.15));
@@ -352,8 +354,8 @@ const AthenaeumStructure = ({ gridRef, animState }: { gridRef: React.RefObject<H
   const board = Math.round(Math.min(24, Math.max(12, rowH * 0.085)));
   const plinth = Math.round(Math.min(78, Math.max(36, rowH * 0.3)));
   const cornice = Math.round(Math.min(70, Math.max(34, rowH * 0.26)));
-  const surface = Math.round(board * 1.1);
-  const shelfTops = rows.map(r => r.bottom + PAD - Math.round(surface * 0.55));
+  const seat = Math.round(board * 1.1), surface = seat + Math.round(board * 0.4);
+  const shelfTops = rows.map(r => r.bottom + PAD - Math.round(seat * 0.55));
   const last = shelfTops[shelfTops.length - 1];
   const height = last + surface + board + plinth;
   const style = { top: gridOffsetTop - PAD, left: -PAD, right: -PAD, height, '--board': `${board}px`, '--surface': `${surface}px`, '--cornice': `${cornice}px` } as React.CSSProperties;
@@ -545,12 +547,12 @@ const ShelfStructure = ({ gridRef, animState }: { gridRef: React.RefObject<HTMLD
         // on its front half, so the back half shows behind them.
         (() => {
           const lip = Math.round(Math.min(34, Math.max(16, (row.bottom - row.top) * 0.08)));
-          const surface = Math.round(lip * 0.4);
+          const seat = Math.round(lip * 0.4), surface = Math.round(lip * 0.8);
           return (
             <div
               key={`shelf-${i}`}
               className="shelf"
-              style={{ top: row.bottom + PAD - Math.round(surface * 0.55), height: lip + surface, '--surface': `${surface}px` } as React.CSSProperties}
+              style={{ top: row.bottom + PAD - Math.round(seat * 0.55), height: lip + surface, '--surface': `${surface}px` } as React.CSSProperties}
             />
           );
         })()
