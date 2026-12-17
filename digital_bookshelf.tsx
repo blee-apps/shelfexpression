@@ -1392,8 +1392,8 @@ export default function App() {
         .dark .decor-img { filter: drop-shadow(3px -2px 8px rgba(0,0,0,0.35)); }
         /* Ledge and Vitsoe: the same strength, blur and reach as the books'
            shadow, following the decoration's own shape (no lean). */
-        .decor-img.decor-lean { filter: drop-shadow(9px 2px 14px rgba(0,0,0,0.25)); }
-        .dark .decor-img.decor-lean { filter: drop-shadow(9px 2px 14px rgba(0,0,0,0.35)); }
+        .decor-img.decor-lean { filter: drop-shadow(6px 2px 10px rgba(0,0,0,0.25)); }
+        .dark .decor-img.decor-lean { filter: drop-shadow(6px 2px 10px rgba(0,0,0,0.35)); }
         .dark .decor-contact { background: radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.25) 45%, rgba(0,0,0,0) 72%); }
 
         .book3d { will-change: transform; }
@@ -1523,14 +1523,14 @@ export default function App() {
         .ledge-lean::after {
           content: '';
           position: absolute;
-          left: 12px; right: -21px; top: 8px; bottom: -3px;
+          left: 12px; right: -15px; top: 8px; bottom: -3px;
           --lean-ink: rgba(0,0,0,0.25);
           /* Body under the book, plus a wedge on the right whose edge runs in a
-             straight line from the top corner out to about 20px at the base. */
+             straight line from the top corner out to about 14px at the base. */
           background:
-            linear-gradient(var(--lean-ink), var(--lean-ink)) left / calc(100% - 19px) 100% no-repeat,
-            linear-gradient(to bottom left, transparent 50%, var(--lean-ink) 50%) right / 19px 100% no-repeat;
-          filter: blur(7px);
+            linear-gradient(var(--lean-ink), var(--lean-ink)) left / calc(100% - 13px) 100% no-repeat,
+            linear-gradient(to bottom left, transparent 50%, var(--lean-ink) 50%) right / 13px 100% no-repeat;
+          filter: blur(5px);
           z-index: -1;
         }
         .dark .ledge-lean::after { --lean-ink: rgba(0,0,0,0.35); }
