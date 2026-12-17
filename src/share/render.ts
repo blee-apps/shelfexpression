@@ -308,7 +308,7 @@ const imgRatio = (b: ShareBook) => (b.img && b.img.naturalHeight ? b.img.natural
 // A decoration drawn in the box x, y, w, h (its base at y + h).
 // Its shadows follow its outline: a soft one behind, and a tight one where it
 // touches the surface.
-function drawDecor(ctx: CanvasRenderingContext2D, b: ShareBook, x: number, top: number, w: number, h: number, p: Palette, wall: boolean) {
+function drawDecor(ctx: CanvasRenderingContext2D, b: ShareBook, x: number, top: number, w: number, h: number, p: Palette, wall: boolean, lean = false) {
   const img = b.img;
   const draw: CoverDraw = (c, dx, dy, dw, dh) => {
     c.save();
@@ -325,10 +325,19 @@ function drawDecor(ctx: CanvasRenderingContext2D, b: ShareBook, x: number, top: 
     c.beginPath(); c.arc(cx, cy, rx, 0, Math.PI * 2); c.fill();
     c.restore();
     c.save();
-    c.shadowColor = `rgba(0,0,0,${wall ? (p.dark ? 0.45 : 0.14) : p.shadow * 0.6})`;
-    c.shadowBlur = Math.max(10, dw * 0.06);
-    c.shadowOffsetX = wall ? 5 : 0;
-    c.shadowOffsetY = wall ? -4 : Math.max(3, dh * 0.02);
+    if (lean) {
+      // Ledge and Vitsoe: the books' shadow strength, blur and reach, in the
+      // decoration's own shape (it stands upright, so no lean). Matches the
+      // site's drop-shadow(9px 2px 14px), scaled to the shelf: a typical decoration stands about 2/3 of a 245px site cover.
+      const k = dh / 160;
+      c.shadowColor = `rgba(0,0,0,${p.dark ? 0.35 : 0.25})`;
+      c.shadowBlur = 14 * k; c.shadowOffsetX = 9 * k; c.shadowOffsetY = 2 * k;
+    } else {
+      c.shadowColor = `rgba(0,0,0,${wall ? (p.dark ? 0.45 : 0.14) : p.shadow * 0.6})`;
+      c.shadowBlur = Math.max(10, dw * 0.06);
+      c.shadowOffsetX = wall ? 5 : 0;
+      c.shadowOffsetY = wall ? -4 : Math.max(3, dh * 0.02);
+    }
     if (img) c.drawImage(img, dx, dy, dw, dh);
     c.restore();
   };
@@ -795,8 +804,8 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
 
     if (WALL_PASS !== 2) for (const it of placeRow(books, row, L, inner.x, inner.w, y, gap)) {
       if (it.b.ghost) continue;
-      if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true); continue; }
-      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark, true);
+      if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true, true); continue; }
+      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark, true, true);
     }
     y += L.slotH + reserve;
   }
@@ -861,8 +870,8 @@ function drawLedge(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
     const standY = front - depth * 0.42;
     for (const it of placeRow(books, row, L, inner.x, inner.w, standY - L.slotH, FL_GAP)) {
       if (it.b.ghost) continue;
-      if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true); continue; }
-      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark);
+      if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true, true); continue; }
+      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark, true, true);
     }
     y += L.slotH + FL_PITCH;
   }
@@ -870,12 +879,36 @@ function drawLedge(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
 
 // A book standing on a shelf: a tight contact shadow where it stands, and a
 // soft one on the back behind it (up and to the side, so it doesn't float).
-function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, dark: boolean, topLit = false) {
+function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, dark: boolean, topLit = true, lean = false) {
   const standing: CoverDraw = (c, bx, by, bw, bh) => {
-    c.fillStyle = `rgba(0,0,0,${dark ? 0.5 : 0.22})`;
-    c.fillRect(bx + 1, by + bh - 1, bw - 2, 3);
+    if (!lean) {
+      c.fillStyle = `rgba(0,0,0,${dark ? 0.5 : 0.22})`;
+      c.fillRect(bx + 1, by + bh - 1, bw - 2, 3);
+    }
     c.save();
-    if (topLit) {
+    if (lean) {
+      // Ledge and Vitsoe: the book leans back, its top on the wall and its
+      // base a little forward. Same shape as the site's .ledge-lean, scaled
+      // from a 156px-wide site cover: a body under the book plus a wedge whose
+      // edge runs straight from the top corner out to the base, then blurred.
+      const k = bw / 156, sigma = 7 * k, pad = Math.ceil(sigma * 3 + 21 * k) + 8;
+      const sc = document.createElement('canvas');
+      sc.width = Math.ceil(bw + pad * 2); sc.height = Math.ceil(bh + pad * 2);
+      const s = sc.getContext('2d')!;
+      const X = 10000, ox = pad - X;
+      // Contact where it touches (site: 0 1px 2px).
+      s.shadowColor = `rgba(0,0,0,${dark ? 0.55 : 0.32})`;
+      s.shadowBlur = 4 * k; s.shadowOffsetX = X; s.shadowOffsetY = 1 * k;
+      s.fillStyle = '#000'; s.fillRect(ox, pad, bw, bh);
+      // The lean shadow (site: blur 7px, ink .25 / dark .35).
+      s.shadowColor = `rgba(0,0,0,${dark ? 0.35 : 0.25})`;
+      s.shadowBlur = 2 * sigma; s.shadowOffsetY = 0;
+      s.beginPath();
+      s.moveTo(ox + 12 * k, pad + 8 * k); s.lineTo(ox + bw + 2 * k, pad + 8 * k);
+      s.lineTo(ox + bw + 21 * k, pad + bh + 3 * k); s.lineTo(ox + 12 * k, pad + bh + 3 * k);
+      s.closePath(); s.fill();
+      c.drawImage(sc, bx - pad, by - pad);
+    } else if (topLit) {
       // Vitsoe: lit from above, so the wall shadow is gone at the top edge
       // and pools toward the base, matching the site.
       const blur = Math.max(14, bw * 0.08), pad = Math.ceil(blur * 2) + 8;

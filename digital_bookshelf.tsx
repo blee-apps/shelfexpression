@@ -571,7 +571,7 @@ const DecorOnShelf = ({ def, height, slotHeight, slotStyle }: {
     {height > 0 && (
       <div className="decor-item" style={{ width: height * def.aspect, height }}>
         <div className="decor-contact" style={{ left: `${def.base[0] * 100}%`, right: `${(1 - def.base[1]) * 100}%` }} />
-        <img src={def.src} alt="" draggable={false} className="decor-img" />
+        <img src={def.src} alt="" draggable={false} className={`decor-img ${SHELF_STYLE === 'ledge' || SHELF_STYLE === 'vitsoe' ? 'decor-lean' : ''}`} />
       </div>
     )}
   </div>
@@ -1390,6 +1390,10 @@ export default function App() {
           background: radial-gradient(ellipse at center, rgba(0,0,0,0.30) 0%, rgba(0,0,0,0.12) 45%, rgba(0,0,0,0) 72%);
         }
         .dark .decor-img { filter: drop-shadow(3px -2px 8px rgba(0,0,0,0.35)); }
+        /* Ledge and Vitsoe: the same strength, blur and reach as the books'
+           shadow, following the decoration's own shape (no lean). */
+        .decor-img.decor-lean { filter: drop-shadow(9px 2px 14px rgba(0,0,0,0.25)); }
+        .dark .decor-img.decor-lean { filter: drop-shadow(9px 2px 14px rgba(0,0,0,0.35)); }
         .dark .decor-contact { background: radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.25) 45%, rgba(0,0,0,0) 72%); }
 
         .book3d { will-change: transform; }
@@ -1511,6 +1515,25 @@ export default function App() {
             0 12px 16px -6px rgba(0,0,0,0.55),
             0 28px 36px -14px rgba(0,0,0,0.45);
         }
+        /* Ledge: the book leans back, its top on the wall and its base a little
+           forward. A tight shadow where the top touches, then one that widens,
+           softens and deepens toward the base as the gap opens. */
+        .ledge-lean { box-shadow: 0 1px 2px rgba(0,0,0,0.32); }
+        .ledge-lean::before { content: none; }
+        .ledge-lean::after {
+          content: '';
+          position: absolute;
+          left: 12px; right: -21px; top: 8px; bottom: -3px;
+          --lean-ink: rgba(0,0,0,0.25);
+          /* Body under the book, plus a wedge on the right whose edge runs in a
+             straight line from the top corner out to about 20px at the base. */
+          background:
+            linear-gradient(var(--lean-ink), var(--lean-ink)) left / calc(100% - 19px) 100% no-repeat,
+            linear-gradient(to bottom left, transparent 50%, var(--lean-ink) 50%) right / 19px 100% no-repeat;
+          filter: blur(7px);
+          z-index: -1;
+        }
+        .dark .ledge-lean::after { --lean-ink: rgba(0,0,0,0.35); }
         .dark .vitsoe-rest-shadow {
           box-shadow: 0 1px 2px rgba(0,0,0,0.55);
         }
@@ -1659,7 +1682,7 @@ export default function App() {
                   <div
                     ref={el => { restShadowRefs.current[book.id] = el; }}
                     aria-hidden="true"
-                    className={`vitsoe-rest-shadow absolute inset-0 rounded-xs pointer-events-none ${isHidden ? 'opacity-0' : ''}`}
+                    className={`vitsoe-rest-shadow ${SHELF_STYLE === 'ledge' || SHELF_STYLE === 'vitsoe' ? 'ledge-lean' : ''} absolute inset-0 rounded-xs pointer-events-none ${isHidden ? 'opacity-0' : ''}`}
                   />
                   {/* Lifted shadow on the wall: always there, only its opacity changes (cheap to animate) */}
                   <div
