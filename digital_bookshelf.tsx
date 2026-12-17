@@ -1392,8 +1392,8 @@ export default function App() {
         .dark .decor-img { filter: drop-shadow(3px -2px 8px rgba(0,0,0,0.35)); }
         /* Ledge and Vitsoe: the same strength, blur and reach as the books'
            shadow, following the decoration's own shape (no lean). */
-        .decor-img.decor-lean { filter: drop-shadow(6px 2px 10px rgba(0,0,0,0.25)); }
-        .dark .decor-img.decor-lean { filter: drop-shadow(6px 2px 10px rgba(0,0,0,0.35)); }
+        .decor-img.decor-lean { filter: drop-shadow(6px 2px 10px rgba(0,0,0,0.17)); }
+        .dark .decor-img.decor-lean { filter: drop-shadow(6px 2px 10px rgba(0,0,0,0.23)); }
         .dark .decor-contact { background: radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.25) 45%, rgba(0,0,0,0) 72%); }
 
         .book3d { will-change: transform; }
@@ -1524,7 +1524,7 @@ export default function App() {
           content: '';
           position: absolute;
           left: 12px; right: -15px; top: 8px; bottom: -3px;
-          --lean-ink: rgba(0,0,0,0.25);
+          --lean-ink: rgba(0,0,0,0.17);
           /* Body under the book, plus a wedge on the right whose edge runs in a
              straight line from the top corner out to about 14px at the base. */
           background:
@@ -1533,7 +1533,7 @@ export default function App() {
           filter: blur(5px);
           z-index: -1;
         }
-        .dark .ledge-lean::after { --lean-ink: rgba(0,0,0,0.35); }
+        .dark .ledge-lean::after { --lean-ink: rgba(0,0,0,0.23); }
         .dark .vitsoe-rest-shadow {
           box-shadow: 0 1px 2px rgba(0,0,0,0.55);
         }

@@ -330,7 +330,7 @@ function drawDecor(ctx: CanvasRenderingContext2D, b: ShareBook, x: number, top: 
       // decoration's own shape (it stands upright, so no lean). Matches the
       // site's drop-shadow(6px 2px 10px), scaled to the shelf: a typical decoration stands about 2/3 of a 245px site cover.
       const k = dh / 160;
-      c.shadowColor = `rgba(0,0,0,${p.dark ? 0.35 : 0.25})`;
+      c.shadowColor = `rgba(0,0,0,${p.dark ? 0.23 : 0.17})`;
       c.shadowBlur = 10 * k; c.shadowOffsetX = 6 * k; c.shadowOffsetY = 2 * k;
     } else {
       c.shadowColor = `rgba(0,0,0,${wall ? (p.dark ? 0.45 : 0.14) : p.shadow * 0.6})`;
@@ -900,8 +900,8 @@ function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | nul
       s.shadowColor = `rgba(0,0,0,${dark ? 0.55 : 0.32})`;
       s.shadowBlur = 4 * k; s.shadowOffsetX = X; s.shadowOffsetY = 1 * k;
       s.fillStyle = '#000'; s.fillRect(ox, pad, bw, bh);
-      // The lean shadow (site: blur 7px, ink .25 / dark .35).
-      s.shadowColor = `rgba(0,0,0,${dark ? 0.35 : 0.25})`;
+      // The lean shadow (site: blur 7px, ink .17 / dark .23).
+      s.shadowColor = `rgba(0,0,0,${dark ? 0.23 : 0.17})`;
       s.shadowBlur = 2 * sigma; s.shadowOffsetY = 0;
       s.beginPath();
       s.moveTo(ox + 12 * k, pad + 8 * k); s.lineTo(ox + bw + 2 * k, pad + 8 * k);
