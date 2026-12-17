@@ -444,7 +444,6 @@ function drawContours(ctx: CanvasRenderingContext2D, img: HTMLImageElement, p: P
   let sw = img.naturalWidth, sh = img.naturalHeight, sx = 0, sy = 0;
   if (ir > fr) { sw = sh * fr; sx = (img.naturalWidth - sw) / 2; } else { sh = sw / fr; sy = (img.naturalHeight - sh) / 2; }
   const pad = CONTOUR.blur * 3;
-  g.filter = `blur(${CONTOUR.blur}px)`;
   g.drawImage(img, sx, sy, sw, sh, -pad, -pad, gw + pad * 2, gh + pad * 2);
   let d: Uint8ClampedArray;
   try { d = g.getImageData(0, 0, gw, gh).data; } catch { return; } // a cover the browser won't let us read
@@ -452,8 +451,30 @@ function drawContours(ctx: CanvasRenderingContext2D, img: HTMLImageElement, p: P
   let lo = 1, hi = 0;
   for (let i = 0; i < gw * gh; i++) {
     const v = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255;
-    f[i] = v; if (v < lo) lo = v; if (v > hi) hi = v;
+    f[i] = v;
   }
+  // Blur it here rather than with the canvas filter, which Safari ignores
+  // (it left the lines tracing the cover's type). Three box passes each way
+  // come close to a Gaussian of the same size.
+  {
+    const r = Math.max(1, Math.round(Math.sqrt((12 * CONTOUR.blur * CONTOUR.blur) / 3 + 1) / 2 - 0.5));
+    const tmp = new Float32Array(f.length);
+    const pass = (src: Float32Array, dst: Float32Array, n: number, m: number, at: (i: number, j: number) => number) => {
+      for (let j = 0; j < m; j++) {
+        let acc = 0;
+        for (let k = -r; k <= r; k++) acc += src[at(Math.min(n - 1, Math.max(0, k)), j)];
+        for (let i = 0; i < n; i++) {
+          dst[at(i, j)] = acc / (2 * r + 1);
+          acc += src[at(Math.min(n - 1, i + r + 1), j)] - src[at(Math.max(0, i - r), j)];
+        }
+      }
+    };
+    for (let k = 0; k < 3; k++) {
+      pass(f, tmp, gw, gh, (i, j) => j * gw + i);
+      pass(tmp, f, gh, gw, (i, j) => i * gw + j);
+    }
+  }
+  for (const v of f) { if (v < lo) lo = v; if (v > hi) hi = v; }
   {
     // Seeded terrain: gentle noise, seeded from the cover's own pixels, laid
     // over its blurred brightness so the hills wander naturally.
