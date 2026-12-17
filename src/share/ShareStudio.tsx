@@ -477,11 +477,14 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
 
       <div className="share-body" style={{ flex: 1, overflow: 'auto', display: 'flex', flexWrap: 'wrap', gap: 20, padding: 16, justifyContent: 'center', alignItems: 'flex-start' }}>
         <div className="share-preview" style={{ flex: '1 1 360px', display: 'flex', justifyContent: 'center', alignItems: 'center', alignSelf: 'flex-start', height: '100%', minHeight: 0, position: 'sticky', top: 0 }}>
-          <div style={{ position: 'relative', lineHeight: 0 }}>
+          {/* Full width, centering the canvas itself: Safari can keep a
+              shrink-to-fit wrapper at an old width when the image's shape
+              changes, which left the preview stuck to the left. */}
+          <div style={{ position: 'relative', lineHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
             <canvas ref={canvasRef} width={size.w} height={size.h}
               {...(photoOn ? { onPointerDown: onPhotoDown, onPointerMove: onPhotoMove, onPointerUp: onPhotoUp, onPointerCancel: onPhotoUp,
               } : swipeOn ? { onPointerDown: onSwipeDown, onPointerUp: onSwipeUp, onPointerCancel: onSwipeCancel } : {})}
-              style={{ maxWidth: '100%', maxHeight: 'min(74vh, 900px)', width: 'auto', height: 'auto', aspectRatio: `${size.w} / ${size.h}`, borderRadius: 6, boxShadow: '0 8px 30px rgba(0,0,0,0.12)', background: '#fff',
+              style={{ display: 'block', maxWidth: '100%', maxHeight: 'min(74vh, 900px)', width: 'auto', height: 'auto', aspectRatio: `${size.w} / ${size.h}`, borderRadius: 6, boxShadow: '0 8px 30px rgba(0,0,0,0.12)', background: '#fff',
                 ...(photoOn ? { cursor: drag.current ? 'grabbing' : 'grab', touchAction: 'none' } : swipeOn ? { cursor: 'grab', touchAction: 'pan-y' } : {}) }} />
             {busy && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: '#999', lineHeight: 1.4 }}>Loading covers…</div>}
             {!busy && !order.length && <button onClick={() => setAdding(true)} aria-label="Add a book" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', lineHeight: 0 }}>
@@ -489,7 +492,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               <Plus size={20} style={{ color: '#999' }} />
             </button>}
             {slideCount > 1 && (
-              <div className="share-slides" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 10, lineHeight: 1 }}>
+              <div className="share-slides" style={{ alignSelf: 'stretch', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 10, lineHeight: 1 }}>
                 <button onClick={() => setSlide((current - 1 + slideCount) % slideCount)} style={navBtn} aria-label="Previous slide"><ChevronLeft size={16} /></button>
                 {Array.from({ length: slideCount }, (_, i) => (
                   <button key={i} onClick={() => setSlide(i)} aria-label={`Slide ${i + 1}`} style={{ width: 22, height: 32, border: 'none', background: 'none', padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
