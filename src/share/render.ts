@@ -637,6 +637,9 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
       : slotLayout(books, fit(area.w - 120), area.h - 166, spec.gap, 0, 46 + 22 * 0.45 + LIB_DEEP + 22, (area.h - 166) * cap);
   // A lone Billy or Athenaeum book sits centered in a nook sized for two.
   const nook = lone && L0.rows.length === 1;
+  // One or two Billy or Athenaeum books: the cabinet's top shows above them,
+  // with the books still centered in the image.
+  const topped = few && L0.rows.length === 1 && (layout === 'billy' || layout === 'athenaeum');
   const slotW = L0.slotW, slotH = slotW / BOOK_ASPECT;
   const C0 = L0.cols, R0 = L0.rows.length;
   // Floating shelves aren't a continuous unit, so there's no wall of them:
@@ -660,7 +663,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   const nb = Math.ceil(W / step / 2) * 2 + 3;              // odd, past both edges
   const C = nb * BAY;
   const extraR = Math.ceil((H / 2) / (slotH + spec.pitch)) + 1;
-  const above = extraR;                                    // rows over the books
+  const above = topped ? 0 : extraR;                       // rows over the books
   const R = R0 + above + extraR;
   // Every spot: a book, an empty spot, or null under a two-slot decoration.
   const ghost: ShareBook = { title: '', author: '', img: null, ghost: true };
@@ -723,6 +726,12 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   span = { top: Infinity, bot: -Infinity };
   const scratch = document.createElement('canvas'); scratch.width = 1; scratch.height = 1;
   try { drawWall(scratch.getContext('2d')!, top0); } finally { deferred = null; }
+  if (topped && span.bot > span.top) {
+    // No shelving above the cabinet, so center the books themselves.
+    const mid = (span.top + span.bot) / 2;
+    top0 += cy - mid;
+    span = { top: span.top + cy - mid, bot: span.bot + cy - mid };
+  }
   if (span.bot > span.top && span.top < area.y) {
     const limit = footStart < H ? footStart - 40 : H - 24;
     const dy = Math.max(0, Math.min(area.y - span.top, limit - span.bot));
@@ -749,7 +758,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   }
   // Fade only toward an edge that has text on it; with no heading (or no
   // footer) the shelving runs full bleed to that edge.
-  const fadeTop = headEnd > 0, fadeBot = footStart < H;
+  const fadeTop = headEnd > 0 && !topped, fadeBot = footStart < H;
   if (fadeTop || fadeBot) {
     const g = lc.createLinearGradient(0, 0, 0, H);
     const at = (y: number) => Math.max(0, Math.min(1, y / H));
