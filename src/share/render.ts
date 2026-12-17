@@ -328,10 +328,10 @@ function drawDecor(ctx: CanvasRenderingContext2D, b: ShareBook, x: number, top: 
     if (lean) {
       // Ledge and Vitsoe: the books' shadow strength, blur and reach, in the
       // decoration's own shape (it stands upright, so no lean). Matches the
-      // site's drop-shadow(9px 2px 14px), scaled to the shelf: a typical decoration stands about 2/3 of a 245px site cover.
+      // site's drop-shadow(6px 2px 10px), scaled to the shelf: a typical decoration stands about 2/3 of a 245px site cover.
       const k = dh / 160;
       c.shadowColor = `rgba(0,0,0,${p.dark ? 0.35 : 0.25})`;
-      c.shadowBlur = 14 * k; c.shadowOffsetX = 9 * k; c.shadowOffsetY = 2 * k;
+      c.shadowBlur = 10 * k; c.shadowOffsetX = 6 * k; c.shadowOffsetY = 2 * k;
     } else {
       c.shadowColor = `rgba(0,0,0,${wall ? (p.dark ? 0.45 : 0.14) : p.shadow * 0.6})`;
       c.shadowBlur = Math.max(10, dw * 0.06);
@@ -891,7 +891,7 @@ function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | nul
       // base a little forward. Same shape as the site's .ledge-lean, scaled
       // from a 156px-wide site cover: a body under the book plus a wedge whose
       // edge runs straight from the top corner out to the base, then blurred.
-      const k = bw / 156, sigma = 7 * k, pad = Math.ceil(sigma * 3 + 21 * k) + 8;
+      const k = bw / 156, sigma = 5 * k, pad = Math.ceil(sigma * 3 + 15 * k) + 8;
       const sc = document.createElement('canvas');
       sc.width = Math.ceil(bw + pad * 2); sc.height = Math.ceil(bh + pad * 2);
       const s = sc.getContext('2d')!;
@@ -905,7 +905,7 @@ function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | nul
       s.shadowBlur = 2 * sigma; s.shadowOffsetY = 0;
       s.beginPath();
       s.moveTo(ox + 12 * k, pad + 8 * k); s.lineTo(ox + bw + 2 * k, pad + 8 * k);
-      s.lineTo(ox + bw + 21 * k, pad + bh + 3 * k); s.lineTo(ox + 12 * k, pad + bh + 3 * k);
+      s.lineTo(ox + bw + 15 * k, pad + bh + 3 * k); s.lineTo(ox + 12 * k, pad + bh + 3 * k);
       s.closePath(); s.fill();
       c.drawImage(sc, bx - pad, by - pad);
     } else if (topLit) {
