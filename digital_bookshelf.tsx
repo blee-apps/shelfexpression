@@ -183,6 +183,9 @@ const DynamicCover = ({ book, eager = false }: { book: Book; eager?: boolean }) 
   // The cover and its wear appear together: with wear on, the cover waits
   // until its wear is ready, so worn corners never show on a blank card.
   const ready = !!url && loaded && (!WEAR_LV || wear !== undefined);
+  // Already cached when this copy mounted (the open book, a cover seen
+  // before): show the wear at once, no fade, so nothing flickers.
+  const instant = useRef(ready).current;
   // Worn corners are cut out of the cover itself.
   const cut: React.CSSProperties = wear && ready ? { WebkitMaskImage: `url(${wear.mask})`, maskImage: `url(${wear.mask})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : {};
 
@@ -204,7 +207,7 @@ const DynamicCover = ({ book, eager = false }: { book: Book; eager?: boolean }) 
           className={`absolute inset-0 w-full h-full transition-opacity duration-300 ease-out ${ready ? 'opacity-100' : 'opacity-0'}`}
         />
       )}
-      {ready && <div className="absolute inset-0 wear-in"><WearLayers art={wear ?? null} /></div>}
+      {ready && <div className={`absolute inset-0 ${instant ? '' : 'wear-in'}`}><WearLayers art={wear ?? null} /></div>}
       {failed && (
         <div className="absolute inset-0 flex flex-col justify-between p-5 border border-white/10 shadow-[inset_0_0_40px_rgba(0,0,0,0.5)]">
           <div className="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent pointer-events-none" />
@@ -1116,6 +1119,9 @@ export default function App() {
     if (animState !== 'opening') return;
     setTextNav(null);
     commitStyles(bookElRef.current);
+    // The flight is drawn by flyOpen, so the open style jumps straight to the
+    // end and only the animation moves it.
+    flightRef.current = true;
     const frame = requestAnimationFrame(() => setAnimState('open'));
     return () => cancelAnimationFrame(frame);
   }, [animState]);
@@ -1383,44 +1389,66 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [animState, navPhase, vp.w, vp.h]);
 
-  // Flying open or back to the shelf, the book turns a little on the way, so
-  // you catch its spine for a moment.
+  // Flying open: the cover travels on a curve while it turns, both on one
+  // timeline. From far away the curve swings out below the straight line, so
+  // the book comes up into place; from close by it dips down first, then
+  // rises. Easing is slow off the shelf and long into place.
+  const flightRef = useRef(false);
+  const flyOpen = (kind: 'spin' | 'rock' | 'drop' | 'turn') => {
+    const fly = bookElRef.current, inner = book3dRef.current;
+    if (!fly?.animate || !inner?.animate || !originRect) { flightRef.current = false; return; }
+    const from: Pose = startPoseRef.current ?? { x: originRect.left + originRect.width / 2, y: originRect.top + originRect.height / 2, rot: 0, scale: 1 };
+    const to: Pose = { ...centerFor(originRect.height), rot: 0, scale: targetScale };
+    const ddx = to.x - from.x, ddy = to.y - from.y, d = Math.hypot(ddx, ddy) || 1;
+    // Bend sideways from the straight line, on the side below it.
+    let nx = -ddy / d, ny = ddx / d;
+    if (ny < 0) { nx = -nx; ny = -ny; }
+    const bend = d * 0.22;
+    const dip = Math.max(0, Math.min(vp.h * 0.22, 180 - d * 0.45)); // close by: dip down first
+    const cx = (from.x + to.x) / 2 + nx * bend, cy = (from.y + to.y) / 2 + ny * bend + dip;
+    const dir = ddx >= 0 ? 1 : -1;
+    const ms = kind === 'spin' ? 1050 : kind === 'turn' ? 760 : 880;
+    const easing = 'cubic-bezier(0.45, 0, 0.15, 1)';
+    const N = 32;
+    const path: Keyframe[] = [], turn: Keyframe[] = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, u = 1 - t;
+      const x = u * u * from.x + 2 * u * t * cx + t * t * to.x;
+      const y = u * u * from.y + 2 * u * t * cy + t * t * to.y;
+      path.push({ transform: poseTransform({ x, y, rot: from.rot * u, scale: from.scale + (to.scale - from.scale) * t }) });
+      const arc = Math.sin(Math.PI * t);
+      let ry = 0, rx = -7 * arc, sc = 1;
+      if (kind === 'spin') { ry = dir * 360 * t; rx = -12 * arc; }
+      else if (kind === 'turn') ry = dir * 34 * arc;
+      else if (kind === 'rock') ry = t < 0.82 ? dir * 42 * Math.sin(Math.PI * t / 0.82) : -dir * 5 * Math.sin(Math.PI * (t - 0.82) / 0.18);
+      else { ry = dir * 14 * arc; rx = -10 * arc; sc = t < 0.8 ? 1 + 0.12 * Math.sin(Math.PI * t / 0.8) : 1 - 0.025 * Math.sin(Math.PI * (t - 0.8) / 0.2); }
+      turn.push({ transform: `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(${sc.toFixed(4)})` });
+    }
+    const a = fly.animate(path, { duration: ms, easing });
+    inner.animate(turn, { duration: ms, easing });
+    a.onfinish = a.oncancel = () => { flightRef.current = false; };
+  };
+
+  // Closing, the book turns a little on the way back, so you catch its spine
+  // for a moment.
   const prevAnimRef = useRef(animState);
   const lastOpenRef = useRef<'spin' | 'rock' | 'drop' | 'turn' | ''>('');
-  useEffect(() => {
+  // A layout effect, so the flight starts before the open position is ever painted.
+  useLayoutEffect(() => {
     const prev = prevAnimRef.current;
     prevAnimRef.current = animState;
     const el = book3dRef.current;
     if (!el?.animate) return;
     if (animState === 'open' && prev === 'opening') {
       // A few ways to arrive, picked at random (never a spin twice running):
-      // the usual small turn, a rock as it lands that overshoots and settles,
-      // a drop onto a table, or now and then a full spin. Each gives a glimpse of the book's depth.
+      // a turn, a rock that overshoots and settles, a lift that rises past its
+      // size and settles, or now and then a full spin. The book turns WHILE it
+      // flies, along a curved path, so it spirals up into place: one timeline
+      // drives both, and they finish together.
       const r = Math.random();
       const kind = r < 0.15 && lastOpenRef.current !== 'spin' ? 'spin' : r < 0.45 ? 'rock' : r < 0.7 ? 'drop' : 'turn';
       lastOpenRef.current = kind;
-      if (kind === 'spin') el.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(360deg)' }],
-        { duration: 1100, easing: 'cubic-bezier(0.3, 0.1, 0.2, 1)' });
-      // Lift: the spine edge comes forward as it leaves the shelf, stays up
-      // while it slides and grows, then lays flat with a small overshoot.
-      else if (kind === 'rock') el.animate([
-        { transform: 'rotateY(0deg)', easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
-        { transform: 'rotateY(26deg)', offset: 0.2 },
-        { transform: 'rotateY(24deg)', offset: 0.55, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' },
-        { transform: 'rotateY(-4deg)', offset: 0.82, easing: 'ease-in-out' },
-        { transform: 'rotateY(0deg)' },
-      ], { duration: 950 });
-      // Dropped onto a table, seen from above: it rises past its size, falls,
-      // and bounces a little as it lands, tipping just enough to show an edge.
-      else if (kind === 'drop') el.animate([
-        { transform: 'scale(1) rotateX(0deg)' },
-        { transform: 'scale(1.2) rotateX(-5deg) rotateY(4deg)', offset: 0.38, easing: 'cubic-bezier(0.5, 0, 0.9, 0.6)' },
-        { transform: 'scale(0.97) rotateX(2deg) rotateY(-1deg)', offset: 0.66, easing: 'ease-out' },
-        { transform: 'scale(1.025) rotateX(-1deg)', offset: 0.82, easing: 'ease-in-out' },
-        { transform: 'scale(1) rotateX(0deg)' },
-      ], { duration: 1050 });
-      else el.animate([{ transform: tiltCss(NO_TILT) }, { transform: 'rotateY(10deg)', offset: 0.45 }, { transform: tiltCss(NO_TILT) }],
-        { duration: MOTION.openMs, easing: 'ease-in-out' });
+      flyOpen(kind);
     } else if (animState === 'closing') {
       applyTilt(NO_TILT, 'none');
       el.animate([{ transform: tiltCss(NO_TILT) }, { transform: 'rotateY(7deg)', offset: 0.5 }, { transform: tiltCss(NO_TILT) }],
@@ -1517,6 +1545,7 @@ export default function App() {
 
   const flyerTransition = navPhase === 'enter'
     ? `transform ${MOTION.navMs}ms ${MOTION.move}, opacity 0.08s ease-out`
+    : animState === 'open' && flightRef.current ? 'opacity 0.08s ease-out'
     : `transform ${animState === 'closing' ? MOTION.closeMs : MOTION.openMs}ms ${MOTION.move}, opacity 0.08s ease-out`;
 
   // Where each decoration goes. One wider than a slot takes two,
