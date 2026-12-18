@@ -80,6 +80,7 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [synopsis, setSynopsis] = useState(editBook?.synopsis ?? '');
   const [year, setYear] = useState(editBook?.year ? String(editBook.year) : '');
+  const [pages, setPages] = useState(editBook?.pages ? String(editBook.pages) : '');
   const [adding, setAdding] = useState(false);
   const [rating, setRating] = useState<number | undefined>(() => normRating(editBook?.rating));
   const [shortening, setShortening] = useState(false);
@@ -206,6 +207,7 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
       setUploadedFile(null);
       // A year you already have is kept; a missing one is filled in.
       if (!year && r.year) setYear(String(r.year));
+      if (!pages && r.pages) setPages(String(r.pages));
     } else {
       setCovers(list);
       setCoverAt(0);
@@ -213,6 +215,7 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
       setUploadedFile(null);
       setSynopsis(r.synopses[0] || '');
       setYear(r.year ? String(r.year) : '');
+      setPages(r.pages ? String(r.pages) : '');
     }
   };
 
@@ -282,7 +285,7 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
       if (!src && !keepCurrent && (uploadedFile || covers.length > 1)) toast('Couldn\u2019t get that cover, so the old one stays.');
       onSave?.({
         ...editBook, title: picked.title, author: picked.author,
-        year: Number(year) || 0, synopsis: synopsis.trim(), rating,
+        year: Number(year) || 0, pages: Number(pages) || undefined, synopsis: synopsis.trim(), rating,
         ...(src ? { coverUrl: src } : {}),
       });
       onClose();
@@ -291,7 +294,7 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
     if (!src) { toast('Couldn\u2019t get a cover for it. Upload one instead.'); return; }
     onAdd({
       id: tempId(), isbn: picked.isbns[0] || '', title: picked.title, author: picked.author,
-      year: Number(year) || 0, synopsis: synopsis.trim(), gr: '', mult: 1, coverUrl: src, rating,
+      year: Number(year) || 0, pages: Number(pages) || undefined, synopsis: synopsis.trim(), gr: '', mult: 1, coverUrl: src, rating,
     });
     onClose();
   };
@@ -460,6 +463,7 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
                   <div style={{ fontWeight: 600, fontSize: 15 }}>{picked.title}</div>
                   <div style={{ fontSize: 13, color: '#888', marginTop: 2 }}>{picked.author}</div>
                   <input value={year} onChange={e => setYear(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} placeholder="Year" inputMode="numeric" style={{ ...input, width: 90, marginTop: 8 }} />
+                  <input value={pages} onChange={e => setPages(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))} placeholder="Pages" inputMode="numeric" aria-label="Pages" style={{ ...input, width: 90, marginTop: 8, marginLeft: 8 }} />
                   <button onClick={() => coverFile.current?.click()} style={{ ...secondary, marginTop: 8 }}><Upload size={13} /> Upload a cover</button>
                   <input ref={coverFile} type="file" accept="image/*" hidden onChange={e => { uploadCover(e.target.files?.[0]); e.target.value = ''; }} />
                 </div>

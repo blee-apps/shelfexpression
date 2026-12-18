@@ -159,6 +159,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
   const [editTitle, setEditTitle] = useState('');
   const [editAuthor, setEditAuthor] = useState('');
   const [editYear, setEditYear] = useState('');
+  const [editPages, setEditPages] = useState('');
   const [editIsbn, setEditIsbn] = useState('');
   const [editGr, setEditGr] = useState('');
   const [editSynopsis, setEditSynopsis] = useState('');
@@ -360,6 +361,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
           year: Number(b.year) || 0, synopsis: String(b.synopsis ?? ''), gr: String(b.gr ?? ''), mult: 1.0,
           coverUrl: b.coverUrl || undefined, coverLocked: b.coverLocked === true || undefined,
           rating: normRating(b.rating),
+          pages: Number(b.pages) > 0 ? Math.round(Number(b.pages)) : undefined,
         })), quiet);
         applyMeta(data);
         return;
@@ -596,6 +598,37 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     return { url: '', preview, label: 'Current (automatic)', isCurrent: true };
   };
 
+  // Page counts for books that have none (added before v4): asks Open
+  // Library by ISBN, then by title and author (the median of its editions).
+  // Only fills the editor; nothing goes live until you Publish.
+  const missingPages = slots.filter(b => b && !isDecor(b) && !(b.pages && b.pages > 0)).length;
+  const [filling, setFilling] = useState(false);
+  const pagesFor = async (b: Book): Promise<number | undefined> => {
+    const ask = async (q: Record<string, string>) => {
+      const res = await fetch(`https://openlibrary.org/search.json?${new URLSearchParams({ ...q, limit: '3', fields: 'number_of_pages_median' })}`);
+      if (!res.ok) return undefined;
+      const d = await res.json();
+      return (d.docs || []).map((x: any) => x.number_of_pages_median).find((n: any) => n > 0) as number | undefined;
+    };
+    try {
+      return (b.isbn ? await ask({ isbn: b.isbn }) : undefined) ?? await ask({ title: b.title, author: b.author });
+    } catch { return undefined; }
+  };
+  const fillPages = async () => {
+    setFilling(true);
+    showToast(`Looking up ${missingPages} page count${missingPages === 1 ? '' : 's'}…`);
+    const found = new Map<string, number>();
+    for (const b of slots) {
+      if (!b || isDecor(b) || (b.pages && b.pages > 0)) continue;
+      const n = await pagesFor(b);
+      if (n) found.set(b.id, n);
+    }
+    setSlots(prev => prev.map(b => (b && found.has(b.id) ? { ...b, pages: found.get(b.id) } : b)));
+    setFilling(false);
+    const missed = missingPages - found.size;
+    showToast(`Filled ${found.size} page count${found.size === 1 ? '' : 's'}${missed ? `; ${missed} not found (add those in Edit book)` : ''}. Check them, then Publish.`);
+  };
+
   const openEdit = (index: number) => {
     setEditingIndex(index);
     const book = slots[index];
@@ -603,6 +636,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     setEditTitle(book?.title || '');
     setEditAuthor(book?.author || '');
     setEditYear(String(book?.year || ''));
+    setEditPages(book?.pages ? String(book.pages) : '');
     setEditIsbn(book?.isbn || '');
     setEditGr(book?.gr || '');
     setEditSynopsis(book?.synopsis || '');
@@ -684,6 +718,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         coverUrl: coverUrl || '',
         coverLocked: locked || undefined,
         rating: editRating,
+        pages: parseInt(editPages, 10) > 0 ? parseInt(editPages, 10) : undefined,
       };
       // A new book goes in at the top and pushes the rest down.
       if (isNew) return compact([saved, ...prev]);
@@ -834,6 +869,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     setEditTitle(r.title);
     setEditAuthor(r.author);
     setEditYear(r.year ? String(r.year) : '');
+    setEditPages(r.pages ? String(r.pages) : '');
     const isbn = r.isbns[0] || '';
     setEditIsbn(isbn);
     setEditGr('');
@@ -870,6 +906,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
       if (book.coverUrl) entry.coverUrl = book.coverUrl;
       const rating = normRating(book.rating);
       if (rating) entry.rating = rating;
+      if (book.pages && book.pages > 0) entry.pages = Math.round(book.pages);
       return entry;
     });
     // useVitsoeShelf stays for older builds; Billy is a Vitsoe-style layout.
@@ -1338,6 +1375,12 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                     style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '9px 10px', border: 'none', borderRadius: 5, background: 'transparent', fontSize: '0.85rem', cursor: 'pointer', textAlign: 'left', color: '#1a1a1a' }}>
                     <BookDown size={15} /> Import from Goodreads…
                   </button>
+                  {missingPages > 0 && (
+                    <button role="menuitem" onClick={() => { setAddMenu(false); fillPages(); }} disabled={filling}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '9px 10px', border: 'none', borderRadius: 5, background: 'transparent', fontSize: '0.85rem', cursor: 'pointer', textAlign: 'left', color: '#1a1a1a' }}>
+                      <BookDown size={15} /> Fill page counts ({missingPages})
+                    </button>
+                  )}
                 </div>
               </>}
             </div>
@@ -1795,6 +1838,10 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                 <div style={{ maxWidth: 90 }}>
                   <label style={labelStyle}>Year</label>
                   <input value={editYear} onChange={e => setEditYear(e.target.value)} style={inputStyle} />
+                </div>
+                <div style={{ maxWidth: 90 }}>
+                  <label style={labelStyle}>Pages</label>
+                  <input value={editPages} onChange={e => setEditPages(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={inputStyle} />
                 </div>
               </div>
 

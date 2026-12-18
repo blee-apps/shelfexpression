@@ -1,7 +1,8 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
 import { X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating } from './src/books';
-import { wearArt, wearLevel, type WearArt } from './src/wear';
+import { wearArt, wearLevel, spineWear, type WearArt } from './src/wear';
+import { layoutBlurb, BLURB_FONT } from './src/blurb';
 import { decorDefOf, BOOK_ASPECT, DecorDef } from './src/decor';
 import { SITE, coverInfo, EDITOR_AVAILABLE } from './src/shelfData';
 import { Stars } from './src/Stars';
@@ -180,13 +181,19 @@ const DynamicCover = ({ book, eager = false }: { book: Book; eager?: boolean }) 
   const { url, loaded, failed, onLoad, onError } = useBookCover(book);
   const aspectRatio = useBookAspectRatio(book);
   const wear = useWearArt(book, aspectRatio, !!url && loaded);
+  // The cover and its wear appear together: with wear on, the cover waits
+  // until its wear is ready, so worn corners never show on a blank card.
+  const ready = !!url && loaded && (!WEAR_LV || wear !== undefined);
+  // Already cached when this copy mounted (the open book, a cover seen
+  // before): show the wear at once, no fade, so nothing flickers.
+  const instant = useRef(ready).current;
   // Worn corners are cut out of the cover itself.
-  const cut: React.CSSProperties = wear ? { WebkitMaskImage: `url(${wear.mask})`, maskImage: `url(${wear.mask})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : {};
+  const cut: React.CSSProperties = wear && ready ? { WebkitMaskImage: `url(${wear.mask})`, maskImage: `url(${wear.mask})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : {};
 
   return (
     <div className="relative w-full" style={{ aspectRatio, isolation: 'isolate', backgroundColor: failed ? getColorForString(book.title) : 'transparent', ...cut }}>
       {/* Holding shape while the cover loads: a dotted outline of the book */}
-      {!loaded && !failed && (
+      {!ready && !failed && (
         <div aria-hidden className="absolute inset-0 rounded-xs border-2 border-dotted border-black/30 dark:border-white/30" />
       )}
       {url && (
@@ -198,10 +205,10 @@ const DynamicCover = ({ book, eager = false }: { book: Book; eager?: boolean }) 
           decoding={eager ? 'sync' : 'async'}
           onLoad={onLoad}
           onError={onError}
-          className={`absolute inset-0 w-full h-full transition-opacity duration-300 ease-out ${loaded ? 'opacity-100' : 'opacity-0'}`}
+          className={`absolute inset-0 w-full h-full transition-opacity duration-300 ease-out ${ready ? 'opacity-100' : 'opacity-0'}`}
         />
       )}
-      {url && loaded && <WearLayers art={wear} />}
+      {ready && <div className={`absolute inset-0 ${instant ? '' : 'wear-in'}`}><WearLayers art={wear ?? null} /></div>}
       {failed && (
         <div className="absolute inset-0 flex flex-col justify-between p-5 border border-white/10 shadow-[inset_0_0_40px_rgba(0,0,0,0.5)]">
           <div className="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent pointer-events-none" />
@@ -215,15 +222,37 @@ const DynamicCover = ({ book, eager = false }: { book: Book; eager?: boolean }) 
 // Worn look over a cover (see src/wear.ts): a slight fade, then the book's
 // own wear overlay. The share images draw the same layers the same way.
 const WEAR_LV = wearLevel(WEAR);
-const useWearArt = (book: Book, aspect: number, on: boolean) => {
-  const [art, setArt] = useState<WearArt | null>(null);
+// Made once per book and kept, so the open book (a second copy of the
+// cover) shows its wear at once instead of waiting for it again.
+const wearCache = new Map<string, WearArt | null>();
+// undefined while the wear is still being made; null when there's none.
+const useWearArt = (book: Book, aspect: number, on: boolean): WearArt | null | undefined => {
+  const key = `${book.title}|${book.author}|${aspect.toFixed(4)}`;
+  const [art, setArt] = useState<WearArt | null | undefined>(() => wearCache.get(key));
   useEffect(() => {
     if (!WEAR_LV || !on) return;
+    if (wearCache.has(key)) { setArt(wearCache.get(key)); return; }
     let live = true;
-    wearArt(book.title, book.author, aspect, WEAR).then(a => { if (live) setArt(a); });
+    setArt(undefined);
+    wearArt(book.title, book.author, aspect, WEAR).then(a => { wearCache.set(key, a); if (live) setArt(a); }, () => { if (live) setArt(null); });
     return () => { live = false; };
-  }, [book.title, book.author, aspect, on]);
+  }, [key, on]);
   return WEAR_LV && on ? art : null;
+};
+
+// The open book's spine wear, made once per book.
+const spineWearCache = new Map<string, string | null>();
+const useSpineWear = (book: Book): string | null => {
+  const key = `${book.title}|${book.author}`;
+  const [url, setUrl] = useState<string | null>(() => spineWearCache.get(key) ?? null);
+  useEffect(() => {
+    if (!WEAR_LV) return;
+    if (spineWearCache.has(key)) { setUrl(spineWearCache.get(key)!); return; }
+    let live = true;
+    spineWear(book.title, book.author, WEAR).then(u => { spineWearCache.set(key, u); if (live) setUrl(u); }, () => {});
+    return () => { live = false; };
+  }, [key]);
+  return WEAR_LV ? url : null;
 };
 
 const WearLayers = ({ art }: { art: WearArt | null }) => {
@@ -236,26 +265,285 @@ const WearLayers = ({ art }: { art: WearArt | null }) => {
   );
 };
 
-// The open cover: a flat card that tilts a little in 3D as it moves (toward the
-// pointer, with a finger, and on the way open or closed). No fake spine or
-// page edges; a thin one made every book look like a magazine.
+// The open cover is a real book now: a box as deep as its page count, with a
+// spine and back in a color taken from the cover's left edge, and cream page
+// edges. You only see the sides while it turns.
 type Tilt = { dx: number; ry: number; rx: number };
 const NO_TILT: Tilt = { dx: 0, ry: 0, rx: 0 };
-const tiltCss = (t: Tilt) => `translateX(${t.dx.toFixed(2)}px) rotateY(${t.ry.toFixed(2)}deg) rotateX(${t.rx.toFixed(2)}deg)`;
+// Tipping comes first, so dragging up or down always tips the book toward or
+// away from you, whichever way round it's turned.
+const tiltCss = (t: Tilt) => `translateX(${t.dx.toFixed(2)}px) rotateX(${t.rx.toFixed(2)}deg) rotateY(${t.ry.toFixed(2)}deg)`;
 
-const Book3D = ({ book, innerRef, tilt, noShadow, onShelf, shadowMs }: {
-  book: Book; width?: number; innerRef?: React.Ref<HTMLDivElement>; tilt: Tilt; noShadow?: boolean;
-  onShelf?: boolean; shadowMs?: number;
-}) => (
-  <div ref={innerRef} className="book3d absolute inset-0" style={{ transform: tiltCss(tilt) }}>
-    {/* While it flies from or back to the shelf, its shadow eases to or from the
-        shelf's own resting shadow, so there's nothing to swap when it lands. */}
-    <div className={`flyer-cover absolute inset-0 rounded-xs overflow-hidden ${onShelf ? (USE_VITSOE_SHELF ? 'on-shelf-vitsoe' : 'on-shelf-minimal') : ''}`}
-      style={noShadow ? { boxShadow: 'none' } : { transition: `box-shadow ${shadowMs ?? 0}ms ease-in-out` }}>
-      <DynamicCover book={book} eager />
+// Depth as a share of the cover's width: a 13 cm paperback is about 0.2 cm of
+// boards plus 0.05 mm a page.
+const depthRatio = (pages?: number) => (0.2 + (pages && pages > 0 ? pages : 300) * 0.005) / 13;
+
+const spineCache = new Map<string, string>();
+const useSpineColor = (book: Book) => {
+  const [color, setColor] = useState(() => spineCache.get(book.id) ?? getColorForString(book.title));
+  useEffect(() => {
+    if (spineCache.has(book.id)) { setColor(spineCache.get(book.id)!); return; }
+    const src = coverCache.get(book.id) || knownCoverUrls(book)[0];
+    if (!src) return;
+    let live = true;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = 4; c.height = 16;
+        const ctx = c.getContext('2d')!;
+        // The cover's left edge, where the spine would wrap round.
+        ctx.drawImage(img, 0, 0, img.naturalWidth * 0.06, img.naturalHeight, 0, 0, 4, 16);
+        const d = ctx.getImageData(0, 0, 4, 16).data;
+        let r = 0, g = 0, b = 0;
+        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+        const n = d.length / 4, k = 0.82;  // a touch darker: the spine is turned from the light
+        const col = `rgb(${Math.round(r / n * k)}, ${Math.round(g / n * k)}, ${Math.round(b / n * k)})`;
+        spineCache.set(book.id, col);
+        if (live) setColor(col);
+      } catch { /* a cover we can't read keeps the fallback */ }
+    };
+    img.src = src;
+    return () => { live = false; };
+  }, [book.id]);
+  return color;
+};
+
+// Type on the back: the back is the spine's color 28% darker.
+const backInk = (rgb: string) => {
+  const m = rgb.match(/\d+/g);
+  if (!m || !rgb.startsWith('rgb')) return 'rgba(255,255,255,0.82)';
+  const [r, g, b] = m.map(v => Number(v) * 0.72);
+  return (r * 0.299 + g * 0.587 + b * 0.114) > 118 ? 'rgba(20,20,20,0.78)' : 'rgba(255,255,255,0.82)';
+};
+const inkFor = (rgb: string) => {
+  const m = rgb.match(/\d+/g);
+  if (!m || !rgb.startsWith('rgb')) return 'rgba(255,255,255,0.85)';
+  const [r, g, b] = m.map(Number);
+  return (r * 0.299 + g * 0.587 + b * 0.114) > 150 ? 'rgba(20,20,20,0.8)' : 'rgba(255,255,255,0.85)';
+};
+
+// EAN-13 barcode for an ISBN-13, drawn on the back cover as an Easter egg.
+const EAN_L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+const EAN_G = ['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'];
+const EAN_R = ['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100'];
+const EAN_FIRST = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+const eanBits = (code: string) => {
+  const d = code.split('').map(Number);
+  const pat = EAN_FIRST[d[0]];
+  let bits = '101';
+  for (let i = 1; i <= 6; i++) bits += (pat[i - 1] === 'L' ? EAN_L : EAN_G)[d[i]];
+  bits += '01010';
+  for (let i = 7; i <= 12; i++) bits += EAN_R[d[i]];
+  return bits + '101';
+};
+const toIsbn13 = (raw: string) => {
+  const s = (raw || '').replace(/[^0-9Xx]/g, '');
+  if (/^97[89]\d{10}$/.test(s)) return s;
+  if (/^\d{9}[\dXx]$/.test(s)) {
+    const b = '978' + s.slice(0, 9);
+    const sum = b.split('').reduce((t, c, i) => t + Number(c) * (i % 2 ? 3 : 1), 0);
+    return b + ((10 - (sum % 10)) % 10);
+  }
+  return null;
+};
+// The synopsis on the back (see src/blurb.ts): the same line breaks as the
+// share video's, each line but the last spread to the column's width.
+const BackBlurb = ({ text, w, h, ink }: { text: string; w: number; h: number; ink: string }) => {
+  const b = useMemo(() => layoutBlurb(text, w, h), [text, w, h]);
+  if (!b) return null;
+  return (
+    <div aria-hidden style={{ position: 'absolute', left: b.colX, top: b.top, width: b.colW, color: ink,
+      font: `400 ${b.size}px/${b.lineH}px ${BLURB_FONT}`, pointerEvents: 'none' }}>
+      {b.lines.map((l, i) => (
+        <div key={i} style={{ whiteSpace: 'nowrap', textAlign: 'justify', textAlignLast: i < b.lines.length - 1 ? 'justify' : 'left' }}>{l}</div>
+      ))}
     </div>
-  </div>
-);
+  );
+};
+
+const Barcode = ({ isbn }: { isbn: string }) => {
+  const code = toIsbn13(isbn);
+  if (!code) return null;
+  const bits = eanBits(code);
+  const guard = (i: number) => i < 3 || (i >= 45 && i < 50) || i >= 92;
+  return (
+    <div style={{ position: 'absolute', right: '8%', bottom: '5%', width: '34%', background: '#fff', padding: '3% 3% 1.5%', borderRadius: 1 }}>
+      {/* The digits live in the same drawing, stretched to the bars' width, so
+          they scale with the book and always stay inside the white panel. */}
+      <svg viewBox="0 0 95 42" style={{ display: 'block', width: '100%', height: 'auto' }}>
+        {bits.split('').map((b, i) => b === '1'
+          ? <rect key={i} x={i} y={0} width={1} height={guard(i) ? 34 : 29} fill="#111" /> : null)}
+        <text x={47.5} y={41} textAnchor="middle" textLength={93} lengthAdjust="spacingAndGlyphs"
+          style={{ font: '500 7.5px Manrope, system-ui, sans-serif' }} fill="#111">{code}</text>
+      </svg>
+    </div>
+  );
+};
+
+// Spine lettering, fitted the way publishers set long spines: shrink the type
+// to fit the spine's height, then drop the author, then set the title on two
+// lines when the spine is thick enough, and only then trim with an ellipsis.
+let measureCtx: CanvasRenderingContext2D | null = null;
+const textW = (text: string, size: number, weight: number) => {
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return text.length * size * 0.55;
+  measureCtx.font = `${weight} ${size}px Manrope, system-ui, sans-serif`;
+  return measureCtx.measureText(text).width + text.length * size * 0.04;  // + letter-spacing
+};
+type SpineFit = { size: number; lines: string[]; author: boolean; clip: boolean };
+const splitTitle = (title: string, size: number) => {
+  const words = title.split(/\s+/);
+  let best: string[] = [title], bestW = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(' '), b = words.slice(i).join(' ');
+    const w = Math.max(textW(a, size, 600), textW(b, size, 600));
+    if (w < bestW) { bestW = w; best = [a, b]; }
+  }
+  return { lines: best, w: bestW };
+};
+const fitSpine = (title: string, author: string, depth: number, length: number): SpineFit => {
+  const base = Math.max(6, Math.min(depth * 0.42, 14));
+  const floor = Math.max(5, base * 0.72);
+  const L = length * 0.88, T = depth * 0.8;
+  // 1. Title and author on one line, shrunk to fit.
+  if (author) {
+    const w = textW(title, base, 600) + base * 0.9 + textW(author, base, 400);
+    const size = Math.min(base, (base * L) / w);
+    if (size >= floor) return { size, lines: [title], author: true, clip: false };
+  }
+  // 2. Title alone.
+  const tw = textW(title, base, 600);
+  const one = Math.min(base, (base * L) / tw);
+  if (one >= floor) return { size: one, lines: [title], author: false, clip: false };
+  // 3. Title on two lines, if the spine is thick enough for both.
+  if (/\s/.test(title.trim())) {
+    const { lines, w } = splitTitle(title.trim(), base);
+    const size = Math.min(base, (base * L) / w, T / 2.2);
+    if (size >= floor) return { size, lines, author: false, clip: false };
+  }
+  // 4. One line at the smallest size, trimmed.
+  return { size: floor, lines: [title], author: false, clip: true };
+};
+const SpineText = ({ book, depth, ink }: { book: Book; depth: number; ink: string }) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [length, setLength] = useState(0);
+  const [fontsReady, setFontsReady] = useState(false);
+  useLayoutEffect(() => {
+    const box = ref.current?.parentElement;
+    if (!box) return;
+    const ro = new ResizeObserver(() => setLength(box.offsetHeight));
+    ro.observe(box);
+    setLength(box.offsetHeight);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => { document.fonts?.ready.then(() => setFontsReady(true)); }, []);
+  const fit = length ? fitSpine(book.title || '', book.author || '', depth, length) : null;
+  void fontsReady;
+  return (
+    <span ref={ref} style={{ writingMode: 'vertical-rl', color: ink,
+      font: `600 ${fit?.size ?? 6}px/1.1 Manrope, system-ui, sans-serif`, letterSpacing: '0.04em', textAlign: 'center',
+      maxHeight: `${length * 0.88}px`, visibility: fit ? 'visible' : 'hidden',
+      display: 'block' }}>
+      {fit?.lines.map((line, i) => (
+        <span key={i} style={{ whiteSpace: 'nowrap', overflow: fit.clip ? 'hidden' : undefined, textOverflow: fit.clip ? 'ellipsis' : undefined,
+          maxHeight: fit.clip ? `${length * 0.88}px` : undefined, display: 'block' }}>
+          {line}{fit.author && i === 0 ? <span style={{ fontWeight: 400, opacity: 0.75 }}>{'\u2002\u2002'}{book.author}</span> : null}
+        </span>
+      ))}
+    </span>
+  );
+};
+
+// Page edges: cream, flush with the covers (a paperback, not a hardcover's
+// overhanging boards), with very faint fine lines spaced unevenly, the way
+// pages bunch. Two repeating layers with different periods (23px and 37px)
+// so the pattern doesn't visibly repeat; the second adds a few slightly
+// darker gaps where sections meet.
+const pageLines = (period: number, at: number[], ink: string, w = 0.5) =>
+  `repeating-linear-gradient(var(--pg-dir), ${at.map(x => `transparent ${x}px, ${ink} ${x}px ${x + w}px, transparent ${x + w}px`).join(', ')}, transparent ${period}px)`;
+// A hint of the book's depth on the shelf, as in Share Studio: its pages,
+// seen from a little above. A leaning book (Ledge, Vitsoe) shows a thin line
+// of page tops; a standing one (Billy, Athenaeum) a sliver of fore edge down
+// its right side. Sized from the page count, like the open book.
+const PageEdge = ({ pages, lean }: { pages?: number; lean: boolean }) => {
+  // In cqw (the cover's width, via container-type on the book), at least 1.5px.
+  const f = depthRatio(pages) * (lean ? 0.2 : 0.16) * 100;
+  const t = `max(1.5px, ${f.toFixed(3)}cqw)`;
+  const k = `max(0.5px, ${(f * 0.35).toFixed(3)}cqw)`;
+  return lean ? (
+    <div aria-hidden className="page-edge absolute pointer-events-none" style={{ left: 0, right: 0, bottom: '100%', height: t,
+      background: 'linear-gradient(#ddd4bf, #f2ebdb)' }} />
+  ) : (
+    <div aria-hidden className="page-edge absolute pointer-events-none" style={{ left: '100%', top: `calc(-1 * ${k})`, bottom: 0, width: t,
+      background: 'linear-gradient(to right, #e6dec9, #cfc6b0)', clipPath: `polygon(0 ${k}, 100% 0, 100% calc(100% - ${k}), 0 100%)` }} />
+  );
+};
+
+const PAGES_BG = [
+  pageLines(23, [0, 1.6, 2.9, 4.7, 5.8, 7.9, 9.1, 10.4, 12.6, 13.5, 15.2, 17.1, 18.0, 19.8, 21.7], 'rgba(110,92,64,0.10)'),
+  pageLines(37, [3.3, 16.4, 29.8], 'rgba(110,92,64,0.12)', 0.7),
+  'linear-gradient(var(--pg-dir), #f3ecdc, #ece4d1)',
+].join(', ');
+
+const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest = 0 }: {
+  book: Book; width?: number; innerRef?: React.Ref<HTMLDivElement>; tilt: Tilt; noShadow?: boolean;
+  onShelf?: boolean; shadowMs?: number; rest?: number;
+}) => {
+  const spine = useSpineColor(book);
+  // Wear on the spine and back too: the back takes the cover's own wear,
+  // mirrored so its creases sit along the spine and its worn corners at the
+  // fore edge; the spine gets creases down its length and scuffed ends.
+  const aspect = useBookAspectRatio(book);
+  const backWear = useWearArt(book, aspect, true);
+  const spineArt = useSpineWear(book);
+  const depth = Math.max(4, Math.round((width ?? 0) * depthRatio(book.pages)));
+  const face: React.CSSProperties = { position: 'absolute', backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' };
+  return (
+    // Sometimes the open book comes to rest turned a few degrees, not square on.
+    <div className="absolute inset-0" style={{ transformStyle: 'preserve-3d', transform: `rotateY(${rest}deg)`,
+      transition: `transform ${rest ? 900 : 420}ms cubic-bezier(0.22, 1, 0.36, 1)` }}>
+    <div ref={innerRef} className="book3d absolute inset-0" style={{ transform: tiltCss(tilt), transformStyle: 'preserve-3d' }}>
+      {/* Spine on the left, turned back from the cover's edge */}
+      <div aria-hidden style={{ ...face, left: -depth, top: 0, width: depth, height: '100%', background: spine,
+        transformOrigin: 'right center', transform: 'rotateY(-90deg)', overflow: 'hidden',
+        display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <SpineText book={book} depth={depth} ink={inkFor(spine)} />
+        {spineArt && WEAR_LV && <img src={spineArt} alt="" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: WEAR_LV.strength, pointerEvents: 'none' }} />}
+      </div>
+      {/* Page edges: fore edge, top and bottom */}
+      <div aria-hidden style={{ ...face, left: '100%', top: 0, width: depth, height: '100%', background: PAGES_BG,
+        ['--pg-dir' as string]: '90deg', transformOrigin: 'left center', transform: 'rotateY(90deg)' } as React.CSSProperties} />
+      <div aria-hidden style={{ ...face, left: 0, top: -depth, width: '100%', height: depth, background: PAGES_BG,
+        ['--pg-dir' as string]: '0deg', transformOrigin: 'bottom center', transform: 'rotateX(90deg)' } as React.CSSProperties} />
+      <div aria-hidden style={{ ...face, left: 0, top: '100%', width: '100%', height: depth, background: PAGES_BG,
+        ['--pg-dir' as string]: '0deg', transformOrigin: 'top center', transform: 'rotateX(-90deg)' } as React.CSSProperties} />
+      {/* Back cover: a darker shade of the spine, with the ISBN's barcode. Its
+          wear is the cover's, mirrored, so the creases sit along the spine and
+          the worn corners at the fore edge. */}
+      <div aria-hidden style={{ ...face, inset: 0, transform: `translateZ(${-depth}px) rotateY(180deg)` }}>
+        <div style={{ position: 'absolute', inset: 0, transform: 'scaleX(-1)', borderRadius: 2, overflow: 'hidden',
+          background: `color-mix(in srgb, ${spine} 72%, black)`,
+          ...(backWear ? { WebkitMaskImage: `url(${backWear.mask})`, maskImage: `url(${backWear.mask})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : {}) }}>
+          {/* The blurb sits under the wear, so creases cross the type */}
+          <div style={{ position: 'absolute', inset: 0, transform: 'scaleX(-1)' }}>
+            <BackBlurb text={book.synopsis} w={width ?? 0} h={(width ?? 0) / aspect} ink={backInk(spine)} />
+          </div>
+          {backWear && <WearLayers art={backWear} />}
+        </div>
+        <Barcode isbn={book.isbn} />
+      </div>
+      {/* While it flies from or back to the shelf, its shadow eases to or from the
+          shelf's own resting shadow, so there's nothing to swap when it lands. */}
+      <div className={`flyer-cover absolute inset-0 rounded-xs overflow-hidden ${onShelf ? (USE_VITSOE_SHELF ? 'on-shelf-vitsoe' : 'on-shelf-minimal') : ''}`}
+        style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden',
+          ...(noShadow ? { boxShadow: 'none' } : { transition: `box-shadow ${shadowMs ?? 0}ms ease-in-out` }) }}>
+        <DynamicCover book={book} eager />
+      </div>
+    </div>
+    </div>
+  );
+};
 
 // Tracks the window size so layouts switch between mobile and desktop on
 // resize or rotation, not just on first load.
@@ -650,6 +938,7 @@ export default function App() {
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [originRect, setOriginRect] = useState<DOMRect | null>(null);
   const [animState, setAnimState] = useState<'idle' | 'opening' | 'open' | 'closing'>('idle');
+  const [restAngle, setRestAngle] = useState(0);
   const [showAdmin, setShowAdmin] = useState(false);
   const [closingFade, setClosingFade] = useState(false);
   // Minimal layout: the cover under the mouse or trackpad grows gently.
@@ -657,6 +946,9 @@ export default function App() {
   const [navBook, setNavBook] = useState<Book | null>(null);
   const [navPhase, setNavPhase] = useState<'exit' | 'enter' | null>(null);
   const [navDir, setNavDir] = useState<'next' | 'prev'>('next');
+  // The words slide with the cover when you move to the next or previous book.
+  const textRef = useRef<HTMLDivElement>(null);
+  const [textNav, setTextNav] = useState<'next' | 'prev' | null>(null);
   const [exitReady, setExitReady] = useState(false);
   const [enterReady, setEnterReady] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -767,6 +1059,8 @@ export default function App() {
     setHover(book.id, false, undefined, true); // the shelf copy is hidden while the book is open
     setOriginRect(rect);
     setSelectedBook(book);
+    // Two in five opens rest at a slight angle, either way.
+    setRestAngle(Math.random() < 0.4 ? (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 5) : 0);
     setAnimState('opening');
   };
 
@@ -850,7 +1144,11 @@ export default function App() {
   // that, then move it to the centre.
   useEffect(() => {
     if (animState !== 'opening') return;
+    setTextNav(null);
     commitStyles(bookElRef.current);
+    // The flight is drawn by flyOpen, so the open style jumps straight to the
+    // end and only the animation moves it.
+    flightRef.current = true;
     const frame = requestAnimationFrame(() => setAnimState('open'));
     return () => cancelAnimationFrame(frame);
   }, [animState]);
@@ -879,6 +1177,9 @@ export default function App() {
       }
       const t = setTimeout(() => {
         setSelectedBook(navTargetRef.current!);
+        // Only the new book's words take the slide-in (changing the old
+        // one's would replay it on the words leaving).
+        setTextNav(navDir);
         setEnterReady(false);
         setNavPhase('enter');
       }, 90);
@@ -901,7 +1202,7 @@ export default function App() {
       }, MOTION.navMs + 30);
       return () => clearTimeout(t);
     }
-  }, [navPhase, exitReady, enterReady]);
+  }, [navPhase, exitReady, enterReady, navDir]);
 
   useEffect(() => {
     if (!navBook) return;
@@ -966,56 +1267,128 @@ export default function App() {
   }, [selectedBook, animState]);
   useEffect(() => { if (!selectedBook) pinnedScrollRef.current = null; }, [selectedBook]);
 
-  // Phone: the cover follows your finger sideways (turning a little as it goes),
-  // then carries on to the next book or springs back. Swipe down closes.
+  // Turning the book by hand: drag it any way and it turns in 3D, sideways
+  // round its spine and up or down to tip it (up to 70 degrees, never
+  // upside down), showing its spine, back and page edges; let go and it springs
+  // back to rest, or a quick sideways flick sends it round once. Shared by
+  // touch and mouse.
+  const draggingBookRef = useRef(false);
+  const turnBook = (dx: number, dy: number) =>
+    applyTilt({ dx: 0, ry: dx * 0.55, rx: Math.max(-70, Math.min(70, -dy * 0.45)) }, 'none');
+  const releaseBook = (dx: number, v: number) => {
+    draggingBookRef.current = false;
+    // Once you've turned it, it settles square, not back at its resting tilt.
+    setRestAngle(0);
+    if (v > 0.7 && Math.abs(dx) > 30 && Math.abs(tiltRef.current.rx) < 25) {
+      // A flick: carry on round to a full turn, then quietly reset.
+      const full = dx > 0 ? 360 : -360;
+      applyTilt({ dx: 0, ry: full, rx: 0 }, 'transform 700ms cubic-bezier(0.2, 0.7, 0.3, 1)');
+      window.setTimeout(() => { if (Math.abs(tiltRef.current.ry) === 360) applyTilt(NO_TILT, 'none'); }, 720);
+    } else {
+      applyTilt(NO_TILT, 'transform 520ms cubic-bezier(0.34, 1.4, 0.64, 1)');
+    }
+  };
+
+  // Phone: swiping the book turns it, and swiping down on it closes. Swiping
+  // anywhere else on the page moves to the next or previous book, with the
+  // cover following your finger; the text still scrolls up and down.
   useEffect(() => {
     const el = bookElRef.current;
     if (!el || animState !== 'open' || navPhase || !selectedBook) return;
     const idx = BOOKS.findIndex(b => b.id === selectedBook.id);
     let sx = 0, sy = 0, st = 0, dx = 0, dy = 0;
     let lock: 'x' | 'y' | null = null;
+    let onBook = false, active = false;
     const onStart = (e: TouchEvent) => {
+      const t = e.target as Node | null;
+      // Leave buttons, links and the header to themselves.
+      if (t instanceof Element && t.closest('button, a, header, input, textarea, select')) { active = false; return; }
+      active = true;
+      onBook = !!t && el.contains(t);
       sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = performance.now();
       dx = dy = 0; lock = null;
+      if (onBook) draggingBookRef.current = true;
     };
     const onMove = (e: TouchEvent) => {
-      // The cover's gestures are ours; never let them scroll the page.
-      if (e.cancelable) e.preventDefault();
+      if (!active) return;
       dx = e.touches[0].clientX - sx; dy = e.touches[0].clientY - sy;
       if (!lock && Math.hypot(dx, dy) > 8) lock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      // The book's gestures are ours; elsewhere only a sideways swipe is.
+      if (e.cancelable && (onBook || lock === 'x')) e.preventDefault();
+      if (onBook) { if (lock) turnBook(dx, dy); return; }
       if (lock !== 'x') return;
       // At the first or last book it only gives a little.
       const end = (dx > 0 && idx === 0) || (dx < 0 && idx === BOOKS.length - 1);
       const d = end ? dx * 0.25 : dx;
       applyTilt({ dx: d / targetScale, ry: Math.max(-10, Math.min(10, d * 0.035)), rx: 0 }, 'none');
+      if (textRef.current) { textRef.current.style.transition = 'none'; textRef.current.style.transform = `translateX(${d}px)`; textRef.current.style.opacity = String(Math.max(0.2, 1 - Math.abs(d) / 400)); }
     };
     const onEnd = () => {
+      if (!active) return;
+      active = false;
       const v = Math.abs(dx) / Math.max(1, performance.now() - st);
-      if (lock === 'x') {
+      if (onBook) {
+        // A quick flick straight down still closes it; anything else was a turn.
+        const vy = dy / Math.max(1, performance.now() - st);
+        if (lock === 'y' && dy > 80 && vy > 0.6 && Math.abs(dx) < 50) { draggingBookRef.current = false; handleCloseRef.current(); }
+        else if (lock) releaseBook(dx, v);
+        else draggingBookRef.current = false;
+      } else if (lock === 'x') {
         const end = (dx > 0 && idx === 0) || (dx < 0 && idx === BOOKS.length - 1);
         if (!end && (Math.abs(dx) > 60 || (v > 0.45 && Math.abs(dx) > 20))) {
           navDragRef.current = dx;
           navigateBooksRef.current(dx > 0 ? 'prev' : 'next');
         } else {
           applyTilt(NO_TILT, 'transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1)');
+          const tx = textRef.current;
+          if (tx) { tx.style.transition = 'transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1), opacity 300ms ease-out'; tx.style.transform = ''; tx.style.opacity = ''; }
         }
-      } else if (lock === 'y' && dy > 80) {
-        handleCloseRef.current();
       }
       lock = null;
     };
-    el.addEventListener('touchstart', onStart, { passive: true });
-    el.addEventListener('touchmove', onMove, { passive: false });
-    el.addEventListener('touchend', onEnd, { passive: true });
-    el.addEventListener('touchcancel', onEnd, { passive: true });
+    document.addEventListener('touchstart', onStart, { passive: true });
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd, { passive: true });
+    document.addEventListener('touchcancel', onEnd, { passive: true });
     return () => {
-      el.removeEventListener('touchstart', onStart);
-      el.removeEventListener('touchmove', onMove);
-      el.removeEventListener('touchend', onEnd);
-      el.removeEventListener('touchcancel', onEnd);
+      document.removeEventListener('touchstart', onStart);
+      document.removeEventListener('touchmove', onMove);
+      document.removeEventListener('touchend', onEnd);
+      document.removeEventListener('touchcancel', onEnd);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [animState, navPhase, selectedBook, targetScale]);
+
+  // Mouse or trackpad: press and drag the book to turn it.
+  useEffect(() => {
+    const el = bookElRef.current;
+    if (!el || animState !== 'open' || navPhase) return;
+    let sx = 0, sy = 0, st = 0, dx = 0, dy = 0, id = -1;
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || e.button !== 0) return;
+      id = e.pointerId; sx = e.clientX; sy = e.clientY; st = performance.now(); dx = dy = 0;
+      draggingBookRef.current = true;
+      el.setPointerCapture(id);
+      e.preventDefault();
+    };
+    const onMove = (e: PointerEvent) => { if (e.pointerId === id) { dx = e.clientX - sx; dy = e.clientY - sy; turnBook(dx, dy); } };
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      releaseBook(dx, Math.abs(dx) / Math.max(1, performance.now() - st));
+    };
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
+    return () => {
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [animState, navPhase]);
 
   // Mouse or trackpad: the open book turns gently toward the pointer, showing
   // a sliver of its spine or page edges.
@@ -1023,7 +1396,7 @@ export default function App() {
     if (animState !== 'open' || navPhase) return;
     const ease = 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)';
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'touch' || draggingBookRef.current) return;
       const r = bookElRef.current?.getBoundingClientRect();
       if (!r) return;
       // -1..1 from the book's centre to the window's edge on that side.
@@ -1033,7 +1406,7 @@ export default function App() {
       const ny = Math.max(-1, Math.min(1, oy / Math.max(1, oy > 0 ? vp.h - cy : cy)));
       applyTilt({ dx: 0, ry: nx * 8, rx: -ny * 4 }, ease);
     };
-    const onLeave = (e: PointerEvent) => { if (!e.relatedTarget) applyTilt(NO_TILT, ease); };
+    const onLeave = (e: PointerEvent) => { if (!e.relatedTarget && !draggingBookRef.current) applyTilt(NO_TILT, ease); };
     window.addEventListener('pointermove', onMove);
     document.addEventListener('pointerout', onLeave);
     return () => {
@@ -1043,17 +1416,66 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [animState, navPhase, vp.w, vp.h]);
 
-  // Flying open or back to the shelf, the book turns a little on the way, so
-  // you catch its spine for a moment.
+  // Flying open: the cover travels on a curve while it turns, both on one
+  // timeline. From far away the curve swings out below the straight line, so
+  // the book comes up into place; from close by it dips down first, then
+  // rises. Easing is slow off the shelf and long into place.
+  const flightRef = useRef(false);
+  const flyOpen = (kind: 'spin' | 'rock' | 'drop' | 'turn') => {
+    const fly = bookElRef.current, inner = book3dRef.current;
+    if (!fly?.animate || !inner?.animate || !originRect) { flightRef.current = false; return; }
+    const from: Pose = startPoseRef.current ?? { x: originRect.left + originRect.width / 2, y: originRect.top + originRect.height / 2, rot: 0, scale: 1 };
+    const to: Pose = { ...centerFor(originRect.height), rot: 0, scale: targetScale };
+    const ddx = to.x - from.x, ddy = to.y - from.y, d = Math.hypot(ddx, ddy) || 1;
+    // Bend sideways from the straight line, on the side below it.
+    let nx = -ddy / d, ny = ddx / d;
+    if (ny < 0) { nx = -nx; ny = -ny; }
+    const bend = d * 0.22;
+    const dip = Math.max(0, Math.min(vp.h * 0.22, 180 - d * 0.45)); // close by: dip down first
+    const cx = (from.x + to.x) / 2 + nx * bend, cy = (from.y + to.y) / 2 + ny * bend + dip;
+    const dir = ddx >= 0 ? 1 : -1;
+    const ms = kind === 'spin' ? 1050 : kind === 'turn' ? 760 : 880;
+    const easing = 'cubic-bezier(0.45, 0, 0.15, 1)';
+    const N = 32;
+    const path: Keyframe[] = [], turn: Keyframe[] = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, u = 1 - t;
+      const x = u * u * from.x + 2 * u * t * cx + t * t * to.x;
+      const y = u * u * from.y + 2 * u * t * cy + t * t * to.y;
+      path.push({ transform: poseTransform({ x, y, rot: from.rot * u, scale: from.scale + (to.scale - from.scale) * t }) });
+      const arc = Math.sin(Math.PI * t);
+      let ry = 0, rx = -7 * arc, sc = 1;
+      if (kind === 'spin') { ry = dir * 360 * t; rx = -12 * arc; }
+      else if (kind === 'turn') ry = dir * 34 * arc;
+      else if (kind === 'rock') ry = t < 0.82 ? dir * 42 * Math.sin(Math.PI * t / 0.82) : -dir * 5 * Math.sin(Math.PI * (t - 0.82) / 0.18);
+      else { ry = dir * 14 * arc; rx = -10 * arc; sc = t < 0.8 ? 1 + 0.12 * Math.sin(Math.PI * t / 0.8) : 1 - 0.025 * Math.sin(Math.PI * (t - 0.8) / 0.2); }
+      turn.push({ transform: `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(${sc.toFixed(4)})` });
+    }
+    const a = fly.animate(path, { duration: ms, easing });
+    inner.animate(turn, { duration: ms, easing });
+    a.onfinish = a.oncancel = () => { flightRef.current = false; };
+  };
+
+  // Closing, the book turns a little on the way back, so you catch its spine
+  // for a moment.
   const prevAnimRef = useRef(animState);
-  useEffect(() => {
+  const lastOpenRef = useRef<'spin' | 'rock' | 'drop' | 'turn' | ''>('');
+  // A layout effect, so the flight starts before the open position is ever painted.
+  useLayoutEffect(() => {
     const prev = prevAnimRef.current;
     prevAnimRef.current = animState;
     const el = book3dRef.current;
     if (!el?.animate) return;
     if (animState === 'open' && prev === 'opening') {
-      el.animate([{ transform: tiltCss(NO_TILT) }, { transform: 'rotateY(10deg)', offset: 0.45 }, { transform: tiltCss(NO_TILT) }],
-        { duration: MOTION.openMs, easing: 'ease-in-out' });
+      // A few ways to arrive, picked at random (never a spin twice running):
+      // a turn, a rock that overshoots and settles, a lift that rises past its
+      // size and settles, or now and then a full spin. The book turns WHILE it
+      // flies, along a curved path, so it spirals up into place: one timeline
+      // drives both, and they finish together.
+      const r = Math.random();
+      const kind = r < 0.15 && lastOpenRef.current !== 'spin' ? 'spin' : r < 0.45 ? 'rock' : r < 0.7 ? 'drop' : 'turn';
+      lastOpenRef.current = kind;
+      flyOpen(kind);
     } else if (animState === 'closing') {
       applyTilt(NO_TILT, 'none');
       el.animate([{ transform: tiltCss(NO_TILT) }, { transform: 'rotateY(7deg)', offset: 0.5 }, { transform: tiltCss(NO_TILT) }],
@@ -1150,6 +1572,7 @@ export default function App() {
 
   const flyerTransition = navPhase === 'enter'
     ? `transform ${MOTION.navMs}ms ${MOTION.move}, opacity 0.08s ease-out`
+    : animState === 'open' && flightRef.current ? 'opacity 0.08s ease-out'
     : `transform ${animState === 'closing' ? MOTION.closeMs : MOTION.openMs}ms ${MOTION.move}, opacity 0.08s ease-out`;
 
   // Where each decoration goes. One wider than a slot takes two,
@@ -1410,6 +1833,14 @@ export default function App() {
           from { opacity: 0; transform: translateY(6px); }
           to { opacity: 1; transform: none; }
         }
+        /* Next / previous: the words come in from the side the swipe sent them. */
+        @keyframes bookTextNext { from { transform: translateX(70%); opacity: 0; } }
+        @keyframes bookTextPrev { from { transform: translateX(-70%); opacity: 0; } }
+        .book-text-next { animation: bookTextNext 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .book-text-prev { animation: bookTextPrev 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+        /* Wear fades in with its cover (both start when the cover is ready). */
+        @keyframes wearIn { from { opacity: 0; } }
+        .wear-in { animation: wearIn 300ms ease-out both; pointer-events: none; }
         .book-text-in {
           animation: bookTextIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
         }
@@ -1536,6 +1967,7 @@ export default function App() {
           z-index: -1;
         }
         .dark .ledge-lean::after { --lean-ink: rgba(0,0,0,0.23); }
+        .dark .page-edge { filter: brightness(0.82); }
         .dark .vitsoe-rest-shadow {
           box-shadow: 0 1px 2px rgba(0,0,0,0.55);
         }
@@ -1695,13 +2127,15 @@ export default function App() {
                   />
                   <div
                     ref={el => { shelfRefs.current[book.id] = el; }}
-                    className={`relative overflow-hidden rounded-xs pointer-events-none ${isHidden ? 'opacity-0' : 'opacity-100'} book-hover-vitsoe`}
+                    className={`relative rounded-xs pointer-events-none ${isHidden ? 'opacity-0' : 'opacity-100'} book-hover-vitsoe`}
                     style={{
                       transformOrigin: pivotFor(book),
+                      containerType: 'inline-size',
                       transition: closingFade || isHidden ? 'opacity 0s' : `${PICKUP.off}, opacity 0.3s ease-out`,
                     } as React.CSSProperties}
                   >
-                    <DynamicCover book={book} />
+                    <PageEdge pages={book.pages} lean={SHELF_STYLE === 'ledge' || SHELF_STYLE === 'vitsoe'} />
+                    <div className="relative overflow-hidden rounded-xs"><DynamicCover book={book} /></div>
                   </div>
                 </button>
                 )}</ShelfSlot>
@@ -1762,6 +2196,7 @@ export default function App() {
               style={{
                 perspective: '1600px',
                 touchAction: 'none',
+                cursor: animState === 'open' ? 'grab' : undefined,
                 // While the sliding copy gets ready, hold the old cover exactly where
                 // it is (originRect already points at the next book, so the normal
                 // style would start resizing it in place).
@@ -1776,6 +2211,7 @@ export default function App() {
               }}
             >
               <Book3D book={selectedBook} width={(navPhase === 'exit' ? navExitRectRef.current : originRect)?.width ?? 0}
+                rest={animState === 'open' && navPhase !== 'exit' ? restAngle : 0}
                 innerRef={book3dRef} tilt={tiltRef.current} noShadow={navPhase === 'exit'}
                 onShelf={animState === 'opening' || animState === 'closing'}
                 shadowMs={animState === 'closing' ? MOTION.closeMs : animState === 'open' && !navPhase ? MOTION.openMs : 0} />
@@ -1793,7 +2229,10 @@ export default function App() {
                 : `opacity 200ms ${MOTION.exit}, translate 200ms ${MOTION.exit}, transform 200ms ${MOTION.exit}`,
             }}
           >
-            <div key={selectedBook.id} className="max-w-md w-full mx-auto md:mx-0 book-text-in" style={{ marginTop: textMarginTop }}>
+            <div key={selectedBook.id} ref={textRef} className={`max-w-md w-full mx-auto md:mx-0 ${!textNav ? 'book-text-in' : navPhase === 'enter' && !enterReady ? '' : `book-text-${textNav}`}`}
+              style={{ marginTop: textMarginTop, ...(navPhase === 'enter' && !enterReady ? { opacity: 0 } : {}), ...(navPhase === 'exit' ? {
+                transform: `translateX(${navDir === 'next' ? -70 : 70}%)`, opacity: 0,
+                transition: `transform ${MOTION.navMs * 0.6}ms cubic-bezier(0.4, 0, 1, 1), opacity ${MOTION.navMs * 0.5}ms linear` } : {}) }}>
               <h2 id="book-dialog-title" className="font-serif text-3xl md:text-5xl text-gray-900 dark:text-neutral-100 mb-2 leading-tight drop-shadow-xs">
                 {selectedBook.title}
               </h2>
