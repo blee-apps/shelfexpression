@@ -180,13 +180,16 @@ const DynamicCover = ({ book, eager = false }: { book: Book; eager?: boolean }) 
   const { url, loaded, failed, onLoad, onError } = useBookCover(book);
   const aspectRatio = useBookAspectRatio(book);
   const wear = useWearArt(book, aspectRatio, !!url && loaded);
+  // The cover and its wear appear together: with wear on, the cover waits
+  // until its wear is ready, so worn corners never show on a blank card.
+  const ready = !!url && loaded && (!WEAR_LV || wear !== undefined);
   // Worn corners are cut out of the cover itself.
-  const cut: React.CSSProperties = wear ? { WebkitMaskImage: `url(${wear.mask})`, maskImage: `url(${wear.mask})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : {};
+  const cut: React.CSSProperties = wear && ready ? { WebkitMaskImage: `url(${wear.mask})`, maskImage: `url(${wear.mask})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : {};
 
   return (
     <div className="relative w-full" style={{ aspectRatio, isolation: 'isolate', backgroundColor: failed ? getColorForString(book.title) : 'transparent', ...cut }}>
       {/* Holding shape while the cover loads: a dotted outline of the book */}
-      {!loaded && !failed && (
+      {!ready && !failed && (
         <div aria-hidden className="absolute inset-0 rounded-xs border-2 border-dotted border-black/30 dark:border-white/30" />
       )}
       {url && (
@@ -198,10 +201,10 @@ const DynamicCover = ({ book, eager = false }: { book: Book; eager?: boolean }) 
           decoding={eager ? 'sync' : 'async'}
           onLoad={onLoad}
           onError={onError}
-          className={`absolute inset-0 w-full h-full transition-opacity duration-300 ease-out ${loaded ? 'opacity-100' : 'opacity-0'}`}
+          className={`absolute inset-0 w-full h-full transition-opacity duration-300 ease-out ${ready ? 'opacity-100' : 'opacity-0'}`}
         />
       )}
-      {url && loaded && <WearLayers art={wear} />}
+      {ready && <div className="absolute inset-0 wear-in"><WearLayers art={wear ?? null} /></div>}
       {failed && (
         <div className="absolute inset-0 flex flex-col justify-between p-5 border border-white/10 shadow-[inset_0_0_40px_rgba(0,0,0,0.5)]">
           <div className="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent pointer-events-none" />
@@ -215,14 +218,21 @@ const DynamicCover = ({ book, eager = false }: { book: Book; eager?: boolean }) 
 // Worn look over a cover (see src/wear.ts): a slight fade, then the book's
 // own wear overlay. The share images draw the same layers the same way.
 const WEAR_LV = wearLevel(WEAR);
-const useWearArt = (book: Book, aspect: number, on: boolean) => {
-  const [art, setArt] = useState<WearArt | null>(null);
+// Made once per book and kept, so the open book (a second copy of the
+// cover) shows its wear at once instead of waiting for it again.
+const wearCache = new Map<string, WearArt | null>();
+// undefined while the wear is still being made; null when there's none.
+const useWearArt = (book: Book, aspect: number, on: boolean): WearArt | null | undefined => {
+  const key = `${book.title}|${book.author}|${aspect.toFixed(4)}`;
+  const [art, setArt] = useState<WearArt | null | undefined>(() => wearCache.get(key));
   useEffect(() => {
     if (!WEAR_LV || !on) return;
+    if (wearCache.has(key)) { setArt(wearCache.get(key)); return; }
     let live = true;
-    wearArt(book.title, book.author, aspect, WEAR).then(a => { if (live) setArt(a); });
+    setArt(undefined);
+    wearArt(book.title, book.author, aspect, WEAR).then(a => { wearCache.set(key, a); if (live) setArt(a); }, () => { if (live) setArt(null); });
     return () => { live = false; };
-  }, [book.title, book.author, aspect, on]);
+  }, [key, on]);
   return WEAR_LV && on ? art : null;
 };
 
@@ -1734,6 +1744,9 @@ export default function App() {
         @keyframes bookTextPrev { from { transform: translateX(-70%); opacity: 0; } }
         .book-text-next { animation: bookTextNext 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
         .book-text-prev { animation: bookTextPrev 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+        /* Wear fades in with its cover (both start when the cover is ready). */
+        @keyframes wearIn { from { opacity: 0; } }
+        .wear-in { animation: wearIn 300ms ease-out both; pointer-events: none; }
         .book-text-in {
           animation: bookTextIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
         }
