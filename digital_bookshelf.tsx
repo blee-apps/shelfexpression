@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
 import { X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating } from './src/books';
-import { wearArt, wearLevel, type WearArt } from './src/wear';
+import { wearArt, wearLevel, spineWear, type WearArt } from './src/wear';
 import { decorDefOf, BOOK_ASPECT, DecorDef } from './src/decor';
 import { SITE, coverInfo, EDITOR_AVAILABLE } from './src/shelfData';
 import { Stars } from './src/Stars';
@@ -236,6 +236,21 @@ const useWearArt = (book: Book, aspect: number, on: boolean): WearArt | null | u
   return WEAR_LV && on ? art : null;
 };
 
+// The open book's spine wear, made once per book.
+const spineWearCache = new Map<string, string | null>();
+const useSpineWear = (book: Book): string | null => {
+  const key = `${book.title}|${book.author}`;
+  const [url, setUrl] = useState<string | null>(() => spineWearCache.get(key) ?? null);
+  useEffect(() => {
+    if (!WEAR_LV) return;
+    if (spineWearCache.has(key)) { setUrl(spineWearCache.get(key)!); return; }
+    let live = true;
+    spineWear(book.title, book.author, WEAR).then(u => { spineWearCache.set(key, u); if (live) setUrl(u); }, () => {});
+    return () => { live = false; };
+  }, [key]);
+  return WEAR_LV ? url : null;
+};
+
 const WearLayers = ({ art }: { art: WearArt | null }) => {
   if (!WEAR_LV) return null;
   return (
@@ -448,6 +463,12 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
   onShelf?: boolean; shadowMs?: number; rest?: number;
 }) => {
   const spine = useSpineColor(book);
+  // Wear on the spine and back too: the back takes the cover's own wear,
+  // mirrored so its creases sit along the spine and its worn corners at the
+  // fore edge; the spine gets creases down its length and scuffed ends.
+  const aspect = useBookAspectRatio(book);
+  const backWear = useWearArt(book, aspect, true);
+  const spineArt = useSpineWear(book);
   const depth = Math.max(4, Math.round((width ?? 0) * depthRatio(book.pages)));
   const face: React.CSSProperties = { position: 'absolute', backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' };
   return (
@@ -460,6 +481,7 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
         transformOrigin: 'right center', transform: 'rotateY(-90deg)', overflow: 'hidden',
         display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <SpineText book={book} depth={depth} ink={inkFor(spine)} />
+        {spineArt && WEAR_LV && <img src={spineArt} alt="" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: WEAR_LV.strength, pointerEvents: 'none' }} />}
       </div>
       {/* Page edges: fore edge, top and bottom */}
       <div aria-hidden style={{ ...face, left: '100%', top: 0, width: depth, height: '100%', background: PAGES_BG,
@@ -468,9 +490,15 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
         ['--pg-dir' as string]: '0deg', transformOrigin: 'bottom center', transform: 'rotateX(90deg)' } as React.CSSProperties} />
       <div aria-hidden style={{ ...face, left: 0, top: '100%', width: '100%', height: depth, background: PAGES_BG,
         ['--pg-dir' as string]: '0deg', transformOrigin: 'top center', transform: 'rotateX(-90deg)' } as React.CSSProperties} />
-      {/* Back cover: a darker shade of the spine, with the ISBN's barcode */}
-      <div aria-hidden style={{ ...face, inset: 0, background: `color-mix(in srgb, ${spine} 72%, black)`, borderRadius: 2,
-        transform: `translateZ(${-depth}px) rotateY(180deg)` }}>
+      {/* Back cover: a darker shade of the spine, with the ISBN's barcode. Its
+          wear is the cover's, mirrored, so the creases sit along the spine and
+          the worn corners at the fore edge. */}
+      <div aria-hidden style={{ ...face, inset: 0, transform: `translateZ(${-depth}px) rotateY(180deg)` }}>
+        <div style={{ position: 'absolute', inset: 0, transform: 'scaleX(-1)', borderRadius: 2, overflow: 'hidden',
+          background: `color-mix(in srgb, ${spine} 72%, black)`,
+          ...(backWear ? { WebkitMaskImage: `url(${backWear.mask})`, maskImage: `url(${backWear.mask})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : {}) }}>
+          {backWear && <WearLayers art={backWear} />}
+        </div>
         <Barcode isbn={book.isbn} />
       </div>
       {/* While it flies from or back to the shelf, its shadow eases to or from the

@@ -203,3 +203,54 @@ export function wornCover(img: HTMLImageElement, title: string, author: string, 
   }
   return p;
 }
+
+// --- Spine ------------------------------------------------------------------
+
+// The open book's spine: the creases and rubbing from the hinge strip of one of
+// the spine parts (a different pick from the cover's), squeezed onto the spine,
+// plus scuffed paler ends at the head and tail where a spine wears first.
+// Drawn tall and narrow; the spine face stretches it to fit.
+const SPINE = { w: 44, h: 600 };
+const spines = new Map<string, Promise<string | null>>();
+export function spineWear(title: string, author: string, wear: Wear = 'heavy'): Promise<string | null> {
+  const lv = wearLevel(wear) ?? LEVEL.heavy;
+  const key = `${title.toLowerCase()}|${author.toLowerCase()}|${wear}`;
+  let p = spines.get(key);
+  if (!p) {
+    p = (async () => {
+      const r = rng(`${title.toLowerCase()}|${author.toLowerCase()}|spine`);
+      const img = await loadImg(`/wear/spine-${1 + Math.floor(r() * COUNT.spine)}.webp`);
+      const c = document.createElement('canvas');
+      c.width = SPINE.w; c.height = SPINE.h;
+      const x = c.getContext('2d');
+      if (!x) return null;
+      if (img) {
+        // The left 44 of the part's 85 is the folded strip with the long creases.
+        const flip = r() < 0.5;
+        x.save();
+        if (flip) { x.translate(0, SPINE.h); x.scale(1, -1); }
+        x.drawImage(img, 0, 0, 44 * (img.naturalWidth / 85), img.naturalHeight, 0, 0, SPINE.w, SPINE.h);
+        x.restore();
+      }
+      // Head and tail: rubbed through to pale paper, worst right at the end.
+      const rub = (y0: number, dir: 1 | -1) => {
+        const reach = 10 + r() * 14;
+        for (let i = 0; i < 260; i++) {
+          const d = Math.pow(r(), 2.2) * reach;
+          const y = y0 + dir * d;
+          const a = (1 - d / reach) * (0.25 + r() * 0.55) * (lv.stain ? 1 : 0.6);
+          x.fillStyle = `rgba(238,230,214,${a.toFixed(3)})`;
+          x.fillRect(r() * SPINE.w, y - 0.5, 1 + r() * 4, 0.6 + r() * 1.4);
+        }
+        // A thin worn line right along the end.
+        x.fillStyle = 'rgba(238,230,214,0.55)';
+        x.fillRect(0, dir === 1 ? 0 : SPINE.h - 2, SPINE.w, 2);
+      };
+      rub(0, 1);
+      rub(SPINE.h, -1);
+      return toUrl(c);
+    })();
+    spines.set(key, p);
+  }
+  return p;
+}
