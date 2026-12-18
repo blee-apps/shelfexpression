@@ -236,26 +236,95 @@ const WearLayers = ({ art }: { art: WearArt | null }) => {
   );
 };
 
-// The open cover: a flat card that tilts a little in 3D as it moves (toward the
-// pointer, with a finger, and on the way open or closed). No fake spine or
-// page edges; a thin one made every book look like a magazine.
+// The open cover is a real book now: a box as deep as its page count, with a
+// spine and back in a color taken from the cover's left edge, and cream page
+// edges. You only see the sides while it turns.
 type Tilt = { dx: number; ry: number; rx: number };
 const NO_TILT: Tilt = { dx: 0, ry: 0, rx: 0 };
 const tiltCss = (t: Tilt) => `translateX(${t.dx.toFixed(2)}px) rotateY(${t.ry.toFixed(2)}deg) rotateX(${t.rx.toFixed(2)}deg)`;
 
-const Book3D = ({ book, innerRef, tilt, noShadow, onShelf, shadowMs }: {
+// Depth as a share of the cover's width: a 13 cm paperback is about 0.2 cm of
+// boards plus 0.05 mm a page.
+const depthRatio = (pages?: number) => (0.2 + (pages && pages > 0 ? pages : 300) * 0.005) / 13;
+
+const spineCache = new Map<string, string>();
+const useSpineColor = (book: Book) => {
+  const [color, setColor] = useState(() => spineCache.get(book.id) ?? getColorForString(book.title));
+  useEffect(() => {
+    if (spineCache.has(book.id)) { setColor(spineCache.get(book.id)!); return; }
+    const src = coverCache.get(book.id) || knownCoverUrls(book)[0];
+    if (!src) return;
+    let live = true;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = 4; c.height = 16;
+        const ctx = c.getContext('2d')!;
+        // The cover's left edge, where the spine would wrap round.
+        ctx.drawImage(img, 0, 0, img.naturalWidth * 0.06, img.naturalHeight, 0, 0, 4, 16);
+        const d = ctx.getImageData(0, 0, 4, 16).data;
+        let r = 0, g = 0, b = 0;
+        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+        const n = d.length / 4, k = 0.82;  // a touch darker: the spine is turned from the light
+        const col = `rgb(${Math.round(r / n * k)}, ${Math.round(g / n * k)}, ${Math.round(b / n * k)})`;
+        spineCache.set(book.id, col);
+        if (live) setColor(col);
+      } catch { /* a cover we can't read keeps the fallback */ }
+    };
+    img.src = src;
+    return () => { live = false; };
+  }, [book.id]);
+  return color;
+};
+
+const inkFor = (rgb: string) => {
+  const m = rgb.match(/\d+/g);
+  if (!m || !rgb.startsWith('rgb')) return 'rgba(255,255,255,0.85)';
+  const [r, g, b] = m.map(Number);
+  return (r * 0.299 + g * 0.587 + b * 0.114) > 150 ? 'rgba(20,20,20,0.8)' : 'rgba(255,255,255,0.85)';
+};
+
+const PAGES_BG = 'repeating-linear-gradient(var(--pg-dir), #f1ead9 0 1px, #e4dcc8 1px 2px)';
+
+const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs }: {
   book: Book; width?: number; innerRef?: React.Ref<HTMLDivElement>; tilt: Tilt; noShadow?: boolean;
   onShelf?: boolean; shadowMs?: number;
-}) => (
-  <div ref={innerRef} className="book3d absolute inset-0" style={{ transform: tiltCss(tilt) }}>
-    {/* While it flies from or back to the shelf, its shadow eases to or from the
-        shelf's own resting shadow, so there's nothing to swap when it lands. */}
-    <div className={`flyer-cover absolute inset-0 rounded-xs overflow-hidden ${onShelf ? (USE_VITSOE_SHELF ? 'on-shelf-vitsoe' : 'on-shelf-minimal') : ''}`}
-      style={noShadow ? { boxShadow: 'none' } : { transition: `box-shadow ${shadowMs ?? 0}ms ease-in-out` }}>
-      <DynamicCover book={book} eager />
+}) => {
+  const spine = useSpineColor(book);
+  const depth = Math.max(4, Math.round((width ?? 0) * depthRatio(book.pages)));
+  const face: React.CSSProperties = { position: 'absolute', backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' };
+  return (
+    <div ref={innerRef} className="book3d absolute inset-0" style={{ transform: tiltCss(tilt), transformStyle: 'preserve-3d' }}>
+      {/* Spine on the left, turned back from the cover's edge */}
+      <div aria-hidden style={{ ...face, left: -depth, top: 0, width: depth, height: '100%', background: spine,
+        transformOrigin: 'right center', transform: 'rotateY(-90deg)', overflow: 'hidden',
+        display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <span style={{ writingMode: 'vertical-rl', whiteSpace: 'nowrap', color: inkFor(spine), backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden',
+          font: `600 ${Math.max(6, Math.min(depth * 0.42, 14))}px/1 Manrope, system-ui, sans-serif`, letterSpacing: '0.04em' }}>
+          {book.title}{book.author ? <span style={{ fontWeight: 400, opacity: 0.75 }}>{'   '}{book.author}</span> : null}
+        </span>
+      </div>
+      {/* Page edges: fore edge, top and bottom */}
+      <div aria-hidden style={{ ...face, left: '100%', top: '1%', width: depth, height: '98%', background: PAGES_BG,
+        ['--pg-dir' as string]: '90deg', transformOrigin: 'left center', transform: 'rotateY(90deg)' } as React.CSSProperties} />
+      <div aria-hidden style={{ ...face, left: 0, top: -depth, width: '99%', height: depth, background: PAGES_BG,
+        ['--pg-dir' as string]: '0deg', transformOrigin: 'bottom center', transform: 'rotateX(90deg)' } as React.CSSProperties} />
+      <div aria-hidden style={{ ...face, left: 0, top: '100%', width: '99%', height: depth, background: PAGES_BG,
+        ['--pg-dir' as string]: '0deg', transformOrigin: 'top center', transform: 'rotateX(-90deg)' } as React.CSSProperties} />
+      {/* Back cover */}
+      <div aria-hidden style={{ ...face, inset: 0, background: spine, borderRadius: 2,
+        transform: `translateZ(${-depth}px) rotateY(180deg)` }} />
+      {/* While it flies from or back to the shelf, its shadow eases to or from the
+          shelf's own resting shadow, so there's nothing to swap when it lands. */}
+      <div className={`flyer-cover absolute inset-0 rounded-xs overflow-hidden ${onShelf ? (USE_VITSOE_SHELF ? 'on-shelf-vitsoe' : 'on-shelf-minimal') : ''}`}
+        style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden',
+          ...(noShadow ? { boxShadow: 'none' } : { transition: `box-shadow ${shadowMs ?? 0}ms ease-in-out` }) }}>
+        <DynamicCover book={book} eager />
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 // Tracks the window size so layouts switch between mobile and desktop on
 // resize or rotation, not just on first load.
@@ -1046,13 +1115,19 @@ export default function App() {
   // Flying open or back to the shelf, the book turns a little on the way, so
   // you catch its spine for a moment.
   const prevAnimRef = useRef(animState);
+  const spinCountRef = useRef(0);
   useEffect(() => {
     const prev = prevAnimRef.current;
     prevAnimRef.current = animState;
     const el = book3dRef.current;
     if (!el?.animate) return;
     if (animState === 'open' && prev === 'opening') {
-      el.animate([{ transform: tiltCss(NO_TILT) }, { transform: 'rotateY(10deg)', offset: 0.45 }, { transform: tiltCss(NO_TILT) }],
+      // Now and then (the first open, then every third) the book makes a full
+      // turn as it lands, showing its spine, back and page edges.
+      const spin = spinCountRef.current++ % 3 === 0;
+      if (spin) el.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(360deg)' }],
+        { duration: 1100, easing: 'cubic-bezier(0.3, 0.1, 0.2, 1)' });
+      else el.animate([{ transform: tiltCss(NO_TILT) }, { transform: 'rotateY(10deg)', offset: 0.45 }, { transform: tiltCss(NO_TILT) }],
         { duration: MOTION.openMs, easing: 'ease-in-out' });
     } else if (animState === 'closing') {
       applyTilt(NO_TILT, 'none');

@@ -11,6 +11,9 @@ export interface Book {
   coverLocked?: boolean;
   // Your star rating, 0.5 to 5 in half stars. Optional and purely for show.
   rating?: number;
+  // Page count, for the book's thickness. Optional; books without one get a
+  // typical paperback's depth.
+  pages?: number;
   // A decoration (a cactus, a camera…) standing in a slot instead of a book.
   // In books.json it's just { "id", "type": "decor", "decor": "cactus" }.
   // One you uploaded yourself has "decor": "custom" and also carries its
