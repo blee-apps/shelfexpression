@@ -327,14 +327,17 @@ const Barcode = ({ isbn }: { isbn: string }) => {
 
 const PAGES_BG = 'repeating-linear-gradient(var(--pg-dir), #f1ead9 0 1px, #e4dcc8 1px 2px)';
 
-const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs }: {
+const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest = 0 }: {
   book: Book; width?: number; innerRef?: React.Ref<HTMLDivElement>; tilt: Tilt; noShadow?: boolean;
-  onShelf?: boolean; shadowMs?: number;
+  onShelf?: boolean; shadowMs?: number; rest?: number;
 }) => {
   const spine = useSpineColor(book);
   const depth = Math.max(4, Math.round((width ?? 0) * depthRatio(book.pages)));
   const face: React.CSSProperties = { position: 'absolute', backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' };
   return (
+    // Sometimes the open book comes to rest turned a few degrees, not square on.
+    <div className="absolute inset-0" style={{ transformStyle: 'preserve-3d', transform: `rotateY(${rest}deg)`,
+      transition: `transform ${rest ? 900 : 420}ms cubic-bezier(0.22, 1, 0.36, 1)` }}>
     <div ref={innerRef} className="book3d absolute inset-0" style={{ transform: tiltCss(tilt), transformStyle: 'preserve-3d' }}>
       {/* Spine on the left, turned back from the cover's edge */}
       <div aria-hidden style={{ ...face, left: -depth, top: 0, width: depth, height: '100%', background: spine,
@@ -364,6 +367,7 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs }: {
           ...(noShadow ? { boxShadow: 'none' } : { transition: `box-shadow ${shadowMs ?? 0}ms ease-in-out` }) }}>
         <DynamicCover book={book} eager />
       </div>
+    </div>
     </div>
   );
 };
@@ -761,6 +765,7 @@ export default function App() {
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [originRect, setOriginRect] = useState<DOMRect | null>(null);
   const [animState, setAnimState] = useState<'idle' | 'opening' | 'open' | 'closing'>('idle');
+  const [restAngle, setRestAngle] = useState(0);
   const [showAdmin, setShowAdmin] = useState(false);
   const [closingFade, setClosingFade] = useState(false);
   // Minimal layout: the cover under the mouse or trackpad grows gently.
@@ -878,6 +883,8 @@ export default function App() {
     setHover(book.id, false, undefined, true); // the shelf copy is hidden while the book is open
     setOriginRect(rect);
     setSelectedBook(book);
+    // Two in five opens rest at a slight angle, either way.
+    setRestAngle(Math.random() < 0.4 ? (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 5) : 0);
     setAnimState('opening');
   };
 
@@ -1172,14 +1179,15 @@ export default function App() {
       lastOpenRef.current = kind;
       if (kind === 'spin') el.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(360deg)' }],
         { duration: 1100, easing: 'cubic-bezier(0.3, 0.1, 0.2, 1)' });
+      // Lift: the spine edge comes forward as it leaves the shelf, stays up
+      // while it slides and grows, then lays flat with a small overshoot.
       else if (kind === 'rock') el.animate([
+        { transform: 'rotateY(0deg)', easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
+        { transform: 'rotateY(26deg)', offset: 0.2 },
+        { transform: 'rotateY(24deg)', offset: 0.55, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' },
+        { transform: 'rotateY(-4deg)', offset: 0.82, easing: 'ease-in-out' },
         { transform: 'rotateY(0deg)' },
-        { transform: 'rotateY(-6deg)', offset: 0.3 },
-        { transform: 'rotateY(22deg)', offset: 0.58, easing: 'cubic-bezier(0.3, 0, 0.3, 1)' },
-        { transform: 'rotateY(-7deg)', offset: 0.78 },
-        { transform: 'rotateY(2deg)', offset: 0.91 },
-        { transform: 'rotateY(0deg)' },
-      ], { duration: 1150, easing: 'ease-out' });
+      ], { duration: 950 });
       // Dropped onto a table, seen from above: it rises past its size, falls,
       // and bounces a little as it lands, tipping just enough to show an edge.
       else if (kind === 'drop') el.animate([
@@ -1913,6 +1921,7 @@ export default function App() {
               }}
             >
               <Book3D book={selectedBook} width={(navPhase === 'exit' ? navExitRectRef.current : originRect)?.width ?? 0}
+                rest={animState === 'open' && navPhase !== 'exit' ? restAngle : 0}
                 innerRef={book3dRef} tilt={tiltRef.current} noShadow={navPhase === 'exit'}
                 onShelf={animState === 'opening' || animState === 'closing'}
                 shadowMs={animState === 'closing' ? MOTION.closeMs : animState === 'open' && !navPhase ? MOTION.openMs : 0} />
