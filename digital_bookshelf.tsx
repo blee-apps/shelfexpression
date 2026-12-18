@@ -266,7 +266,9 @@ const WearLayers = ({ art }: { art: WearArt | null }) => {
 // edges. You only see the sides while it turns.
 type Tilt = { dx: number; ry: number; rx: number };
 const NO_TILT: Tilt = { dx: 0, ry: 0, rx: 0 };
-const tiltCss = (t: Tilt) => `translateX(${t.dx.toFixed(2)}px) rotateY(${t.ry.toFixed(2)}deg) rotateX(${t.rx.toFixed(2)}deg)`;
+// Tipping comes first, so dragging up or down always tips the book toward or
+// away from you, whichever way round it's turned.
+const tiltCss = (t: Tilt) => `translateX(${t.dx.toFixed(2)}px) rotateX(${t.rx.toFixed(2)}deg) rotateY(${t.ry.toFixed(2)}deg)`;
 
 // Depth as a share of the cover's width: a 13 cm paperback is about 0.2 cm of
 // boards plus 0.05 mm a page.
@@ -1232,16 +1234,19 @@ export default function App() {
   }, [selectedBook, animState]);
   useEffect(() => { if (!selectedBook) pinnedScrollRef.current = null; }, [selectedBook]);
 
-  // Turning the book by hand: drag it sideways and it turns in 3D, showing its
-  // spine, back and page edges; let go and it springs back to rest, or a quick
-  // flick sends it round once. Shared by touch and mouse.
+  // Turning the book by hand: drag it any way and it turns in 3D, sideways
+  // round its spine and up or down to tip it (up to 70 degrees, never
+  // upside down), showing its spine, back and page edges; let go and it springs
+  // back to rest, or a quick sideways flick sends it round once. Shared by
+  // touch and mouse.
   const draggingBookRef = useRef(false);
-  const turnBook = (dx: number) => applyTilt({ dx: 0, ry: dx * 0.55, rx: 0 }, 'none');
+  const turnBook = (dx: number, dy: number) =>
+    applyTilt({ dx: 0, ry: dx * 0.55, rx: Math.max(-70, Math.min(70, -dy * 0.45)) }, 'none');
   const releaseBook = (dx: number, v: number) => {
     draggingBookRef.current = false;
     // Once you've turned it, it settles square, not back at its resting tilt.
     setRestAngle(0);
-    if (v > 0.7 && Math.abs(dx) > 30) {
+    if (v > 0.7 && Math.abs(dx) > 30 && Math.abs(tiltRef.current.rx) < 25) {
       // A flick: carry on round to a full turn, then quietly reset.
       const full = dx > 0 ? 360 : -360;
       applyTilt({ dx: 0, ry: full, rx: 0 }, 'transform 700ms cubic-bezier(0.2, 0.7, 0.3, 1)');
@@ -1277,8 +1282,8 @@ export default function App() {
       if (!lock && Math.hypot(dx, dy) > 8) lock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
       // The book's gestures are ours; elsewhere only a sideways swipe is.
       if (e.cancelable && (onBook || lock === 'x')) e.preventDefault();
+      if (onBook) { if (lock) turnBook(dx, dy); return; }
       if (lock !== 'x') return;
-      if (onBook) { turnBook(dx); return; }
       // At the first or last book it only gives a little.
       const end = (dx > 0 && idx === 0) || (dx < 0 && idx === BOOKS.length - 1);
       const d = end ? dx * 0.25 : dx;
@@ -1290,8 +1295,11 @@ export default function App() {
       active = false;
       const v = Math.abs(dx) / Math.max(1, performance.now() - st);
       if (onBook) {
-        if (lock === 'x') releaseBook(dx, v);
-        else { draggingBookRef.current = false; if (lock === 'y' && dy > 80) handleCloseRef.current(); }
+        // A quick flick straight down still closes it; anything else was a turn.
+        const vy = dy / Math.max(1, performance.now() - st);
+        if (lock === 'y' && dy > 80 && vy > 0.6 && Math.abs(dx) < 50) { draggingBookRef.current = false; handleCloseRef.current(); }
+        else if (lock) releaseBook(dx, v);
+        else draggingBookRef.current = false;
       } else if (lock === 'x') {
         const end = (dx > 0 && idx === 0) || (dx < 0 && idx === BOOKS.length - 1);
         if (!end && (Math.abs(dx) > 60 || (v > 0.45 && Math.abs(dx) > 20))) {
@@ -1322,15 +1330,15 @@ export default function App() {
   useEffect(() => {
     const el = bookElRef.current;
     if (!el || animState !== 'open' || navPhase) return;
-    let sx = 0, st = 0, dx = 0, id = -1;
+    let sx = 0, sy = 0, st = 0, dx = 0, dy = 0, id = -1;
     const onDown = (e: PointerEvent) => {
       if (e.pointerType === 'touch' || e.button !== 0) return;
-      id = e.pointerId; sx = e.clientX; st = performance.now(); dx = 0;
+      id = e.pointerId; sx = e.clientX; sy = e.clientY; st = performance.now(); dx = dy = 0;
       draggingBookRef.current = true;
       el.setPointerCapture(id);
       e.preventDefault();
     };
-    const onMove = (e: PointerEvent) => { if (e.pointerId === id) { dx = e.clientX - sx; turnBook(dx); } };
+    const onMove = (e: PointerEvent) => { if (e.pointerId === id) { dx = e.clientX - sx; dy = e.clientY - sy; turnBook(dx, dy); } };
     const onUp = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
       id = -1;
