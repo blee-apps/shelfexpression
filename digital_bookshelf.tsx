@@ -1157,7 +1157,7 @@ export default function App() {
   // Flying open or back to the shelf, the book turns a little on the way, so
   // you catch its spine for a moment.
   const prevAnimRef = useRef(animState);
-  const lastOpenRef = useRef<'spin' | 'rock' | 'turn' | ''>('');
+  const lastOpenRef = useRef<'spin' | 'rock' | 'drop' | 'turn' | ''>('');
   useEffect(() => {
     const prev = prevAnimRef.current;
     prevAnimRef.current = animState;
@@ -1166,9 +1166,9 @@ export default function App() {
     if (animState === 'open' && prev === 'opening') {
       // A few ways to arrive, picked at random (never a spin twice running):
       // the usual small turn, a rock as it lands that overshoots and settles,
-      // or now and then a full spin. Each gives a glimpse of the book's depth.
+      // a drop onto a table, or now and then a full spin. Each gives a glimpse of the book's depth.
       const r = Math.random();
-      const kind = r < 0.2 && lastOpenRef.current !== 'spin' ? 'spin' : r < 0.6 ? 'rock' : 'turn';
+      const kind = r < 0.15 && lastOpenRef.current !== 'spin' ? 'spin' : r < 0.45 ? 'rock' : r < 0.7 ? 'drop' : 'turn';
       lastOpenRef.current = kind;
       if (kind === 'spin') el.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(360deg)' }],
         { duration: 1100, easing: 'cubic-bezier(0.3, 0.1, 0.2, 1)' });
@@ -1180,6 +1180,15 @@ export default function App() {
         { transform: 'rotateY(2deg)', offset: 0.91 },
         { transform: 'rotateY(0deg)' },
       ], { duration: 1150, easing: 'ease-out' });
+      // Dropped onto a table, seen from above: it rises past its size, falls,
+      // and bounces a little as it lands, tipping just enough to show an edge.
+      else if (kind === 'drop') el.animate([
+        { transform: 'scale(1) rotateX(0deg)' },
+        { transform: 'scale(1.2) rotateX(-5deg) rotateY(4deg)', offset: 0.38, easing: 'cubic-bezier(0.5, 0, 0.9, 0.6)' },
+        { transform: 'scale(0.97) rotateX(2deg) rotateY(-1deg)', offset: 0.66, easing: 'ease-out' },
+        { transform: 'scale(1.025) rotateX(-1deg)', offset: 0.82, easing: 'ease-in-out' },
+        { transform: 'scale(1) rotateX(0deg)' },
+      ], { duration: 1050 });
       else el.animate([{ transform: tiltCss(NO_TILT) }, { transform: 'rotateY(10deg)', offset: 0.45 }, { transform: tiltCss(NO_TILT) }],
         { duration: MOTION.openMs, easing: 'ease-in-out' });
     } else if (animState === 'closing') {
