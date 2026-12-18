@@ -10,7 +10,7 @@ import { addPendingCover, fetchCover } from './publish';
 
 export type GoodreadsRow = {
   grId: string; title: string; author: string; isbn: string; year: number;
-  rating: number; shelf: string; dateRead: string; dateAdded: string;
+  rating: number; pages: number; shelf: string; dateRead: string; dateAdded: string;
 };
 
 // A small CSV reader: quoted fields, doubled quotes, and line breaks inside
@@ -61,6 +61,7 @@ export function readGoodreads(text: string): GoodreadsRow[] {
       year,
       // Goodreads allows quarter stars now; round to the nearest half.
       rating: normRating(get(r, 'my rating')) ?? 0,
+      pages: parseInt(get(r, 'number of pages'), 10) || 0,
       shelf: get(r, 'exclusive shelf') || 'read',
       dateRead: get(r, 'date read'),
       dateAdded: get(r, 'date added'),
@@ -202,6 +203,7 @@ export default function GoodreadsImport({ existing, freeSlots, slotCount, gbKey,
       gr: b.grId,
       mult: 1.0,
       rating: b.rating || undefined,
+      pages: b.pages || undefined,
       coverUrl: covers[i],
     })));
   };

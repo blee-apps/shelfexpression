@@ -8,6 +8,8 @@ export type BookResult = {
   title: string;
   author: string;
   year?: number;
+  // Page count, from OpenLibrary (median of its editions) or Google Books.
+  pages?: number;
   publisher?: string;
   isbns: string[]; // best first
   thumb?: string;
@@ -96,6 +98,7 @@ async function searchGoogle(title: string, author: string, gbKey: string, signal
       title: cleanTitle(v.title || ''),
       author: v.authors?.[0] || '',
       year: yearOf(v.publishedDate),
+      pages: v.pageCount > 0 ? v.pageCount : undefined,
       publisher: v.publisher,
       isbns: [...isbn13, ...isbn10],
       thumb,
@@ -106,7 +109,7 @@ async function searchGoogle(title: string, author: string, gbKey: string, signal
 }
 
 async function searchOpenLibrary(title: string, author: string, signal: AbortSignal): Promise<Hit[]> {
-  const params = new URLSearchParams({ limit: '10', fields: 'key,title,author_name,first_publish_year,isbn,cover_i,id_goodreads,publisher' });
+  const params = new URLSearchParams({ limit: '10', fields: 'key,title,author_name,first_publish_year,isbn,cover_i,id_goodreads,publisher,number_of_pages_median' });
   if (title) params.set('title', title);
   if (author) params.set('author', author);
   const data = await fetchJson(`https://openlibrary.org/search.json?${params}`, signal);
@@ -115,6 +118,7 @@ async function searchOpenLibrary(title: string, author: string, signal: AbortSig
     title: d.title || '',
     author: d.author_name?.[0] || '',
     year: d.first_publish_year,
+    pages: d.number_of_pages_median > 0 ? d.number_of_pages_median : undefined,
     originalYear: true,
     publisher: d.publisher?.[0],
     isbns: (d.isbn || []).slice(0, 8),
@@ -152,7 +156,7 @@ export async function searchBooks(
     const g = groups.get(key);
     if (!g) {
       groups.set(key, {
-        key, title: hit.title, author: hit.author, year: hit.year, publisher: hit.publisher,
+        key, title: hit.title, author: hit.author, year: hit.year, pages: hit.pages, publisher: hit.publisher,
         isbns: [...hit.isbns], thumb: hit.thumb, covers: [...hit.covers],
         synopses: hit.synopsis ? [hit.synopsis] : [], sources: [hit.source],
         olKey: hit.olKey, grId: hit.grId, originalYear: hit.originalYear, firstRank: rank,
@@ -166,6 +170,8 @@ export async function searchBooks(
     else if (!g.originalYear && hit.year && (!g.year || hit.year < g.year)) g.year = hit.year;
     // Prefer OpenLibrary / Google's tidier title over Apple's.
     if (hit.source !== 'Apple Books' && g.titleFromApple) { g.title = hit.title; g.titleFromApple = false; }
+    // OpenLibrary's median across editions beats one edition's count.
+    if (hit.pages && (hit.source === 'OpenLibrary' || !g.pages)) g.pages = hit.pages;
     g.publisher ||= hit.publisher;
     // Google's ISBNs belong to a real, matching edition, so they go first.
     g.isbns = hit.source === 'Google Books' ? [...hit.isbns, ...g.isbns] : [...g.isbns, ...hit.isbns];

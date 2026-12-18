@@ -159,6 +159,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
   const [editTitle, setEditTitle] = useState('');
   const [editAuthor, setEditAuthor] = useState('');
   const [editYear, setEditYear] = useState('');
+  const [editPages, setEditPages] = useState('');
   const [editIsbn, setEditIsbn] = useState('');
   const [editGr, setEditGr] = useState('');
   const [editSynopsis, setEditSynopsis] = useState('');
@@ -360,6 +361,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
           year: Number(b.year) || 0, synopsis: String(b.synopsis ?? ''), gr: String(b.gr ?? ''), mult: 1.0,
           coverUrl: b.coverUrl || undefined, coverLocked: b.coverLocked === true || undefined,
           rating: normRating(b.rating),
+          pages: Number(b.pages) > 0 ? Math.round(Number(b.pages)) : undefined,
         })), quiet);
         applyMeta(data);
         return;
@@ -603,6 +605,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     setEditTitle(book?.title || '');
     setEditAuthor(book?.author || '');
     setEditYear(String(book?.year || ''));
+    setEditPages(book?.pages ? String(book.pages) : '');
     setEditIsbn(book?.isbn || '');
     setEditGr(book?.gr || '');
     setEditSynopsis(book?.synopsis || '');
@@ -684,6 +687,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         coverUrl: coverUrl || '',
         coverLocked: locked || undefined,
         rating: editRating,
+        pages: parseInt(editPages, 10) > 0 ? parseInt(editPages, 10) : undefined,
       };
       // A new book goes in at the top and pushes the rest down.
       if (isNew) return compact([saved, ...prev]);
@@ -834,6 +838,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     setEditTitle(r.title);
     setEditAuthor(r.author);
     setEditYear(r.year ? String(r.year) : '');
+    setEditPages(r.pages ? String(r.pages) : '');
     const isbn = r.isbns[0] || '';
     setEditIsbn(isbn);
     setEditGr('');
@@ -870,6 +875,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
       if (book.coverUrl) entry.coverUrl = book.coverUrl;
       const rating = normRating(book.rating);
       if (rating) entry.rating = rating;
+      if (book.pages && book.pages > 0) entry.pages = Math.round(book.pages);
       return entry;
     });
     // useVitsoeShelf stays for older builds; Billy is a Vitsoe-style layout.
@@ -1795,6 +1801,10 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                 <div style={{ maxWidth: 90 }}>
                   <label style={labelStyle}>Year</label>
                   <input value={editYear} onChange={e => setEditYear(e.target.value)} style={inputStyle} />
+                </div>
+                <div style={{ maxWidth: 90 }}>
+                  <label style={labelStyle}>Pages</label>
+                  <input value={editPages} onChange={e => setEditPages(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={inputStyle} />
                 </div>
               </div>
 
