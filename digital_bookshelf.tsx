@@ -1084,32 +1084,64 @@ export default function App() {
   }, [selectedBook, animState]);
   useEffect(() => { if (!selectedBook) pinnedScrollRef.current = null; }, [selectedBook]);
 
-  // Phone: the cover follows your finger sideways (turning a little as it goes),
-  // then carries on to the next book or springs back. Swipe down closes.
+  // Turning the book by hand: drag it sideways and it turns in 3D, showing its
+  // spine, back and page edges; let go and it springs back to rest, or a quick
+  // flick sends it round once. Shared by touch and mouse.
+  const draggingBookRef = useRef(false);
+  const turnBook = (dx: number) => applyTilt({ dx: 0, ry: dx * 0.55, rx: 0 }, 'none');
+  const releaseBook = (dx: number, v: number) => {
+    draggingBookRef.current = false;
+    if (v > 0.7 && Math.abs(dx) > 30) {
+      // A flick: carry on round to a full turn, then quietly reset.
+      const full = dx > 0 ? 360 : -360;
+      applyTilt({ dx: 0, ry: full, rx: 0 }, 'transform 700ms cubic-bezier(0.2, 0.7, 0.3, 1)');
+      window.setTimeout(() => { if (Math.abs(tiltRef.current.ry) === 360) applyTilt(NO_TILT, 'none'); }, 720);
+    } else {
+      applyTilt(NO_TILT, 'transform 520ms cubic-bezier(0.34, 1.4, 0.64, 1)');
+    }
+  };
+
+  // Phone: swiping the book turns it, and swiping down on it closes. Swiping
+  // anywhere else on the page moves to the next or previous book, with the
+  // cover following your finger; the text still scrolls up and down.
   useEffect(() => {
     const el = bookElRef.current;
     if (!el || animState !== 'open' || navPhase || !selectedBook) return;
     const idx = BOOKS.findIndex(b => b.id === selectedBook.id);
     let sx = 0, sy = 0, st = 0, dx = 0, dy = 0;
     let lock: 'x' | 'y' | null = null;
+    let onBook = false, active = false;
     const onStart = (e: TouchEvent) => {
+      const t = e.target as Node | null;
+      // Leave buttons, links and the header to themselves.
+      if (t instanceof Element && t.closest('button, a, header, input, textarea, select')) { active = false; return; }
+      active = true;
+      onBook = !!t && el.contains(t);
       sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = performance.now();
       dx = dy = 0; lock = null;
+      if (onBook) draggingBookRef.current = true;
     };
     const onMove = (e: TouchEvent) => {
-      // The cover's gestures are ours; never let them scroll the page.
-      if (e.cancelable) e.preventDefault();
+      if (!active) return;
       dx = e.touches[0].clientX - sx; dy = e.touches[0].clientY - sy;
       if (!lock && Math.hypot(dx, dy) > 8) lock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      // The book's gestures are ours; elsewhere only a sideways swipe is.
+      if (e.cancelable && (onBook || lock === 'x')) e.preventDefault();
       if (lock !== 'x') return;
+      if (onBook) { turnBook(dx); return; }
       // At the first or last book it only gives a little.
       const end = (dx > 0 && idx === 0) || (dx < 0 && idx === BOOKS.length - 1);
       const d = end ? dx * 0.25 : dx;
       applyTilt({ dx: d / targetScale, ry: Math.max(-10, Math.min(10, d * 0.035)), rx: 0 }, 'none');
     };
     const onEnd = () => {
+      if (!active) return;
+      active = false;
       const v = Math.abs(dx) / Math.max(1, performance.now() - st);
-      if (lock === 'x') {
+      if (onBook) {
+        if (lock === 'x') releaseBook(dx, v);
+        else { draggingBookRef.current = false; if (lock === 'y' && dy > 80) handleCloseRef.current(); }
+      } else if (lock === 'x') {
         const end = (dx > 0 && idx === 0) || (dx < 0 && idx === BOOKS.length - 1);
         if (!end && (Math.abs(dx) > 60 || (v > 0.45 && Math.abs(dx) > 20))) {
           navDragRef.current = dx;
@@ -1117,23 +1149,52 @@ export default function App() {
         } else {
           applyTilt(NO_TILT, 'transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1)');
         }
-      } else if (lock === 'y' && dy > 80) {
-        handleCloseRef.current();
       }
       lock = null;
     };
-    el.addEventListener('touchstart', onStart, { passive: true });
-    el.addEventListener('touchmove', onMove, { passive: false });
-    el.addEventListener('touchend', onEnd, { passive: true });
-    el.addEventListener('touchcancel', onEnd, { passive: true });
+    document.addEventListener('touchstart', onStart, { passive: true });
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd, { passive: true });
+    document.addEventListener('touchcancel', onEnd, { passive: true });
     return () => {
-      el.removeEventListener('touchstart', onStart);
-      el.removeEventListener('touchmove', onMove);
-      el.removeEventListener('touchend', onEnd);
-      el.removeEventListener('touchcancel', onEnd);
+      document.removeEventListener('touchstart', onStart);
+      document.removeEventListener('touchmove', onMove);
+      document.removeEventListener('touchend', onEnd);
+      document.removeEventListener('touchcancel', onEnd);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [animState, navPhase, selectedBook, targetScale]);
+
+  // Mouse or trackpad: press and drag the book to turn it.
+  useEffect(() => {
+    const el = bookElRef.current;
+    if (!el || animState !== 'open' || navPhase) return;
+    let sx = 0, st = 0, dx = 0, id = -1;
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || e.button !== 0) return;
+      id = e.pointerId; sx = e.clientX; st = performance.now(); dx = 0;
+      draggingBookRef.current = true;
+      el.setPointerCapture(id);
+      e.preventDefault();
+    };
+    const onMove = (e: PointerEvent) => { if (e.pointerId === id) { dx = e.clientX - sx; turnBook(dx); } };
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      releaseBook(dx, Math.abs(dx) / Math.max(1, performance.now() - st));
+    };
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
+    return () => {
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [animState, navPhase]);
 
   // Mouse or trackpad: the open book turns gently toward the pointer, showing
   // a sliver of its spine or page edges.
@@ -1141,7 +1202,7 @@ export default function App() {
     if (animState !== 'open' || navPhase) return;
     const ease = 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)';
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'touch' || draggingBookRef.current) return;
       const r = bookElRef.current?.getBoundingClientRect();
       if (!r) return;
       // -1..1 from the book's centre to the window's edge on that side.
@@ -1151,7 +1212,7 @@ export default function App() {
       const ny = Math.max(-1, Math.min(1, oy / Math.max(1, oy > 0 ? vp.h - cy : cy)));
       applyTilt({ dx: 0, ry: nx * 8, rx: -ny * 4 }, ease);
     };
-    const onLeave = (e: PointerEvent) => { if (!e.relatedTarget) applyTilt(NO_TILT, ease); };
+    const onLeave = (e: PointerEvent) => { if (!e.relatedTarget && !draggingBookRef.current) applyTilt(NO_TILT, ease); };
     window.addEventListener('pointermove', onMove);
     document.addEventListener('pointerout', onLeave);
     return () => {
@@ -1907,6 +1968,7 @@ export default function App() {
               style={{
                 perspective: '1600px',
                 touchAction: 'none',
+                cursor: animState === 'open' ? 'grab' : undefined,
                 // While the sliding copy gets ready, hold the old cover exactly where
                 // it is (originRect already points at the next book, so the normal
                 // style would start resizing it in place).
