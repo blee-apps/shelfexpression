@@ -39,6 +39,7 @@ export interface ShareBook {
   year?: number;
   synopsis?: string;
   rating?: number;            // 0.5 to 5, in half stars
+  pages?: number;             // page count, for the hint of depth on shelves
   img: HTMLImageElement | null;
   // A decoration: its height next to a paperback (1 = as tall). It stands at
   // the bottom of its row, at that size, instead of filling the row.
@@ -940,7 +941,7 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
     if (WALL_PASS !== 2) for (const it of placeRow(books, row, L, inner.x, inner.w, y, gap)) {
       if (it.b.ghost) continue;
       if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true, true); continue; }
-      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark, true, true);
+      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark, true, true, it.b.pages);
     }
     y += L.slotH + reserve;
   }
@@ -1006,7 +1007,7 @@ function drawLedge(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
     for (const it of placeRow(books, row, L, inner.x, inner.w, standY - L.slotH, FL_GAP)) {
       if (it.b.ghost) continue;
       if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true, true); continue; }
-      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark, true, true);
+      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark, true, true, it.b.pages);
     }
     y += L.slotH + FL_PITCH;
   }
@@ -1014,7 +1015,33 @@ function drawLedge(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
 
 // A book standing on a shelf: a tight contact shadow where it stands, and a
 // soft one on the back behind it (up and to the side, so it doesn't float).
-function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, dark: boolean, topLit = true, lean = false) {
+// A hint of the book's depth on shelves: its pages, seen from a little above.
+// A leaning book shows a thin line of page tops; a standing one a sliver of
+// its fore edge down the right side. Sized from the page count, like the
+// open book's thickness (default 300 pages).
+const pageDepth = (w: number, pages?: number) => w * (0.2 + (pages && pages > 0 ? pages : 300) * 0.005) / 13;
+function drawPageEdge(c: CanvasRenderingContext2D, bx: number, by: number, bw: number, bh: number, lean: boolean, pages?: number) {
+  const t = Math.max(1.5, pageDepth(bw, pages) * (lean ? 0.2 : 0.16));
+  c.save();
+  if (lean) {
+    // Page tops: a strip above the cover, tucked in from both ends.
+    const x0 = bx + bw * 0.01, x1 = bx + bw * 0.985;
+    const g = c.createLinearGradient(0, by - t, 0, by);
+    g.addColorStop(0, '#ddd4bf'); g.addColorStop(1, '#f2ebdb');
+    c.fillStyle = g;
+    c.beginPath(); c.moveTo(x0 + t * 0.4, by - t); c.lineTo(x1 - t * 0.2, by - t); c.lineTo(x1, by); c.lineTo(x0, by); c.closePath(); c.fill();
+  } else {
+    // Fore edge: a sliver down the right, a touch shaded, turned from the light.
+    const y0 = by + bh * 0.006, y1 = by + bh * 0.994;
+    const g = c.createLinearGradient(bx + bw, 0, bx + bw + t, 0);
+    g.addColorStop(0, '#e6dec9'); g.addColorStop(1, '#cfc6b0');
+    c.fillStyle = g;
+    c.beginPath(); c.moveTo(bx + bw, y0); c.lineTo(bx + bw + t, y0 - t * 0.35); c.lineTo(bx + bw + t, y1 - t * 0.35); c.lineTo(bx + bw, y1); c.closePath(); c.fill();
+  }
+  c.restore();
+}
+
+function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, dark: boolean, topLit = true, lean = false, pages?: number) {
   const standing: CoverDraw = (c, bx, by, bw, bh) => {
     if (!lean) {
       c.fillStyle = `rgba(0,0,0,${dark ? 0.5 : 0.22})`;
@@ -1064,6 +1091,7 @@ function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | nul
       c.shadowOffsetX = 5;
       c.shadowOffsetY = -4;
     }
+    if (img) drawPageEdge(c, bx, by, bw, bh, lean, pages);
     if (img) c.drawImage(img, bx, by, bw, bh);
     else { c.fillStyle = 'rgba(128,128,128,0.25)'; c.fillRect(bx, by, bw, bh); }
     c.restore();
@@ -1172,7 +1200,7 @@ function drawBilly(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
     for (const it of placeRow(books, row, L, inner.x, inner.w, y, gap)) {
       if (it.b.ghost) continue;
       if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true); continue; }
-      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark);
+      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark, true, false, it.b.pages);
     }
   });
 }
@@ -1358,7 +1386,7 @@ function drawAthenaeum(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
     for (const it of placeRow(books, row, L, inner.x, inner.w, y, gap)) {
       if (it.b.ghost) continue;
       if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true); continue; }
-      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, true);
+      drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, true, true, false, it.b.pages);
     }
   });
 }

@@ -186,7 +186,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const coverOf = (b: Book) => (opts.wear !== 'off' && !isDecor(b) && worn.get(`${b.id}|${opts.wear}`)) || imgs.get(b.id) || null;
 
   const shareBooks: ShareBook[] = order.map(b => ({
-    title: b.title, author: b.author, year: b.year, synopsis: b.synopsis, rating: normRating(b.rating), img: coverOf(b),
+    title: b.title, author: b.author, year: b.year, synopsis: b.synopsis, rating: normRating(b.rating), pages: b.pages, img: coverOf(b),
     decor: decorHeight(b),
   }));
   // The ratings switch only shows when some book has a rating.
@@ -258,7 +258,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       return;
     }
     const prev = lastDrawn.current;
-    const same = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => x.img === b[i].img && x.title === b[i].title && x.author === b[i].author && x.year === b[i].year && x.synopsis === b[i].synopsis && x.rating === b[i].rating);
+    const same = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => x.img === b[i].img && x.title === b[i].title && x.author === b[i].author && x.year === b[i].year && x.synopsis === b[i].synopsis && x.rating === b[i].rating && x.pages === b[i].pages);
     // Nothing that shows has changed (a re-render): leave the canvas, and any
     // glide in progress, alone.
     if (prev && JSON.stringify(prev.opts) === JSON.stringify(next) && prev.tint === String(tint) && same(prev.books, shareBooks)) return;
