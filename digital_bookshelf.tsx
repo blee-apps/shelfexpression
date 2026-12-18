@@ -406,6 +406,24 @@ const SpineText = ({ book, depth, ink }: { book: Book; depth: number; ink: strin
 // darker gaps where sections meet.
 const pageLines = (period: number, at: number[], ink: string, w = 0.5) =>
   `repeating-linear-gradient(var(--pg-dir), ${at.map(x => `transparent ${x}px, ${ink} ${x}px ${x + w}px, transparent ${x + w}px`).join(', ')}, transparent ${period}px)`;
+// A hint of the book's depth on the shelf, as in Share Studio: its pages,
+// seen from a little above. A leaning book (Ledge, Vitsoe) shows a thin line
+// of page tops; a standing one (Billy, Athenaeum) a sliver of fore edge down
+// its right side. Sized from the page count, like the open book.
+const PageEdge = ({ pages, lean }: { pages?: number; lean: boolean }) => {
+  // In cqw (the cover's width, via container-type on the book), at least 1.5px.
+  const f = depthRatio(pages) * (lean ? 0.2 : 0.16) * 100;
+  const t = `max(1.5px, ${f.toFixed(3)}cqw)`;
+  const k = `max(0.5px, ${(f * 0.35).toFixed(3)}cqw)`;
+  return lean ? (
+    <div aria-hidden className="page-edge absolute pointer-events-none" style={{ left: 0, right: 0, bottom: '100%', height: t,
+      background: 'linear-gradient(#ddd4bf, #f2ebdb)' }} />
+  ) : (
+    <div aria-hidden className="page-edge absolute pointer-events-none" style={{ left: '100%', top: `calc(-1 * ${k})`, bottom: 0, width: t,
+      background: 'linear-gradient(to right, #e6dec9, #cfc6b0)', clipPath: `polygon(0 ${k}, 100% 0, 100% calc(100% - ${k}), 0 100%)` }} />
+  );
+};
+
 const PAGES_BG = [
   pageLines(23, [0, 1.6, 2.9, 4.7, 5.8, 7.9, 9.1, 10.4, 12.6, 13.5, 15.2, 17.1, 18.0, 19.8, 21.7], 'rgba(110,92,64,0.10)'),
   pageLines(37, [3.3, 16.4, 29.8], 'rgba(110,92,64,0.12)', 0.7),
@@ -1173,6 +1191,8 @@ export default function App() {
   const turnBook = (dx: number) => applyTilt({ dx: 0, ry: dx * 0.55, rx: 0 }, 'none');
   const releaseBook = (dx: number, v: number) => {
     draggingBookRef.current = false;
+    // Once you've turned it, it settles square, not back at its resting tilt.
+    setRestAngle(0);
     if (v > 0.7 && Math.abs(dx) > 30) {
       // A flick: carry on round to a full turn, then quietly reset.
       const full = dx > 0 ? 360 : -360;
@@ -1824,6 +1844,7 @@ export default function App() {
           z-index: -1;
         }
         .dark .ledge-lean::after { --lean-ink: rgba(0,0,0,0.23); }
+        .dark .page-edge { filter: brightness(0.82); }
         .dark .vitsoe-rest-shadow {
           box-shadow: 0 1px 2px rgba(0,0,0,0.55);
         }
@@ -1983,13 +2004,15 @@ export default function App() {
                   />
                   <div
                     ref={el => { shelfRefs.current[book.id] = el; }}
-                    className={`relative overflow-hidden rounded-xs pointer-events-none ${isHidden ? 'opacity-0' : 'opacity-100'} book-hover-vitsoe`}
+                    className={`relative rounded-xs pointer-events-none ${isHidden ? 'opacity-0' : 'opacity-100'} book-hover-vitsoe`}
                     style={{
                       transformOrigin: pivotFor(book),
+                      containerType: 'inline-size',
                       transition: closingFade || isHidden ? 'opacity 0s' : `${PICKUP.off}, opacity 0.3s ease-out`,
                     } as React.CSSProperties}
                   >
-                    <DynamicCover book={book} />
+                    <PageEdge pages={book.pages} lean={SHELF_STYLE === 'ledge' || SHELF_STYLE === 'vitsoe'} />
+                    <div className="relative overflow-hidden rounded-xs"><DynamicCover book={book} /></div>
                   </div>
                 </button>
                 )}</ShelfSlot>
