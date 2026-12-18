@@ -38,6 +38,7 @@ export interface ShareBook {
   author: string;
   year?: number;
   synopsis?: string;
+  blurb?: boolean;            // false: no synopsis on the turning book's back
   rating?: number;            // 0.5 to 5, in half stars
   pages?: number;             // page count, for the hint of depth on shelves
   img: HTMLImageElement | null;

@@ -164,6 +164,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
   const [editGr, setEditGr] = useState('');
   const [editLinkLabel, setEditLinkLabel] = useState('');
   const [editLinkUrl, setEditLinkUrl] = useState('');
+  const [editBlurb, setEditBlurb] = useState(true);
   const [editSynopsis, setEditSynopsis] = useState('');
   const [editRating, setEditRating] = useState<number | undefined>(undefined);
   const [synopsisOptions, setSynopsisOptions] = useState<string[]>([]);
@@ -366,6 +367,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
           pages: Number(b.pages) > 0 ? Math.round(Number(b.pages)) : undefined,
           linkLabel: typeof b.linkLabel === 'string' && b.linkLabel.trim() ? b.linkLabel.trim() : undefined,
           linkUrl: normLinkUrl(typeof b.linkUrl === 'string' ? b.linkUrl : '') || undefined,
+          blurb: b.blurb === false ? false : undefined,
         })), quiet);
         applyMeta(data);
         return;
@@ -645,6 +647,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     setEditGr(book?.gr || '');
     setEditLinkLabel(book?.linkLabel || '');
     setEditLinkUrl(book?.linkUrl || '');
+    setEditBlurb(book?.blurb !== false);
     setEditSynopsis(book?.synopsis || '');
     setEditRating(normRating(book?.rating));
     setSynopsisOptions([]);
@@ -727,6 +730,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         pages: parseInt(editPages, 10) > 0 ? parseInt(editPages, 10) : undefined,
         linkLabel: normLinkUrl(editLinkUrl) ? editLinkLabel.trim() || undefined : undefined,
         linkUrl: normLinkUrl(editLinkUrl) || undefined,
+        blurb: editBlurb ? undefined : false,
       };
       // A new book goes in at the top and pushes the rest down.
       if (isNew) return compact([saved, ...prev]);
@@ -919,6 +923,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         if (book.linkLabel?.trim()) entry.linkLabel = book.linkLabel.trim();
         entry.linkUrl = normLinkUrl(book.linkUrl);
       }
+      if (book.blurb === false) entry.blurb = false;
       return entry;
     });
     // useVitsoeShelf stays for older builds; Billy is a Vitsoe-style layout.
@@ -2058,6 +2063,13 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                   {synopsisIndex + 1} / {synopsisOptions.length}
                 </div>
               )}
+              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 8, fontSize: '0.8rem', color: '#1a1a1a', cursor: 'pointer', minHeight: 34 }}>
+                Show on the back of the book
+                <span onClick={e => { e.preventDefault(); setEditBlurb(v => !v); }} role="switch" aria-checked={editBlurb}
+                  style={{ width: 44, height: 26, borderRadius: 13, background: editBlurb ? '#1a1a1a' : '#d5d5d5', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
+                  <span style={{ position: 'absolute', top: 3, left: editBlurb ? 21 : 3, width: 20, height: 20, borderRadius: 10, background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 2px rgba(0,0,0,0.2)' }} />
+                </span>
+              </label>
               <div style={{ border: '1px solid #eee', borderRadius: 8, marginTop: 6, overflow: 'hidden' }}>
                 <button onClick={() => { if (aiTimer.current) { window.clearTimeout(aiTimer.current); aiTimer.current = null; } setPastePulse(false); setAiOpen(o => !o); }}
                   aria-expanded={aiOpen}

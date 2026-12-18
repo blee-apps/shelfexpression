@@ -116,7 +116,7 @@ export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement,
   // The spine and back take the book's wear once it's ready (until then, plain).
   const fw = opts.wear && opts.wear !== 'off' && img.naturalWidth
     ? faceWearNow(opts.title || '', opts.author || '', img.naturalWidth / img.naturalHeight, opts.wear) : null;
-  const key = `${Math.round(w)}|${Math.round(h)}|${Math.round(d)}|${opts.title}|${fw ? opts.wear : 'plain'}`;
+  const key = `${Math.round(w)}|${Math.round(h)}|${Math.round(d)}|${opts.title}|${fw ? opts.wear : 'plain'}|${opts.synopsis ? opts.synopsis.length : 0}`;
   let m = faceCache.get(img); if (!m) faceCache.set(img, m = new Map());
   let f = m.get(key); if (!f) m.set(key, f = makeFaces(img, opts.title || '', opts.author || '', w, h, d, fw, opts.synopsis));
 

@@ -18,6 +18,9 @@ export interface Book {
   // the book. Optional; linkLabel is its text.
   linkLabel?: string;
   linkUrl?: string;
+  // false hides the synopsis on the back of the open book (say, when the
+  // synopsis is your own review). Missing means shown.
+  blurb?: boolean;
   // A decoration (a cactus, a camera…) standing in a slot instead of a book.
   // In books.json it's just { "id", "type": "decor", "decor": "cactus" }.
   // One you uploaded yourself has "decor": "custom" and also carries its
@@ -41,6 +44,8 @@ export const normLinkUrl = (url?: string): string => {
   const u = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t.replace(/^\/+/, '')}`;
   return /^https?:\/\/[^\s]+\.[^\s]+/i.test(u) ? u : '';
 };
+// The text for the back of the book: the synopsis, unless it's switched off.
+export const backTextOf = (b: { synopsis?: string; blurb?: boolean }) => (b.blurb === false ? '' : b.synopsis || '');
 export const linkLabelOf = (b: { linkLabel?: string }) => (b.linkLabel ?? '').trim() || 'Read more';
 
 // A rating as half stars from 0.5 to 5, or undefined for none. Anything in
