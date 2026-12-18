@@ -316,11 +316,14 @@ const Barcode = ({ isbn }: { isbn: string }) => {
   const guard = (i: number) => i < 3 || (i >= 45 && i < 50) || i >= 92;
   return (
     <div style={{ position: 'absolute', right: '8%', bottom: '5%', width: '34%', background: '#fff', padding: '3% 3% 1.5%', borderRadius: 1 }}>
-      <svg viewBox="0 0 95 34" preserveAspectRatio="none" style={{ display: 'block', width: '100%', height: 'auto' }}>
+      {/* The digits live in the same drawing, stretched to the bars' width, so
+          they scale with the book and always stay inside the white panel. */}
+      <svg viewBox="0 0 95 42" style={{ display: 'block', width: '100%', height: 'auto' }}>
         {bits.split('').map((b, i) => b === '1'
           ? <rect key={i} x={i} y={0} width={1} height={guard(i) ? 34 : 29} fill="#111" /> : null)}
+        <text x={47.5} y={41} textAnchor="middle" textLength={93} lengthAdjust="spacingAndGlyphs"
+          style={{ font: '500 7.5px Manrope, system-ui, sans-serif' }} fill="#111">{code}</text>
       </svg>
-      <div style={{ font: '500 7px/1.2 Manrope, system-ui, sans-serif', letterSpacing: '0.12em', color: '#111', textAlign: 'center', marginTop: 1 }}>{code}</div>
     </div>
   );
 };
