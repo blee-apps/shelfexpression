@@ -1,7 +1,8 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
 import { X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating } from './src/books';
 import { wearArt, wearLevel, spineWear, type WearArt } from './src/wear';
+import { layoutBlurb, BLURB_FONT } from './src/blurb';
 import { decorDefOf, BOOK_ASPECT, DecorDef } from './src/decor';
 import { SITE, coverInfo, EDITOR_AVAILABLE } from './src/shelfData';
 import { Stars } from './src/Stars';
@@ -308,6 +309,13 @@ const useSpineColor = (book: Book) => {
   return color;
 };
 
+// Type on the back: the back is the spine's color 28% darker.
+const backInk = (rgb: string) => {
+  const m = rgb.match(/\d+/g);
+  if (!m || !rgb.startsWith('rgb')) return 'rgba(255,255,255,0.82)';
+  const [r, g, b] = m.map(v => Number(v) * 0.72);
+  return (r * 0.299 + g * 0.587 + b * 0.114) > 118 ? 'rgba(20,20,20,0.78)' : 'rgba(255,255,255,0.82)';
+};
 const inkFor = (rgb: string) => {
   const m = rgb.match(/\d+/g);
   if (!m || !rgb.startsWith('rgb')) return 'rgba(255,255,255,0.85)';
@@ -339,6 +347,21 @@ const toIsbn13 = (raw: string) => {
   }
   return null;
 };
+// The synopsis on the back (see src/blurb.ts): the same line breaks as the
+// share video's, each line but the last spread to the column's width.
+const BackBlurb = ({ text, w, h, ink }: { text: string; w: number; h: number; ink: string }) => {
+  const b = useMemo(() => layoutBlurb(text, w, h), [text, w, h]);
+  if (!b) return null;
+  return (
+    <div aria-hidden style={{ position: 'absolute', left: b.colX, top: b.top, width: b.colW, color: ink,
+      font: `400 ${b.size}px/${b.lineH}px ${BLURB_FONT}`, pointerEvents: 'none' }}>
+      {b.lines.map((l, i) => (
+        <div key={i} style={{ whiteSpace: 'nowrap', textAlign: 'justify', textAlignLast: i < b.lines.length - 1 ? 'justify' : 'left' }}>{l}</div>
+      ))}
+    </div>
+  );
+};
+
 const Barcode = ({ isbn }: { isbn: string }) => {
   const code = toIsbn13(isbn);
   if (!code) return null;
@@ -502,6 +525,10 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
         <div style={{ position: 'absolute', inset: 0, transform: 'scaleX(-1)', borderRadius: 2, overflow: 'hidden',
           background: `color-mix(in srgb, ${spine} 72%, black)`,
           ...(backWear ? { WebkitMaskImage: `url(${backWear.mask})`, maskImage: `url(${backWear.mask})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : {}) }}>
+          {/* The blurb sits under the wear, so creases cross the type */}
+          <div style={{ position: 'absolute', inset: 0, transform: 'scaleX(-1)' }}>
+            <BackBlurb text={book.synopsis} w={width ?? 0} h={(width ?? 0) / aspect} ink={backInk(spine)} />
+          </div>
           {backWear && <WearLayers art={backWear} />}
         </div>
         <Barcode isbn={book.isbn} />

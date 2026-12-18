@@ -312,7 +312,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       if (f !== last) {
         last = f;
         ctx.drawImage(base, 0, 0);
-        drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, shadow: spot.shadow, wear: opts.wear });
+        drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, synopsis: book.synopsis, shadow: spot.shadow, wear: opts.wear });
       }
       raf = requestAnimationFrame(tick);
     };

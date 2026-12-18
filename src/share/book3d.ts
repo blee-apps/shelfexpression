@@ -4,6 +4,7 @@
 // perspective without WebGL. The book turns about its own vertical center.
 
 import { faceWearNow, type FaceWear, type Wear } from '../wear';
+import { layoutBlurb, drawBlurb } from '../blurb';
 
 const SANS = 'Manrope, "Helvetica Neue", Arial, sans-serif';
 
@@ -31,7 +32,7 @@ const inkFor = (rgb: string) => {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? 'rgba(20,20,20,0.85)' : 'rgba(255,255,255,0.9)';
 };
 
-function makeFaces(img: HTMLImageElement, title: string, author: string, w: number, h: number, d: number, wear?: FaceWear | null): Faces {
+function makeFaces(img: HTMLImageElement, title: string, author: string, w: number, h: number, d: number, wear?: FaceWear | null, synopsis = ''): Faces {
   const color = spineColor(img);
   const S = 2; // draw faces at twice size so strips stay sharp
   // Spine: title then author, reading top to bottom, shrunk to fit.
@@ -65,6 +66,12 @@ function makeFaces(img: HTMLImageElement, title: string, author: string, w: numb
   const b = back.getContext('2d')!;
   b.fillStyle = color; b.fillRect(0, 0, back.width, back.height);
   b.fillStyle = 'rgba(0,0,0,0.28)'; b.fillRect(0, 0, back.width, back.height);
+  // The synopsis, set like a blurb (under the wear, so creases cross it).
+  const blurb = layoutBlurb(synopsis, back.width, back.height);
+  if (blurb) {
+    const [r, g, bl] = color.match(/\d+/g)!.map(v => Number(v) * 0.72);
+    drawBlurb(b, blurb, r * 0.299 + g * 0.587 + bl * 0.114 > 118 ? 'rgba(20,20,20,0.78)' : 'rgba(255,255,255,0.82)');
+  }
   const bw = back.width * 0.34, bh = bw * 0.42, bx = back.width * 0.58, by = back.height * 0.95 - bh;
   b.fillStyle = '#fff'; b.fillRect(bx, by, bw, bh);
   b.fillStyle = '#111';
@@ -104,14 +111,14 @@ function makeFaces(img: HTMLImageElement, title: string, author: string, w: numb
 // turns the spine toward the viewer). (x, y, w, h) is where the flat cover
 // would sit; the book turns about that box's vertical center line.
 export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number,
-  deg: number, opts: { pages?: number; title?: string; author?: string; shadow?: number; wear?: Wear } = {}) {
+  deg: number, opts: { pages?: number; title?: string; author?: string; synopsis?: string; shadow?: number; wear?: Wear } = {}) {
   const d = Math.max(4, w * depthRatio(opts.pages));
   // The spine and back take the book's wear once it's ready (until then, plain).
   const fw = opts.wear && opts.wear !== 'off' && img.naturalWidth
     ? faceWearNow(opts.title || '', opts.author || '', img.naturalWidth / img.naturalHeight, opts.wear) : null;
   const key = `${Math.round(w)}|${Math.round(h)}|${Math.round(d)}|${opts.title}|${fw ? opts.wear : 'plain'}`;
   let m = faceCache.get(img); if (!m) faceCache.set(img, m = new Map());
-  let f = m.get(key); if (!f) m.set(key, f = makeFaces(img, opts.title || '', opts.author || '', w, h, d, fw));
+  let f = m.get(key); if (!f) m.set(key, f = makeFaces(img, opts.title || '', opts.author || '', w, h, d, fw, opts.synopsis));
 
   const th = (deg * Math.PI) / 180, cos = Math.cos(th), sin = Math.sin(th);
   const D = h * 3.2;                 // camera distance: a gentle perspective

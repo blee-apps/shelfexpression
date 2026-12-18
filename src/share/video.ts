@@ -5,6 +5,7 @@ import { Output, Mp4OutputFormat, BufferTarget, CanvasSource, canEncodeVideo } f
 import { renderFeatureBase, SIZES, type ShareBook, type ShareOptions } from './render';
 import { drawBook3D, TWIRL } from './book3d';
 import { loadFaceWear } from '../wear';
+import { blurbFontReady } from '../blurb';
 
 const FPS = 30;
 
@@ -12,7 +13,7 @@ const FPS = 30;
 // once without its book.
 export function videoFrame(ctx: CanvasRenderingContext2D, base: HTMLCanvasElement, spot: { x: number; y: number; w: number; h: number; shadow: number }, book: ShareBook, t: number, o: ShareOptions) {
   ctx.drawImage(base, 0, 0);
-  if (book.img) drawBook3D(ctx, book.img, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, shadow: spot.shadow, wear: o.wear });
+  if (book.img) drawBook3D(ctx, book.img, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, synopsis: book.synopsis, shadow: spot.shadow, wear: o.wear });
 }
 
 export async function canMakeVideo(o: ShareOptions, codec: 'avc' | 'vp9' = 'avc') {
@@ -26,7 +27,8 @@ export async function makeFeatureVideo(book: ShareBook, o: ShareOptions, tint: [
   const base = document.createElement('canvas');
   const spot = renderFeatureBase(base, book, o, tint);
   if (!spot || !book.img) throw new Error('No cover to turn.');
-  // The spine and back wear must be ready before the first frame.
+  // The blurb's type face and the spine and back wear must be ready before the first frame.
+  await blurbFontReady();
   if (o.wear !== 'off' && book.img.naturalWidth) await loadFaceWear(book.title, book.author, book.img.naturalWidth / book.img.naturalHeight, o.wear);
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
