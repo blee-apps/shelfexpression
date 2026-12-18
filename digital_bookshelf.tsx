@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
 import { X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
-import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating } from './src/books';
+import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating, normLinkUrl, linkLabelOf } from './src/books';
 import { wearArt, wearLevel, spineWear, type WearArt } from './src/wear';
 import { layoutBlurb, BLURB_FONT } from './src/blurb';
 import { decorDefOf, BOOK_ASPECT, DecorDef } from './src/decor';
@@ -2158,6 +2158,14 @@ export default function App() {
             })}
           </div>
         </div>
+
+        <footer className="pb-8 md:pb-10 text-sm text-gray-500 dark:text-neutral-500">
+          Powered by{' '}
+          <a href="https://github.com/blee-apps/shelfexpression" target="_blank" rel="noreferrer"
+            className="text-gray-700 dark:text-neutral-300 underline underline-offset-4 decoration-gray-300 dark:decoration-neutral-600 hover:text-gray-900 dark:hover:text-neutral-100 hover:decoration-current transition-colors">
+            Shelf Expression
+          </a>
+        </footer>
       </div>
 
       {selectedBook && (
@@ -2265,6 +2273,17 @@ export default function App() {
                 <span>View on Goodreads</span>
                 <ExternalLink className="w-4 h-4" />
               </a>
+              {normLinkUrl(selectedBook.linkUrl) && (
+                <a
+                  href={normLinkUrl(selectedBook.linkUrl)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-5 w-fit flex items-center space-x-2 text-sm font-semibold text-gray-900 dark:text-neutral-100 border-b border-gray-900 dark:border-neutral-100 pb-1 hover:text-gray-500 dark:hover:text-neutral-400 hover:border-gray-500 dark:hover:border-neutral-400 transition-colors"
+                >
+                  <span>{linkLabelOf(selectedBook)}</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
             </div>
           </div>
 

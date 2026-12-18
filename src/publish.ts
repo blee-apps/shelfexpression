@@ -95,7 +95,7 @@ export async function fetchCover(src: string): Promise<Blob> {
 }
 
 // --- Commit message -------------------------------------------------------
-type BookLike = { title: string; author: string; isbn?: string; year?: number; pages?: number; synopsis?: string; gr?: string; rating?: number; coverUrl?: string; type?: string; decor?: string; label?: string; src?: string; height?: number };
+type BookLike = { title: string; author: string; isbn?: string; year?: number; pages?: number; synopsis?: string; gr?: string; linkLabel?: string; linkUrl?: string; rating?: number; coverUrl?: string; type?: string; decor?: string; label?: string; src?: string; height?: number };
 type Shelf = { useVitsoeShelf: boolean; shelf?: string; colorMode?: string; wear?: string; books: BookLike[]; share?: { footer?: string } };
 
 const quote = (titles: string[]) => titles.map(t => `\u201c${t}\u201d`).join(', ');
@@ -121,10 +121,10 @@ export function describeChanges(before: Shelf, after: Shelf): { summary: string;
     if (isDecorItem(b)) continue;
     const o = old.get(keyOf(b));
     if (!o) continue;
-    const changed = (['isbn', 'year', 'pages', 'synopsis', 'gr', 'rating', 'coverUrl'] as const).filter(k => (o[k] ?? '') !== (b[k] ?? ''));
+    const changed = (['isbn', 'year', 'pages', 'synopsis', 'gr', 'linkLabel', 'linkUrl', 'rating', 'coverUrl'] as const).filter(k => (o[k] ?? '') !== (b[k] ?? ''));
     if (changed.length) {
       updated.push(b.title);
-      const words = changed.map(k => ({ isbn: 'ISBN', year: 'year', pages: 'page count', synopsis: 'synopsis', gr: 'Goodreads link', rating: 'rating', coverUrl: 'cover' }[k]));
+      const words = changed.map(k => ({ isbn: 'ISBN', year: 'year', pages: 'page count', synopsis: 'synopsis', gr: 'Goodreads link', linkLabel: 'link title', linkUrl: 'link', rating: 'rating', coverUrl: 'cover' }[k]));
       details.push(`Updated \u201c${b.title}\u201d: ${words.join(', ')}`);
     }
   }
@@ -183,6 +183,7 @@ export const canonicalShelf = (json: string) => {
       if (b.coverUrl) e.coverUrl = b.coverUrl;
       if (Number(b.rating) > 0) e.rating = Number(b.rating);
       if (Number(b.pages) > 0) e.pages = Math.round(Number(b.pages));
+      if (b.linkUrl) { if (b.linkLabel) e.linkLabel = b.linkLabel; e.linkUrl = b.linkUrl; }
       return e;
     });
     return JSON.stringify({ useVitsoeShelf: d.useVitsoeShelf !== false, shelf: d.shelf && NAMED_SHELVES.includes(d.shelf) ? d.shelf : null, colorMode: d.colorMode || 'light', wear: d.wear === 'light' || d.wear === 'heavy' ? d.wear : 'off', books, footer: d.share?.footer ?? null });
