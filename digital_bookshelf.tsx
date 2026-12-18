@@ -325,6 +325,80 @@ const Barcode = ({ isbn }: { isbn: string }) => {
   );
 };
 
+// Spine lettering, fitted the way publishers set long spines: shrink the type
+// to fit the spine's height, then drop the author, then set the title on two
+// lines when the spine is thick enough, and only then trim with an ellipsis.
+let measureCtx: CanvasRenderingContext2D | null = null;
+const textW = (text: string, size: number, weight: number) => {
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return text.length * size * 0.55;
+  measureCtx.font = `${weight} ${size}px Manrope, system-ui, sans-serif`;
+  return measureCtx.measureText(text).width + text.length * size * 0.04;  // + letter-spacing
+};
+type SpineFit = { size: number; lines: string[]; author: boolean; clip: boolean };
+const splitTitle = (title: string, size: number) => {
+  const words = title.split(/\s+/);
+  let best: string[] = [title], bestW = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(' '), b = words.slice(i).join(' ');
+    const w = Math.max(textW(a, size, 600), textW(b, size, 600));
+    if (w < bestW) { bestW = w; best = [a, b]; }
+  }
+  return { lines: best, w: bestW };
+};
+const fitSpine = (title: string, author: string, depth: number, length: number): SpineFit => {
+  const base = Math.max(6, Math.min(depth * 0.42, 14));
+  const floor = Math.max(5, base * 0.72);
+  const L = length * 0.88, T = depth * 0.8;
+  // 1. Title and author on one line, shrunk to fit.
+  if (author) {
+    const w = textW(title, base, 600) + base * 0.9 + textW(author, base, 400);
+    const size = Math.min(base, (base * L) / w);
+    if (size >= floor) return { size, lines: [title], author: true, clip: false };
+  }
+  // 2. Title alone.
+  const tw = textW(title, base, 600);
+  const one = Math.min(base, (base * L) / tw);
+  if (one >= floor) return { size: one, lines: [title], author: false, clip: false };
+  // 3. Title on two lines, if the spine is thick enough for both.
+  if (/\s/.test(title.trim())) {
+    const { lines, w } = splitTitle(title.trim(), base);
+    const size = Math.min(base, (base * L) / w, T / 2.2);
+    if (size >= floor) return { size, lines, author: false, clip: false };
+  }
+  // 4. One line at the smallest size, trimmed.
+  return { size: floor, lines: [title], author: false, clip: true };
+};
+const SpineText = ({ book, depth, ink }: { book: Book; depth: number; ink: string }) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [length, setLength] = useState(0);
+  const [fontsReady, setFontsReady] = useState(false);
+  useLayoutEffect(() => {
+    const box = ref.current?.parentElement;
+    if (!box) return;
+    const ro = new ResizeObserver(() => setLength(box.offsetHeight));
+    ro.observe(box);
+    setLength(box.offsetHeight);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => { document.fonts?.ready.then(() => setFontsReady(true)); }, []);
+  const fit = length ? fitSpine(book.title || '', book.author || '', depth, length) : null;
+  void fontsReady;
+  return (
+    <span ref={ref} style={{ writingMode: 'vertical-rl', color: ink,
+      font: `600 ${fit?.size ?? 6}px/1.1 Manrope, system-ui, sans-serif`, letterSpacing: '0.04em', textAlign: 'center',
+      maxHeight: `${length * 0.88}px`, visibility: fit ? 'visible' : 'hidden',
+      display: 'block' }}>
+      {fit?.lines.map((line, i) => (
+        <span key={i} style={{ whiteSpace: 'nowrap', overflow: fit.clip ? 'hidden' : undefined, textOverflow: fit.clip ? 'ellipsis' : undefined,
+          maxHeight: fit.clip ? `${length * 0.88}px` : undefined, display: 'block' }}>
+          {line}{fit.author && i === 0 ? <span style={{ fontWeight: 400, opacity: 0.75 }}>{'\u2002\u2002'}{book.author}</span> : null}
+        </span>
+      ))}
+    </span>
+  );
+};
+
 const PAGES_BG = 'repeating-linear-gradient(var(--pg-dir), #f1ead9 0 1px, #e4dcc8 1px 2px)';
 
 const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest = 0 }: {
@@ -343,10 +417,7 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
       <div aria-hidden style={{ ...face, left: -depth, top: 0, width: depth, height: '100%', background: spine,
         transformOrigin: 'right center', transform: 'rotateY(-90deg)', overflow: 'hidden',
         display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <span style={{ writingMode: 'vertical-rl', whiteSpace: 'nowrap', color: inkFor(spine), backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden',
-          font: `600 ${Math.max(6, Math.min(depth * 0.42, 14))}px/1 Manrope, system-ui, sans-serif`, letterSpacing: '0.04em' }}>
-          {book.title}{book.author ? <span style={{ fontWeight: 400, opacity: 0.75 }}>{'   '}{book.author}</span> : null}
-        </span>
+        <SpineText book={book} depth={depth} ink={inkFor(spine)} />
       </div>
       {/* Page edges: fore edge, top and bottom */}
       <div aria-hidden style={{ ...face, left: '100%', top: '1%', width: depth, height: '98%', background: PAGES_BG,
