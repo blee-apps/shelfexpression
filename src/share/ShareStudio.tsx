@@ -660,7 +660,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               <Toggle label="Show synopsis" checked={opts.synopsis} onChange={v => set('synopsis', v)} />
               {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
               <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />
-              {videoOK && <Toggle label="Video" checked={video} onChange={setVideo} />}
+              {videoOK && <Toggle label="Animation" checked={video} onChange={setVideo} />}
             </Section>
           )}
           {layout === 'grid' && (
