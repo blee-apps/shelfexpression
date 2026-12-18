@@ -1,7 +1,7 @@
 // The synopsis set on the back of the open book (and the share video's
-// turning book), the way a publisher sets a blurb: a justified column,
-// centered and hung from the top. Short blurbs get a narrower column, longer
-// ones a wider one; very long ones shrink a little, then trim, so they never
+// turning book), the way a publisher sets a blurb: a left-aligned column,
+// centered on the back and hung from the top. Short blurbs get a narrower column, longer
+// ones a wider one; very short ones set a size up; very long ones shrink a little, then trim, so they never
 // run into the barcode. Laid out once here so the site and the video break the
 // lines in the same places.
 
@@ -36,7 +36,7 @@ export function layoutBlurb(text: string, w: number, h: number): Blurb | null {
   const colX = (w - colW) / 2;
   const top = h * 0.1;
   const bottom = h * 0.74; // clear of the barcode
-  let size = w * (short ? 0.045 : 0.043);
+  let size = w * (text.length < 120 ? 0.052 : short ? 0.045 : 0.043);
   const min = size * 0.72;
   let lines = wrap(words, size, colW);
   while (lines.length * size * 1.42 > bottom - top && size > min) {
@@ -54,27 +54,15 @@ export function layoutBlurb(text: string, w: number, h: number): Blurb | null {
   return { lines, size, lineH, top, colX, colW };
 }
 
-// Draws it on a canvas, each line but the last spread to the column's width.
-// The type face must be loaded before a canvas can use it.
-export const blurbFontReady = () => document.fonts?.load(`400 20px ${BLURB_FONT}`).catch(() => []) ?? Promise.resolve([]);
-
+// Draws it on a canvas, left-aligned.
 export function drawBlurb(x: CanvasRenderingContext2D, b: Blurb, ink: string) {
   x.save();
   x.font = `400 ${b.size}px ${BLURB_FONT}`;
   x.fillStyle = ink;
   x.textBaseline = 'alphabetic';
-  b.lines.forEach((line, i) => {
-    const y = b.top + b.lineH * i + b.size;
-    const words = line.split(' ');
-    const last = i === b.lines.length - 1;
-    if (last || words.length < 2) {
-      x.fillText(line, b.colX, y);
-      return;
-    }
-    const ws = words.map(wd => x.measureText(wd).width);
-    const gap = (b.colW - ws.reduce((a, c) => a + c, 0)) / (words.length - 1);
-    let cx = b.colX;
-    words.forEach((wd, j) => { x.fillText(wd, cx, y); cx += ws[j] + gap; });
-  });
+  b.lines.forEach((line, i) => x.fillText(line, b.colX, b.top + b.lineH * i + b.size));
   x.restore();
 }
+
+// The type face must be loaded before a canvas can use it.
+export const blurbFontReady = () => document.fonts?.load(`400 20px ${BLURB_FONT}`).catch(() => []) ?? Promise.resolve([]);

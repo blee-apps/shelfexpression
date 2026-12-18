@@ -348,7 +348,7 @@ const toIsbn13 = (raw: string) => {
   return null;
 };
 // The synopsis on the back (see src/blurb.ts): the same line breaks as the
-// share video's, each line but the last spread to the column's width.
+// share video's, left-aligned.
 const BackBlurb = ({ text, w, h, ink }: { text: string; w: number; h: number; ink: string }) => {
   const b = useMemo(() => layoutBlurb(text, w, h), [text, w, h]);
   if (!b) return null;
@@ -356,7 +356,7 @@ const BackBlurb = ({ text, w, h, ink }: { text: string; w: number; h: number; in
     <div aria-hidden style={{ position: 'absolute', left: b.colX, top: b.top, width: b.colW, color: ink,
       font: `400 ${b.size}px/${b.lineH}px ${BLURB_FONT}`, pointerEvents: 'none' }}>
       {b.lines.map((l, i) => (
-        <div key={i} style={{ whiteSpace: 'nowrap', textAlign: 'justify', textAlignLast: i < b.lines.length - 1 ? 'justify' : 'left' }}>{l}</div>
+        <div key={i} style={{ whiteSpace: 'nowrap' }}>{l}</div>
       ))}
     </div>
   );
