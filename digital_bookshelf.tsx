@@ -1076,7 +1076,6 @@ export default function App() {
     if (nextRect) setOriginRect(nextRect);
     setNavBook(selectedBook);
     setNavDir(direction);
-    setTextNav(direction);
     setExitReady(false);
     setNavPhase('exit');
   }, [animState, selectedBook, navPhase, originRect]);
@@ -1115,6 +1114,9 @@ export default function App() {
       }
       const t = setTimeout(() => {
         setSelectedBook(navTargetRef.current!);
+        // Only the new book's words take the slide-in (changing the old
+        // one's would replay it on the words leaving).
+        setTextNav(navDir);
         setEnterReady(false);
         setNavPhase('enter');
       }, 90);
@@ -1137,7 +1139,7 @@ export default function App() {
       }, MOTION.navMs + 30);
       return () => clearTimeout(t);
     }
-  }, [navPhase, exitReady, enterReady]);
+  }, [navPhase, exitReady, enterReady, navDir]);
 
   useEffect(() => {
     if (!navBook) return;
@@ -2135,8 +2137,8 @@ export default function App() {
                 : `opacity 200ms ${MOTION.exit}, translate 200ms ${MOTION.exit}, transform 200ms ${MOTION.exit}`,
             }}
           >
-            <div key={selectedBook.id} ref={textRef} className={`max-w-md w-full mx-auto md:mx-0 ${textNav ? `book-text-${textNav}` : 'book-text-in'}`}
-              style={{ marginTop: textMarginTop, ...(navPhase === 'exit' ? {
+            <div key={selectedBook.id} ref={textRef} className={`max-w-md w-full mx-auto md:mx-0 ${!textNav ? 'book-text-in' : navPhase === 'enter' && !enterReady ? '' : `book-text-${textNav}`}`}
+              style={{ marginTop: textMarginTop, ...(navPhase === 'enter' && !enterReady ? { opacity: 0 } : {}), ...(navPhase === 'exit' ? {
                 transform: `translateX(${navDir === 'next' ? -70 : 70}%)`, opacity: 0,
                 transition: `transform ${MOTION.navMs * 0.6}ms cubic-bezier(0.4, 0, 1, 1), opacity ${MOTION.navMs * 0.5}ms linear` } : {}) }}>
               <h2 id="book-dialog-title" className="font-serif text-3xl md:text-5xl text-gray-900 dark:text-neutral-100 mb-2 leading-tight drop-shadow-xs">
