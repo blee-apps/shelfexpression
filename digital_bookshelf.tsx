@@ -873,6 +873,9 @@ export default function App() {
   const [navBook, setNavBook] = useState<Book | null>(null);
   const [navPhase, setNavPhase] = useState<'exit' | 'enter' | null>(null);
   const [navDir, setNavDir] = useState<'next' | 'prev'>('next');
+  // The words slide with the cover when you move to the next or previous book.
+  const textRef = useRef<HTMLDivElement>(null);
+  const [textNav, setTextNav] = useState<'next' | 'prev' | null>(null);
   const [exitReady, setExitReady] = useState(false);
   const [enterReady, setEnterReady] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -1060,6 +1063,7 @@ export default function App() {
     if (nextRect) setOriginRect(nextRect);
     setNavBook(selectedBook);
     setNavDir(direction);
+    setTextNav(direction);
     setExitReady(false);
     setNavPhase('exit');
   }, [animState, selectedBook, navPhase, originRect]);
@@ -1068,6 +1072,7 @@ export default function App() {
   // that, then move it to the centre.
   useEffect(() => {
     if (animState !== 'opening') return;
+    setTextNav(null);
     commitStyles(bookElRef.current);
     const frame = requestAnimationFrame(() => setAnimState('open'));
     return () => cancelAnimationFrame(frame);
@@ -1235,6 +1240,7 @@ export default function App() {
       const end = (dx > 0 && idx === 0) || (dx < 0 && idx === BOOKS.length - 1);
       const d = end ? dx * 0.25 : dx;
       applyTilt({ dx: d / targetScale, ry: Math.max(-10, Math.min(10, d * 0.035)), rx: 0 }, 'none');
+      if (textRef.current) { textRef.current.style.transition = 'none'; textRef.current.style.transform = `translateX(${d}px)`; textRef.current.style.opacity = String(Math.max(0.2, 1 - Math.abs(d) / 400)); }
     };
     const onEnd = () => {
       if (!active) return;
@@ -1250,6 +1256,8 @@ export default function App() {
           navigateBooksRef.current(dx > 0 ? 'prev' : 'next');
         } else {
           applyTilt(NO_TILT, 'transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1)');
+          const tx = textRef.current;
+          if (tx) { tx.style.transition = 'transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1), opacity 300ms ease-out'; tx.style.transform = ''; tx.style.opacity = ''; }
         }
       }
       lock = null;
@@ -1718,6 +1726,11 @@ export default function App() {
           from { opacity: 0; transform: translateY(6px); }
           to { opacity: 1; transform: none; }
         }
+        /* Next / previous: the words come in from the side the swipe sent them. */
+        @keyframes bookTextNext { from { transform: translateX(70%); opacity: 0; } }
+        @keyframes bookTextPrev { from { transform: translateX(-70%); opacity: 0; } }
+        .book-text-next { animation: bookTextNext 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .book-text-prev { animation: bookTextPrev 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
         .book-text-in {
           animation: bookTextIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
         }
@@ -2106,7 +2119,10 @@ export default function App() {
                 : `opacity 200ms ${MOTION.exit}, translate 200ms ${MOTION.exit}, transform 200ms ${MOTION.exit}`,
             }}
           >
-            <div key={selectedBook.id} className="max-w-md w-full mx-auto md:mx-0 book-text-in" style={{ marginTop: textMarginTop }}>
+            <div key={selectedBook.id} ref={textRef} className={`max-w-md w-full mx-auto md:mx-0 ${textNav ? `book-text-${textNav}` : 'book-text-in'}`}
+              style={{ marginTop: textMarginTop, ...(navPhase === 'exit' ? {
+                transform: `translateX(${navDir === 'next' ? -70 : 70}%)`, opacity: 0,
+                transition: `transform ${MOTION.navMs * 0.6}ms cubic-bezier(0.4, 0, 1, 1), opacity ${MOTION.navMs * 0.5}ms linear` } : {}) }}>
               <h2 id="book-dialog-title" className="font-serif text-3xl md:text-5xl text-gray-900 dark:text-neutral-100 mb-2 leading-tight drop-shadow-xs">
                 {selectedBook.title}
               </h2>
