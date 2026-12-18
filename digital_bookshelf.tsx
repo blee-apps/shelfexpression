@@ -399,7 +399,17 @@ const SpineText = ({ book, depth, ink }: { book: Book; depth: number; ink: strin
   );
 };
 
-const PAGES_BG = 'repeating-linear-gradient(var(--pg-dir), #f1ead9 0 1px, #e4dcc8 1px 2px)';
+// Page edges: cream, with very faint fine lines spaced unevenly, the way
+// pages bunch. Two repeating layers with different periods (23px and 37px)
+// so the pattern doesn't visibly repeat; the second adds a few slightly
+// darker gaps where sections meet.
+const pageLines = (period: number, at: number[], ink: string, w = 0.5) =>
+  `repeating-linear-gradient(var(--pg-dir), ${at.map(x => `transparent ${x}px, ${ink} ${x}px ${x + w}px, transparent ${x + w}px`).join(', ')}, transparent ${period}px)`;
+const PAGES_BG = [
+  pageLines(23, [0, 1.6, 2.9, 4.7, 5.8, 7.9, 9.1, 10.4, 12.6, 13.5, 15.2, 17.1, 18.0, 19.8, 21.7], 'rgba(110,92,64,0.10)'),
+  pageLines(37, [3.3, 16.4, 29.8], 'rgba(110,92,64,0.12)', 0.7),
+  'linear-gradient(var(--pg-dir), #f3ecdc, #ece4d1)',
+].join(', ');
 
 const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest = 0 }: {
   book: Book; width?: number; innerRef?: React.Ref<HTMLDivElement>; tilt: Tilt; noShadow?: boolean;

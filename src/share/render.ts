@@ -1038,6 +1038,20 @@ function drawPageEdge(c: CanvasRenderingContext2D, bx: number, by: number, bw: n
     c.fillStyle = g;
     c.beginPath(); c.moveTo(bx + bw, y0); c.lineTo(bx + bw + t, y0 - t * 0.35); c.lineTo(bx + bw + t, y1 - t * 0.35); c.lineTo(bx + bw, y1); c.closePath(); c.fill();
   }
+  // Very faint page lines, unevenly spaced, only where the edge is wide
+  // enough for them to read as pages rather than noise.
+  if (t >= 4) {
+    c.clip();
+    c.strokeStyle = 'rgba(110,92,64,0.13)'; c.lineWidth = 0.6;
+    let seed = Math.round(bx * 7 + by * 13) % 997 + 1;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    c.beginPath();
+    for (let d = 0.8 + rnd() * 1.2; d < t - 0.6; d += 0.9 + rnd() * 1.8) {
+      if (lean) { c.moveTo(bx, by - d); c.lineTo(bx + bw, by - d); }
+      else { c.moveTo(bx + bw + d, by - t); c.lineTo(bx + bw + d, by + bh); }
+    }
+    c.stroke();
+  }
   c.restore();
 }
 
