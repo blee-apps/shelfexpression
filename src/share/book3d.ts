@@ -3,6 +3,8 @@
 // vertical strips, each scaled for its distance, which gives true
 // perspective without WebGL. The book turns about its own vertical center.
 
+import { faceWearNow, type FaceWear, type Wear } from '../wear';
+
 const SANS = 'Manrope, "Helvetica Neue", Arial, sans-serif';
 
 // Same thickness as the open book on the site: 0.2 cm of covers plus
@@ -29,7 +31,7 @@ const inkFor = (rgb: string) => {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? 'rgba(20,20,20,0.85)' : 'rgba(255,255,255,0.9)';
 };
 
-function makeFaces(img: HTMLImageElement, title: string, author: string, w: number, h: number, d: number): Faces {
+function makeFaces(img: HTMLImageElement, title: string, author: string, w: number, h: number, d: number, wear?: FaceWear | null): Faces {
   const color = spineColor(img);
   const S = 2; // draw faces at twice size so strips stay sharp
   // Spine: title then author, reading top to bottom, shrunk to fit.
@@ -55,6 +57,8 @@ function makeFaces(img: HTMLImageElement, title: string, author: string, w: numb
   s.font = `600 ${size}px ${SANS}`; s.fillText(title, x0, 0);
   if (author) { s.globalAlpha = 0.75; s.font = `400 ${size}px ${SANS}`; s.fillText(author, x0 + (tw + gap) * k, 0); }
   s.restore();
+  // Spine wear: creases down its length, scuffed ends (as on the site).
+  if (wear?.spine) { s.globalAlpha = wear.strength; s.drawImage(wear.spine, 0, 0, spine.width, spine.height); s.globalAlpha = 1; }
   // Back: a darker shade of the spine, with a small white barcode panel.
   const back = document.createElement('canvas');
   back.width = Math.round(w * S); back.height = Math.round(h * S);
@@ -66,7 +70,24 @@ function makeFaces(img: HTMLImageElement, title: string, author: string, w: numb
   b.fillStyle = '#111';
   let seed = title.length * 31 + 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // Back wear: the cover's own, mirrored, so its creases run along the spine
+  // (on the right as you look at the back) and its worn corners sit at the
+  // fore edge. Drawn under the barcode sticker, like the site.
+  if (wear?.overlay || wear?.mask) {
+    b.save(); b.translate(back.width, 0); b.scale(-1, 1);
+    b.globalCompositeOperation = 'saturation'; b.globalAlpha = wear.fade; b.fillStyle = '#808080'; b.fillRect(0, 0, back.width, back.height);
+    b.globalCompositeOperation = 'source-over';
+    if (wear.overlay) { b.globalAlpha = wear.strength; b.drawImage(wear.overlay, 0, 0, back.width, back.height); }
+    b.restore();
+    b.fillStyle = '#fff'; b.fillRect(bx, by, bw, bh);
+    b.fillStyle = '#111';
+  }
   for (let x = bx + bw * 0.06; x < bx + bw * 0.94;) { const lw = 1 + Math.floor(rnd() * 3) * S; if (rnd() > 0.45) b.fillRect(x, by + bh * 0.1, lw, bh * 0.66); x += lw + S; }
+  if (wear?.mask) {
+    b.save(); b.translate(back.width, 0); b.scale(-1, 1);
+    b.globalCompositeOperation = 'destination-in'; b.drawImage(wear.mask, 0, 0, back.width, back.height);
+    b.restore();
+  }
   // Fore edge: cream pages with faint, unevenly spaced lines.
   const pages = document.createElement('canvas');
   pages.width = Math.max(4, Math.round(d * S)); pages.height = 8;
@@ -83,11 +104,14 @@ function makeFaces(img: HTMLImageElement, title: string, author: string, w: numb
 // turns the spine toward the viewer). (x, y, w, h) is where the flat cover
 // would sit; the book turns about that box's vertical center line.
 export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number,
-  deg: number, opts: { pages?: number; title?: string; author?: string; shadow?: number } = {}) {
+  deg: number, opts: { pages?: number; title?: string; author?: string; shadow?: number; wear?: Wear } = {}) {
   const d = Math.max(4, w * depthRatio(opts.pages));
-  const key = `${Math.round(w)}|${Math.round(h)}|${Math.round(d)}|${opts.title}`;
+  // The spine and back take the book's wear once it's ready (until then, plain).
+  const fw = opts.wear && opts.wear !== 'off' && img.naturalWidth
+    ? faceWearNow(opts.title || '', opts.author || '', img.naturalWidth / img.naturalHeight, opts.wear) : null;
+  const key = `${Math.round(w)}|${Math.round(h)}|${Math.round(d)}|${opts.title}|${fw ? opts.wear : 'plain'}`;
   let m = faceCache.get(img); if (!m) faceCache.set(img, m = new Map());
-  let f = m.get(key); if (!f) m.set(key, f = makeFaces(img, opts.title || '', opts.author || '', w, h, d));
+  let f = m.get(key); if (!f) m.set(key, f = makeFaces(img, opts.title || '', opts.author || '', w, h, d, fw));
 
   const th = (deg * Math.PI) / 180, cos = Math.cos(th), sin = Math.sin(th);
   const D = h * 3.2;                 // camera distance: a gentle perspective

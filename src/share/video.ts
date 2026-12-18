@@ -4,14 +4,15 @@
 import { Output, Mp4OutputFormat, BufferTarget, CanvasSource, canEncodeVideo } from 'mediabunny';
 import { renderFeatureBase, SIZES, type ShareBook, type ShareOptions } from './render';
 import { drawBook3D, TWIRL } from './book3d';
+import { loadFaceWear } from '../wear';
 
 const FPS = 30;
 
 // Draws frame t (seconds) of a feature video onto ctx, from the slide drawn
 // once without its book.
-export function videoFrame(ctx: CanvasRenderingContext2D, base: HTMLCanvasElement, spot: { x: number; y: number; w: number; h: number; shadow: number }, book: ShareBook, t: number) {
+export function videoFrame(ctx: CanvasRenderingContext2D, base: HTMLCanvasElement, spot: { x: number; y: number; w: number; h: number; shadow: number }, book: ShareBook, t: number, o: ShareOptions) {
   ctx.drawImage(base, 0, 0);
-  if (book.img) drawBook3D(ctx, book.img, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, shadow: spot.shadow });
+  if (book.img) drawBook3D(ctx, book.img, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, shadow: spot.shadow, wear: o.wear });
 }
 
 export async function canMakeVideo(o: ShareOptions, codec: 'avc' | 'vp9' = 'avc') {
@@ -25,6 +26,8 @@ export async function makeFeatureVideo(book: ShareBook, o: ShareOptions, tint: [
   const base = document.createElement('canvas');
   const spot = renderFeatureBase(base, book, o, tint);
   if (!spot || !book.img) throw new Error('No cover to turn.');
+  // The spine and back wear must be ready before the first frame.
+  if (o.wear !== 'off' && book.img.naturalWidth) await loadFaceWear(book.title, book.author, book.img.naturalWidth / book.img.naturalHeight, o.wear);
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext('2d')!;
@@ -40,7 +43,7 @@ export async function makeFeatureVideo(book: ShareBook, o: ShareOptions, tint: [
   await output.start();
   const n = Math.round(TWIRL.seconds * FPS);
   for (let i = 0; i < n; i++) {
-    videoFrame(ctx, base, spot, book, i / FPS);
+    videoFrame(ctx, base, spot, book, i / FPS, o);
     await source.add(i / FPS, 1 / FPS);
     if (i % 10 === 0) { onProgress(i / n); await new Promise(r => setTimeout(r, 0)); }
   }

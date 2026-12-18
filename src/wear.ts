@@ -254,3 +254,38 @@ export function spineWear(title: string, author: string, wear: Wear = 'heavy'): 
   }
   return p;
 }
+
+// --- Share video: the turning book's spine and back ----------------------------
+
+// The pieces a turning book in a share video needs, as loaded images: the
+// cover's wear (overlay and corner mask, for the back, mirrored) and the
+// spine's. Kept once ready, so each video frame can draw them at once.
+export type FaceWear = { overlay: HTMLImageElement | null; mask: HTMLImageElement | null; spine: HTMLImageElement | null; strength: number; fade: number };
+const faceWear = new Map<string, FaceWear | null>();
+const faceWearP = new Map<string, Promise<FaceWear | null>>();
+const fwKey = (title: string, author: string, aspect: number, wear: Wear) => `${title.toLowerCase()}|${author.toLowerCase()}|${aspect.toFixed(3)}|${wear}`;
+export function faceWearNow(title: string, author: string, aspect: number, wear: Wear): FaceWear | null | undefined {
+  if (wear === 'off') return null;
+  const k = fwKey(title, author, aspect, wear);
+  if (!faceWear.has(k)) void loadFaceWear(title, author, aspect, wear);
+  return faceWear.get(k);
+}
+export function loadFaceWear(title: string, author: string, aspect: number, wear: Wear): Promise<FaceWear | null> {
+  const lv = wearLevel(wear);
+  if (!lv) return Promise.resolve(null);
+  const k = fwKey(title, author, aspect, wear);
+  let p = faceWearP.get(k);
+  if (!p) {
+    p = (async () => {
+      const [art, spineUrl] = await Promise.all([wearArt(title, author, aspect, wear), spineWear(title, author, wear)]);
+      const [overlay, mask, spine] = await Promise.all([
+        art ? loadImg(art.overlay) : null, art ? loadImg(art.mask) : null, spineUrl ? loadImg(spineUrl) : null,
+      ]);
+      const f: FaceWear = { overlay, mask, spine, strength: lv.strength, fade: lv.fade };
+      faceWear.set(k, f);
+      return f;
+    })().catch(() => { faceWear.set(k, null); return null; });
+    faceWearP.set(k, p);
+  }
+  return p;
+}
