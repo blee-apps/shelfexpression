@@ -2159,8 +2159,10 @@ export default function App() {
           </div>
         </div>
 
-        <footer className="pb-8 md:pb-10 text-sm text-gray-500 dark:text-neutral-500">
-          Powered by{' '}
+        {/* Billy and Athenaeum cabinets stand a little below the books' area, so the line clears them. */}
+        <footer className="relative pb-8 md:pb-10 text-sm text-gray-500 dark:text-neutral-500"
+          style={SHELF_STYLE === 'billy' ? { marginTop: 'clamp(42px, 6vw, 80px)' } : SHELF_STYLE === 'athenaeum' ? { marginTop: 'clamp(46px, 7vw, 92px)' } : undefined}>
+          Made with{' '}
           <a href="https://github.com/blee-apps/shelfexpression" target="_blank" rel="noreferrer"
             className="text-gray-700 dark:text-neutral-300 underline underline-offset-4 decoration-gray-300 dark:decoration-neutral-600 hover:text-gray-900 dark:hover:text-neutral-100 hover:decoration-current transition-colors">
             Shelf Expression
