@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
 import { X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
-import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating, normLinkUrl, linkLabelOf } from './src/books';
+import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating, normLinkUrl, linkLabelOf, backTextOf } from './src/books';
 import { wearArt, wearLevel, spineWear, type WearArt } from './src/wear';
 import { layoutBlurb, BLURB_FONT } from './src/blurb';
 import { decorDefOf, BOOK_ASPECT, DecorDef } from './src/decor';
@@ -527,7 +527,7 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
           ...(backWear ? { WebkitMaskImage: `url(${backWear.mask})`, maskImage: `url(${backWear.mask})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : {}) }}>
           {/* The blurb sits under the wear, so creases cross the type */}
           <div style={{ position: 'absolute', inset: 0, transform: 'scaleX(-1)' }}>
-            <BackBlurb text={book.synopsis} w={width ?? 0} h={(width ?? 0) / aspect} ink={backInk(spine)} />
+            <BackBlurb text={backTextOf(book)} w={width ?? 0} h={(width ?? 0) / aspect} ink={backInk(spine)} />
           </div>
           {backWear && <WearLayers art={backWear} />}
         </div>

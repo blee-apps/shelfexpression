@@ -192,7 +192,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const coverOf = (b: Book) => (opts.wear !== 'off' && !isDecor(b) && worn.get(`${b.id}|${opts.wear}`)) || imgs.get(b.id) || null;
 
   const shareBooks: ShareBook[] = order.map(b => ({
-    title: b.title, author: b.author, year: b.year, synopsis: b.synopsis, rating: normRating(b.rating), pages: b.pages, img: coverOf(b),
+    title: b.title, author: b.author, year: b.year, synopsis: b.synopsis, blurb: b.blurb, rating: normRating(b.rating), pages: b.pages, img: coverOf(b),
     decor: decorHeight(b),
   }));
   // The ratings switch only shows when some book has a rating.
@@ -267,7 +267,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       return;
     }
     const prev = lastDrawn.current;
-    const same = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => x.img === b[i].img && x.title === b[i].title && x.author === b[i].author && x.year === b[i].year && x.synopsis === b[i].synopsis && x.rating === b[i].rating && x.pages === b[i].pages);
+    const same = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => x.img === b[i].img && x.title === b[i].title && x.author === b[i].author && x.year === b[i].year && x.synopsis === b[i].synopsis && x.blurb === b[i].blurb && x.rating === b[i].rating && x.pages === b[i].pages);
     // Nothing that shows has changed (a re-render): leave the canvas, and any
     // glide in progress, alone.
     if (prev && JSON.stringify(prev.opts) === JSON.stringify(next) && prev.tint === String(tint) && same(prev.books, shareBooks)) return;
@@ -312,7 +312,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       if (f !== last) {
         last = f;
         ctx.drawImage(base, 0, 0);
-        drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, synopsis: book.synopsis, shadow: spot.shadow, wear: opts.wear });
+        drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, synopsis: book.blurb === false ? '' : book.synopsis, shadow: spot.shadow, wear: opts.wear });
       }
       raf = requestAnimationFrame(tick);
     };
