@@ -1024,15 +1024,15 @@ function drawPageEdge(c: CanvasRenderingContext2D, bx: number, by: number, bw: n
   const t = Math.max(1.5, pageDepth(bw, pages) * (lean ? 0.2 : 0.16));
   c.save();
   if (lean) {
-    // Page tops: a strip above the cover, tucked in from both ends.
-    const x0 = bx + bw * 0.01, x1 = bx + bw * 0.985;
+    // Page tops: a strip above the cover.
+    const x0 = bx, x1 = bx + bw;  // flush: a paperback
     const g = c.createLinearGradient(0, by - t, 0, by);
     g.addColorStop(0, '#ddd4bf'); g.addColorStop(1, '#f2ebdb');
     c.fillStyle = g;
     c.beginPath(); c.moveTo(x0 + t * 0.4, by - t); c.lineTo(x1 - t * 0.2, by - t); c.lineTo(x1, by); c.lineTo(x0, by); c.closePath(); c.fill();
   } else {
     // Fore edge: a sliver down the right, a touch shaded, turned from the light.
-    const y0 = by + bh * 0.006, y1 = by + bh * 0.994;
+    const y0 = by, y1 = by + bh;  // flush: a paperback
     const g = c.createLinearGradient(bx + bw, 0, bx + bw + t, 0);
     g.addColorStop(0, '#e6dec9'); g.addColorStop(1, '#cfc6b0');
     c.fillStyle = g;

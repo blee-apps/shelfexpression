@@ -399,7 +399,8 @@ const SpineText = ({ book, depth, ink }: { book: Book; depth: number; ink: strin
   );
 };
 
-// Page edges: cream, with very faint fine lines spaced unevenly, the way
+// Page edges: cream, flush with the covers (a paperback, not a hardcover's
+// overhanging boards), with very faint fine lines spaced unevenly, the way
 // pages bunch. Two repeating layers with different periods (23px and 37px)
 // so the pattern doesn't visibly repeat; the second adds a few slightly
 // darker gaps where sections meet.
@@ -430,11 +431,11 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
         <SpineText book={book} depth={depth} ink={inkFor(spine)} />
       </div>
       {/* Page edges: fore edge, top and bottom */}
-      <div aria-hidden style={{ ...face, left: '100%', top: '1%', width: depth, height: '98%', background: PAGES_BG,
+      <div aria-hidden style={{ ...face, left: '100%', top: 0, width: depth, height: '100%', background: PAGES_BG,
         ['--pg-dir' as string]: '90deg', transformOrigin: 'left center', transform: 'rotateY(90deg)' } as React.CSSProperties} />
-      <div aria-hidden style={{ ...face, left: 0, top: -depth, width: '99%', height: depth, background: PAGES_BG,
+      <div aria-hidden style={{ ...face, left: 0, top: -depth, width: '100%', height: depth, background: PAGES_BG,
         ['--pg-dir' as string]: '0deg', transformOrigin: 'bottom center', transform: 'rotateX(90deg)' } as React.CSSProperties} />
-      <div aria-hidden style={{ ...face, left: 0, top: '100%', width: '99%', height: depth, background: PAGES_BG,
+      <div aria-hidden style={{ ...face, left: 0, top: '100%', width: '100%', height: depth, background: PAGES_BG,
         ['--pg-dir' as string]: '0deg', transformOrigin: 'top center', transform: 'rotateX(-90deg)' } as React.CSSProperties} />
       {/* Back cover: a darker shade of the spine, with the ISBN's barcode */}
       <div aria-hidden style={{ ...face, inset: 0, background: `color-mix(in srgb, ${spine} 72%, black)`, borderRadius: 2,
