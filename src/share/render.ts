@@ -1,5 +1,4 @@
 import { BOOK_ASPECT } from '../decor';
-import { drawBook3D } from './book3d';
 // Draws the share images: Instagram-ready pictures of books you pick.
 // Everything is drawn on a canvas at full size (1080 px wide).
 
@@ -536,10 +535,17 @@ function drawContours(ctx: CanvasRenderingContext2D, img: HTMLImageElement, p: P
   ctx.restore();
 }
 
-// Video loops: when set, the feature slide's book is drawn turned this many
-// degrees (see book3d.ts). null = the usual flat cover.
-let featureAngle: number | null = null;
-export const setFeatureAngle = (deg: number | null) => { featureAngle = deg; };
+// Video: a feature slide drawn without its book, so each frame only redraws
+// the turning book over it (see video.ts). Records where the cover would be.
+export type FeatureSpot = { x: number; y: number; w: number; h: number; shadow: number };
+let featureHide = false;
+let featureSpot: FeatureSpot | null = null;
+export function renderFeatureBase(canvas: HTMLCanvasElement, book: ShareBook, o: ShareOptions, tint: [number, number, number] | null): FeatureSpot | null {
+  featureHide = true; featureSpot = null;
+  try { renderShare(canvas, [book], { ...o, layout: 'feature' }, tint); }
+  finally { featureHide = false; }
+  return featureSpot;
+}
 
 export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: ShareOptions, tint: [number, number, number] | null) {
   const { w: W, h: H } = SIZES[o.size];
@@ -1479,7 +1485,7 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
   const y0 = box.y + (box.h - blockH) / 2;
   const cx = left ? box.x : box.x + (box.w - cw) / 2;
   if (book.decor) drawDecor(ctx, book, cx, y0, cw, coverH, p, false);
-  else if (featureAngle !== null && book.img) drawBook3D(ctx, book.img, cx, y0, cw, coverH, featureAngle, { pages: book.pages, title: book.title, author: book.author, shadow: p.shadow });
+  else if (featureHide && book.img) featureSpot = { x: cx, y: y0, w: cw, h: coverH, shadow: p.shadow };
   else drawCover(ctx, book.img, cx, y0, cw, coverH, p);
   drawText(t, left ? box.x : W / 2, y0 + coverH + 64, left ? 'left' : 'center');
 }

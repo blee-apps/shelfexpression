@@ -156,27 +156,13 @@ export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement,
   ctx.restore();
 }
 
-// Video motions. Instagram doesn't loop video posts, so each runs several
-// turns over a longer clip, starting and ending with the cover facing
-// forward (the first frame is the thumbnail). Each returns the book's angle
-// in degrees at time t (seconds).
-export type Motion = 'twirl' | 'turn';
+// The video motion: a full turn every 5 s, still in between, three turns
+// in 15 s (still 1.5 s, turn 1.6 s, still 1.9 s). Instagram doesn't loop
+// video posts, so it starts and ends with the cover facing forward, and the
+// first frame makes a clean thumbnail. A continuously turning version was
+// tried and dropped: it pulls the eye away from the text below.
 const easeInOut = (u: number) => u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
-export const MOTIONS: Record<Motion, { seconds: number; angle: (t: number) => number; label: string }> = {
-  // Minimal motion: a full turn every 5 s, still in between. 15 s, three
-  // turns: still 1.5 s, turn 1.6 s, still 1.9 s.
-  twirl: {
-    seconds: 15, label: 'Twirl',
-    angle: t => 360 * easeInOut(Math.min(1, Math.max(0, ((t % 5) - 1.5) / 1.6))),
-  },
-  // Continuous motion: always turning, slow while the cover faces you and
-  // quicker through the spine and back (0.2x and 1.8x the average speed).
-  // 18 s, three turns of 6 s.
-  turn: {
-    seconds: 18, label: 'Turn',
-    angle: t => {
-      const u = (t % 6) / 6, k = 0.8;
-      return 360 * (u - (k / (2 * Math.PI)) * Math.sin(2 * Math.PI * u));
-    },
-  },
+export const TWIRL = {
+  seconds: 15,
+  angle: (t: number) => 360 * easeInOut(Math.min(1, Math.max(0, ((t % 5) - 1.5) / 1.6))),
 };

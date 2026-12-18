@@ -1,0 +1,52 @@
+// Feature slide videos for Share Studio: the book twirls (see book3d.ts),
+// encoded on the device as an H.264 MP4 with WebCodecs and Mediabunny.
+// Nothing is uploaded. Loaded only when a video is made.
+import { Output, Mp4OutputFormat, BufferTarget, CanvasSource, canEncodeVideo } from 'mediabunny';
+import { renderFeatureBase, SIZES, type ShareBook, type ShareOptions } from './render';
+import { drawBook3D, TWIRL } from './book3d';
+
+const FPS = 30;
+
+// Draws frame t (seconds) of a feature video onto ctx, from the slide drawn
+// once without its book.
+export function videoFrame(ctx: CanvasRenderingContext2D, base: HTMLCanvasElement, spot: { x: number; y: number; w: number; h: number; shadow: number }, book: ShareBook, t: number) {
+  ctx.drawImage(base, 0, 0);
+  if (book.img) drawBook3D(ctx, book.img, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, shadow: spot.shadow });
+}
+
+export async function canMakeVideo(o: ShareOptions, codec: 'avc' | 'vp9' = 'avc') {
+  const { w, h } = SIZES[o.size];
+  try { return typeof VideoEncoder !== 'undefined' && await canEncodeVideo(codec, { width: w, height: h }); }
+  catch { return false; }
+}
+
+export async function makeFeatureVideo(book: ShareBook, o: ShareOptions, tint: [number, number, number] | null, onProgress: (f: number) => void, codec: 'avc' | 'vp9' = 'avc'): Promise<Blob> {
+  const { w, h } = SIZES[o.size];
+  const base = document.createElement('canvas');
+  const spot = renderFeatureBase(base, book, o, tint);
+  if (!spot || !book.img) throw new Error('No cover to turn.');
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
+  // About 10 Mbps: a still cover with fine type needs it, or the back
+  // ghosts the cover as it turns.
+  // Safari's H.264 encoder has been seen to stall silently at 1080p in the
+  // default 'quality' mode, so Safari uses 'realtime'. Elsewhere 'quality'
+  // keeps the turning frames clean.
+  const safari = /^((?!chrome|chromium|crios|android).)*safari/i.test(navigator.userAgent);
+  const source = new CanvasSource(canvas, { codec, bitrate: 10_000_000, latencyMode: safari ? 'realtime' : 'quality', keyFrameInterval: 2 });
+  output.addVideoTrack(source, { frameRate: FPS });
+  await output.start();
+  const n = Math.round(TWIRL.seconds * FPS);
+  for (let i = 0; i < n; i++) {
+    videoFrame(ctx, base, spot, book, i / FPS);
+    await source.add(i / FPS, 1 / FPS);
+    if (i % 10 === 0) { onProgress(i / n); await new Promise(r => setTimeout(r, 0)); }
+  }
+  await output.finalize();
+  onProgress(1);
+  return new Blob([output.target.buffer!], { type: 'video/mp4' });
+}
+
+export const VIDEO_SECONDS = TWIRL.seconds;

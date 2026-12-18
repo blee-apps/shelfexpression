@@ -6,6 +6,8 @@ import { zipSync } from 'fflate';
 import { isDecor, normRating, WEAR, shelfLabel, type Book } from '../books';
 import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
 import { decorDefOf } from '../decor';
+import { renderFeatureBase } from './render';
+import { drawBook3D, TWIRL } from './book3d';
 import { renderShare, morphShare, coverColor, setSharePhoto, hasSharePhoto, panPhoto, SIZES, DEFAULT_OPTIONS, ShareOptions, ShareBook, ShareLayout, ShareBg, ShareSize } from './render';
 import AddForShare, { isTemp } from './AddForShare';
 
@@ -86,6 +88,10 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   });
   const [slide, setSlide] = useState(0);
   const [exporting, setExporting] = useState(false);
+  // Feature video: the book twirls. Made on this device; ready to share once made.
+  const [video, setVideo] = useState(false);
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoProgress, setVideoProgress] = useState<number | null>(null);
   const [outputs, setOutputs] = useState<{ file: File; url: string }[] | null>(null);
   const [opts, setOpts] = useState<ShareOptions>(loadOptions);
   const [imgs, setImgs] = useState<Map<string, HTMLImageElement | null>>(new Map());
@@ -206,6 +212,9 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const slideCount = featureSet ? features.length : carouselOn ? 1 + features.length : 1;
   const current = Math.min(slide, slideCount - 1);
   const photoOn = photoOK && opts.bg === 'photo' && current === 0 && hasSharePhoto();
+  // Video: a single feature with a cover.
+  const videoOK = layout === 'feature' && single && !!order[0] && !isDecor(order[0]) && !!coverOf(order[0]);
+  const videoOn = video && videoOK;
 
   // Swiping the preview moves between slides, like the arrows below it. Not
   // while your own photo is the background, where dragging moves the photo.
@@ -280,6 +289,69 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy, fontsReady, order, opts, footer, imgs, worn, tintImg, current, carouselOn, carousel]);
   useEffect(() => () => stopMorph.current?.(), []);
+
+  // A made video goes stale when anything on the slide changes.
+  useEffect(() => { setVideoFile(null); }, [videoOn, order, opts, footer, imgs, worn, tintImg]);
+  // The preview plays the twirl while Video is on: the slide is drawn once
+  // without its book, then each frame draws only the turning book over it.
+  useEffect(() => {
+    if (!videoOn || busy || !fontsReady || !canvasRef.current) return;
+    const canvas = canvasRef.current;
+    const book = shareBooks[0];
+    const tint = opts.bg === 'cover' ? coverColor(tintImg) : null;
+    const base = document.createElement('canvas');
+    const spot = renderFeatureBase(base, book, { ...opts, layout, footer }, tint);
+    if (!spot || !book.img) return;
+    stopMorph.current?.(); stopMorph.current = null;
+    const ctx = canvas.getContext('2d')!;
+    const t0 = performance.now();
+    let raf = 0, last = -1;
+    const tick = (now: number) => {
+      const t = ((now - t0) / 1000) % TWIRL.seconds;
+      const f = Math.floor(t * 30);
+      if (f !== last) {
+        last = f;
+        ctx.drawImage(base, 0, 0);
+        drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, shadow: spot.shadow });
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      // Back to the still slide.
+      lastDrawn.current = null;
+      renderShare(canvas, shareBooks, { ...opts, layout, footer }, tint);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoOn, busy, fontsReady, order, opts, footer, imgs, worn, tintImg]);
+
+  // Makes the MP4 on this device. Sharing needs a fresh tap (the share sheet
+  // won't open long after one), so the button then becomes Share video.
+  const makeVideo = async () => {
+    if (!videoOn || videoProgress !== null) return;
+    setVideoProgress(0);
+    try {
+      const v = await import('./video');
+      const o = { ...opts, layout, footer };
+      if (!(await v.canMakeVideo(o))) { toast('This browser can\u2019t make videos. Try Safari or Chrome.'); return; }
+      const tint = opts.bg === 'cover' ? coverColor(tintImg) : null;
+      const blob = await v.makeFeatureVideo(shareBooks[0], o, tint, f => setVideoProgress(f));
+      setVideoFile(new File([blob], `bookshelf-${opts.size}.mp4`, { type: 'video/mp4' }));
+    } catch (e: any) {
+      toast(`Couldn\u2019t make the video (${e?.message || 'unknown error'}).`);
+    } finally {
+      setVideoProgress(null);
+    }
+  };
+  const shareVideo = async () => {
+    if (!videoFile) return;
+    if (navigator.canShare?.({ files: [videoFile] })) {
+      try { await navigator.share({ files: [videoFile] }); return; }
+      catch (e: any) { if (e?.name === 'AbortError') return; }
+    }
+    downloadFile(videoFile, videoFile.name);
+  };
 
   // What slide i shows: 0 is the main image, then one feature per book.
   function slideAt(i: number): { books: ShareBook[]; opts: ShareOptions; tint: [number, number, number] | null } {
@@ -466,13 +538,20 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
         <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>Share Studio</span>
         <span style={{ fontSize: '0.75rem', color: '#999' }}>{order.length} {order.length === 1 ? 'book' : 'books'}</span>
         <div style={{ flex: 1 }} />
-        {canShareFiles && !carouselOn && <button onClick={download} style={btn(true)} title="Download"><Download size={15} /></button>}
+        {canShareFiles && !carouselOn && !videoOn && <button onClick={download} style={btn(true)} title="Download"><Download size={15} /></button>}
+        {videoOn && (
+          <button onClick={videoFile ? shareVideo : makeVideo} style={{ ...btn(false), ...(busy || videoProgress !== null ? { opacity: 0.6 } : {}) }} disabled={busy || videoProgress !== null}>
+            {videoProgress !== null ? `Making video ${Math.round(videoProgress * 100)}%`
+              : videoFile ? (canShareFiles ? <><Share2 size={14} /> Share video</> : <><Download size={14} /> Save video</>)
+              : 'Make video'}
+          </button>
+        )}
         {canShareFiles && carouselOn && <button onClick={openOutputs} style={{ ...btn(true), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length} title="Save" aria-label="Save images"><Download size={15} /></button>}
-        <button onClick={carouselOn ? (canShareFiles ? shareAllImages : openOutputs) : canShareFiles ? share : download} style={{ ...btn(false), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length}>
+        {!videoOn && <button onClick={carouselOn ? (canShareFiles ? shareAllImages : openOutputs) : canShareFiles ? share : download} style={{ ...btn(false), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length}>
           {carouselOn
             ? (canShareFiles ? <><Share2 size={14} /> Share {slideCount} images</> : <><Download size={14} /> Save {slideCount} images</>)
             : canShareFiles ? <><Share2 size={14} /> Share</> : <><Download size={14} /> Download</>}
-        </button>
+        </button>}
       </div>
 
       <div className="share-body" style={{ flex: 1, overflow: 'auto', display: 'flex', flexWrap: 'wrap', gap: 20, padding: 16, justifyContent: 'center', alignItems: 'flex-start' }}>
@@ -581,6 +660,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               <Toggle label="Show synopsis" checked={opts.synopsis} onChange={v => set('synopsis', v)} />
               {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
               <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />
+              {videoOK && <Toggle label="Video" checked={video} onChange={setVideo} />}
             </Section>
           )}
           {layout === 'grid' && (
