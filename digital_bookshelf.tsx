@@ -285,6 +285,46 @@ const inkFor = (rgb: string) => {
   return (r * 0.299 + g * 0.587 + b * 0.114) > 150 ? 'rgba(20,20,20,0.8)' : 'rgba(255,255,255,0.85)';
 };
 
+// EAN-13 barcode for an ISBN-13, drawn on the back cover as an Easter egg.
+const EAN_L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+const EAN_G = ['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'];
+const EAN_R = ['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100'];
+const EAN_FIRST = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+const eanBits = (code: string) => {
+  const d = code.split('').map(Number);
+  const pat = EAN_FIRST[d[0]];
+  let bits = '101';
+  for (let i = 1; i <= 6; i++) bits += (pat[i - 1] === 'L' ? EAN_L : EAN_G)[d[i]];
+  bits += '01010';
+  for (let i = 7; i <= 12; i++) bits += EAN_R[d[i]];
+  return bits + '101';
+};
+const toIsbn13 = (raw: string) => {
+  const s = (raw || '').replace(/[^0-9Xx]/g, '');
+  if (/^97[89]\d{10}$/.test(s)) return s;
+  if (/^\d{9}[\dXx]$/.test(s)) {
+    const b = '978' + s.slice(0, 9);
+    const sum = b.split('').reduce((t, c, i) => t + Number(c) * (i % 2 ? 3 : 1), 0);
+    return b + ((10 - (sum % 10)) % 10);
+  }
+  return null;
+};
+const Barcode = ({ isbn }: { isbn: string }) => {
+  const code = toIsbn13(isbn);
+  if (!code) return null;
+  const bits = eanBits(code);
+  const guard = (i: number) => i < 3 || (i >= 45 && i < 50) || i >= 92;
+  return (
+    <div style={{ position: 'absolute', right: '8%', bottom: '5%', width: '34%', background: '#fff', padding: '3% 3% 1.5%', borderRadius: 1 }}>
+      <svg viewBox="0 0 95 34" preserveAspectRatio="none" style={{ display: 'block', width: '100%', height: 'auto' }}>
+        {bits.split('').map((b, i) => b === '1'
+          ? <rect key={i} x={i} y={0} width={1} height={guard(i) ? 34 : 29} fill="#111" /> : null)}
+      </svg>
+      <div style={{ font: '500 7px/1.2 Manrope, system-ui, sans-serif', letterSpacing: '0.12em', color: '#111', textAlign: 'center', marginTop: 1 }}>{code}</div>
+    </div>
+  );
+};
+
 const PAGES_BG = 'repeating-linear-gradient(var(--pg-dir), #f1ead9 0 1px, #e4dcc8 1px 2px)';
 
 const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs }: {
@@ -312,9 +352,11 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs }: {
         ['--pg-dir' as string]: '0deg', transformOrigin: 'bottom center', transform: 'rotateX(90deg)' } as React.CSSProperties} />
       <div aria-hidden style={{ ...face, left: 0, top: '100%', width: '99%', height: depth, background: PAGES_BG,
         ['--pg-dir' as string]: '0deg', transformOrigin: 'top center', transform: 'rotateX(-90deg)' } as React.CSSProperties} />
-      {/* Back cover */}
-      <div aria-hidden style={{ ...face, inset: 0, background: spine, borderRadius: 2,
-        transform: `translateZ(${-depth}px) rotateY(180deg)` }} />
+      {/* Back cover: a darker shade of the spine, with the ISBN's barcode */}
+      <div aria-hidden style={{ ...face, inset: 0, background: `color-mix(in srgb, ${spine} 72%, black)`, borderRadius: 2,
+        transform: `translateZ(${-depth}px) rotateY(180deg)` }}>
+        <Barcode isbn={book.isbn} />
+      </div>
       {/* While it flies from or back to the shelf, its shadow eases to or from the
           shelf's own resting shadow, so there's nothing to swap when it lands. */}
       <div className={`flyer-cover absolute inset-0 rounded-xs overflow-hidden ${onShelf ? (USE_VITSOE_SHELF ? 'on-shelf-vitsoe' : 'on-shelf-minimal') : ''}`}
@@ -1115,18 +1157,29 @@ export default function App() {
   // Flying open or back to the shelf, the book turns a little on the way, so
   // you catch its spine for a moment.
   const prevAnimRef = useRef(animState);
-  const spinCountRef = useRef(0);
+  const lastOpenRef = useRef<'spin' | 'rock' | 'turn' | ''>('');
   useEffect(() => {
     const prev = prevAnimRef.current;
     prevAnimRef.current = animState;
     const el = book3dRef.current;
     if (!el?.animate) return;
     if (animState === 'open' && prev === 'opening') {
-      // Now and then (the first open, then every third) the book makes a full
-      // turn as it lands, showing its spine, back and page edges.
-      const spin = spinCountRef.current++ % 3 === 0;
-      if (spin) el.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(360deg)' }],
+      // A few ways to arrive, picked at random (never a spin twice running):
+      // the usual small turn, a rock as it lands that overshoots and settles,
+      // or now and then a full spin. Each gives a glimpse of the book's depth.
+      const r = Math.random();
+      const kind = r < 0.2 && lastOpenRef.current !== 'spin' ? 'spin' : r < 0.6 ? 'rock' : 'turn';
+      lastOpenRef.current = kind;
+      if (kind === 'spin') el.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(360deg)' }],
         { duration: 1100, easing: 'cubic-bezier(0.3, 0.1, 0.2, 1)' });
+      else if (kind === 'rock') el.animate([
+        { transform: 'rotateY(0deg)' },
+        { transform: 'rotateY(-6deg)', offset: 0.3 },
+        { transform: 'rotateY(22deg)', offset: 0.58, easing: 'cubic-bezier(0.3, 0, 0.3, 1)' },
+        { transform: 'rotateY(-7deg)', offset: 0.78 },
+        { transform: 'rotateY(2deg)', offset: 0.91 },
+        { transform: 'rotateY(0deg)' },
+      ], { duration: 1150, easing: 'ease-out' });
       else el.animate([{ transform: tiltCss(NO_TILT) }, { transform: 'rotateY(10deg)', offset: 0.45 }, { transform: tiltCss(NO_TILT) }],
         { duration: MOTION.openMs, easing: 'ease-in-out' });
     } else if (animState === 'closing') {
