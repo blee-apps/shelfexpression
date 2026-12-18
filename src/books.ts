@@ -14,6 +14,10 @@ export interface Book {
   // Page count, for the book's thickness. Optional; books without one get a
   // typical paperback's depth.
   pages?: number;
+  // An extra link shown under the Goodreads link, such as a blog post about
+  // the book. Optional; linkLabel is its text.
+  linkLabel?: string;
+  linkUrl?: string;
   // A decoration (a cactus, a camera…) standing in a slot instead of a book.
   // In books.json it's just { "id", "type": "decor", "decor": "cactus" }.
   // One you uploaded yourself has "decor": "custom" and also carries its
@@ -28,6 +32,16 @@ export interface Book {
 }
 
 export type RawBook = Omit<Book, 'mult'>;
+
+// A link's address made safe to show: adds https:// when it's missing and
+// only allows web links. Empty when there's nothing usable.
+export const normLinkUrl = (url?: string): string => {
+  const t = (url ?? '').trim();
+  if (!t) return '';
+  const u = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t.replace(/^\/+/, '')}`;
+  return /^https?:\/\/[^\s]+\.[^\s]+/i.test(u) ? u : '';
+};
+export const linkLabelOf = (b: { linkLabel?: string }) => (b.linkLabel ?? '').trim() || 'Read more';
 
 // A rating as half stars from 0.5 to 5, or undefined for none. Anything in
 // between (a Goodreads quarter star, say) rounds to the nearest half.

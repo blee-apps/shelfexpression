@@ -3,7 +3,7 @@ import { X, Search, Copy, GripVertical, Upload, RotateCw, ChevronLeft, ChevronRi
 import { coverCache, fetchingSet, aspectRatioCache } from '../digital_bookshelf';
 import { WEAR_OPTIONS, isWear, type Wear } from './wear';
 import { StarPicker } from './Stars';
-import { Book, normRating, SHELF_STYLE, ShelfStyle, SHELF_OPTIONS, NAMED_SHELVES, COLOR_MODE, WEAR, ColorMode, SHARE_FOOTER, SORT_ORDER, SortOrder, isSortOrder, isDecor, decorBook, decorFromRaw, decorEntry } from './books';
+import { Book, normRating, normLinkUrl, SHELF_STYLE, ShelfStyle, SHELF_OPTIONS, NAMED_SHELVES, COLOR_MODE, WEAR, ColorMode, SHARE_FOOTER, SORT_ORDER, SortOrder, isSortOrder, isDecor, decorBook, decorFromRaw, decorEntry } from './books';
 import { DECOR_CATALOGUE, decorById, decorDefOf, customDecor, CUSTOM_DECOR, CUSTOM_HEIGHT, CUSTOM_LABEL, BOOK_ASPECT, DecorDef, PHOTO_FRAME, customMaxHeight } from './decor';
 import { prepareDecorImage, loadPhoto, loadFrame, drawFramed, framedDecor, FramePlace } from './decorUpload';
 import { panFill } from './photoFill';
@@ -162,6 +162,8 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
   const [editPages, setEditPages] = useState('');
   const [editIsbn, setEditIsbn] = useState('');
   const [editGr, setEditGr] = useState('');
+  const [editLinkLabel, setEditLinkLabel] = useState('');
+  const [editLinkUrl, setEditLinkUrl] = useState('');
   const [editSynopsis, setEditSynopsis] = useState('');
   const [editRating, setEditRating] = useState<number | undefined>(undefined);
   const [synopsisOptions, setSynopsisOptions] = useState<string[]>([]);
@@ -362,6 +364,8 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
           coverUrl: b.coverUrl || undefined, coverLocked: b.coverLocked === true || undefined,
           rating: normRating(b.rating),
           pages: Number(b.pages) > 0 ? Math.round(Number(b.pages)) : undefined,
+          linkLabel: typeof b.linkLabel === 'string' && b.linkLabel.trim() ? b.linkLabel.trim() : undefined,
+          linkUrl: normLinkUrl(typeof b.linkUrl === 'string' ? b.linkUrl : '') || undefined,
         })), quiet);
         applyMeta(data);
         return;
@@ -639,6 +643,8 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     setEditPages(book?.pages ? String(book.pages) : '');
     setEditIsbn(book?.isbn || '');
     setEditGr(book?.gr || '');
+    setEditLinkLabel(book?.linkLabel || '');
+    setEditLinkUrl(book?.linkUrl || '');
     setEditSynopsis(book?.synopsis || '');
     setEditRating(normRating(book?.rating));
     setSynopsisOptions([]);
@@ -719,6 +725,8 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         coverLocked: locked || undefined,
         rating: editRating,
         pages: parseInt(editPages, 10) > 0 ? parseInt(editPages, 10) : undefined,
+        linkLabel: normLinkUrl(editLinkUrl) ? editLinkLabel.trim() || undefined : undefined,
+        linkUrl: normLinkUrl(editLinkUrl) || undefined,
       };
       // A new book goes in at the top and pushes the rest down.
       if (isNew) return compact([saved, ...prev]);
@@ -907,6 +915,10 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
       const rating = normRating(book.rating);
       if (rating) entry.rating = rating;
       if (book.pages && book.pages > 0) entry.pages = Math.round(book.pages);
+      if (normLinkUrl(book.linkUrl)) {
+        if (book.linkLabel?.trim()) entry.linkLabel = book.linkLabel.trim();
+        entry.linkUrl = normLinkUrl(book.linkUrl);
+      }
       return entry;
     });
     // useVitsoeShelf stays for older builds; Billy is a Vitsoe-style layout.
@@ -1874,6 +1886,21 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                       target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>Search Goodreads ↗</a></>
                   )}
                 </div>
+              )}
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ flex: 1 }}>
+                  <label style={labelStyle}>Link title</label>
+                  <input value={editLinkLabel} onChange={e => setEditLinkLabel(e.target.value)} style={inputStyle} placeholder="Read more" />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={labelStyle}>Link URL</label>
+                  <input value={editLinkUrl} onChange={e => setEditLinkUrl(e.target.value)} onBlur={() => { const u = normLinkUrl(editLinkUrl); if (u) setEditLinkUrl(u); }}
+                    inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} style={inputStyle} placeholder="https://" />
+                </div>
+              </div>
+              {editLinkUrl.trim() && !normLinkUrl(editLinkUrl) && (
+                <div style={{ fontSize: '0.7rem', color: '#b26a00', marginTop: 4, textAlign: 'right' }}>That doesn\u2019t look like a web address.</div>
               )}
 
               <label style={labelStyle}>
