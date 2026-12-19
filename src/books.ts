@@ -14,10 +14,14 @@ export interface Book {
   // Page count, for the book's thickness. Optional; books without one get a
   // typical paperback's depth.
   pages?: number;
-  // An extra link shown under the Goodreads link, such as a blog post about
-  // the book. Optional; linkLabel is its text.
+  // Up to three extra links shown under the Goodreads link, such as blog
+  // posts about the book. Optional; each label is its link's text.
   linkLabel?: string;
   linkUrl?: string;
+  linkLabel2?: string;
+  linkUrl2?: string;
+  linkLabel3?: string;
+  linkUrl3?: string;
   // false hides the synopsis on the back of the open book (say, when the
   // synopsis is your own review). Missing means shown.
   blurb?: boolean;
@@ -47,6 +51,27 @@ export const normLinkUrl = (url?: string): string => {
 // The text for the back of the book: the synopsis, unless it's switched off.
 export const backTextOf = (b: { synopsis?: string; blurb?: boolean }) => (b.blurb === false ? '' : b.synopsis || '');
 export const linkLabelOf = (b: { linkLabel?: string }) => (b.linkLabel ?? '').trim() || 'Read more';
+
+// A book's extra links, as books.json keeps them: linkLabel/linkUrl, then
+// linkLabel2/linkUrl2 and linkLabel3/linkUrl3.
+export const MAX_LINKS = 3;
+export const LINK_KEYS = [['linkLabel', 'linkUrl'], ['linkLabel2', 'linkUrl2'], ['linkLabel3', 'linkUrl3']] as const;
+export type BookLink = { label: string; url: string };
+type LinkFields = { linkLabel?: string; linkUrl?: string; linkLabel2?: string; linkUrl2?: string; linkLabel3?: string; linkUrl3?: string };
+// The links as typed, in order, blank ones included.
+export const rawLinksOf = (b: Record<string, unknown> | null | undefined): BookLink[] =>
+  LINK_KEYS.map(([l, u]) => ({ label: typeof b?.[l] === 'string' ? (b[l] as string) : '', url: typeof b?.[u] === 'string' ? (b[u] as string) : '' }));
+// The usable links, in order, each with its address made safe.
+export const linksOf = (b: LinkFields | null | undefined): BookLink[] =>
+  rawLinksOf(b as Record<string, unknown>).map(k => ({ label: k.label.trim(), url: normLinkUrl(k.url) })).filter(k => k.url);
+// Back into a book's fields: usable links packed into the first slots,
+// every other slot cleared.
+export const linkFields = (links: BookLink[]): LinkFields => {
+  const ok = links.map(k => ({ label: k.label.trim(), url: normLinkUrl(k.url) })).filter(k => k.url).slice(0, MAX_LINKS);
+  const out: Record<string, string | undefined> = {};
+  LINK_KEYS.forEach(([l, u], i) => { out[l] = ok[i]?.url ? ok[i].label || undefined : undefined; out[u] = ok[i]?.url || undefined; });
+  return out as LinkFields;
+};
 
 // A rating as half stars from 0.5 to 5, or undefined for none. Anything in
 // between (a Goodreads quarter star, say) rounds to the nearest half.

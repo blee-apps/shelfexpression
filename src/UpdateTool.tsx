@@ -3,7 +3,7 @@ import { X, Search, Copy, GripVertical, Upload, RotateCw, ChevronLeft, ChevronRi
 import { coverCache, fetchingSet, aspectRatioCache } from '../digital_bookshelf';
 import { WEAR_OPTIONS, isWear, type Wear } from './wear';
 import { StarPicker } from './Stars';
-import { Book, normRating, normLinkUrl, SHELF_STYLE, ShelfStyle, SHELF_OPTIONS, NAMED_SHELVES, COLOR_MODE, WEAR, ColorMode, SHARE_FOOTER, SORT_ORDER, SortOrder, isSortOrder, isDecor, decorBook, decorFromRaw, decorEntry } from './books';
+import { Book, normRating, normLinkUrl, rawLinksOf, linksOf, linkFields, MAX_LINKS, type BookLink, SHELF_STYLE, ShelfStyle, SHELF_OPTIONS, NAMED_SHELVES, COLOR_MODE, WEAR, ColorMode, SHARE_FOOTER, SORT_ORDER, SortOrder, isSortOrder, isDecor, decorBook, decorFromRaw, decorEntry } from './books';
 import { DECOR_CATALOGUE, decorById, decorDefOf, customDecor, CUSTOM_DECOR, CUSTOM_HEIGHT, CUSTOM_LABEL, BOOK_ASPECT, DecorDef, PHOTO_FRAME, customMaxHeight } from './decor';
 import { prepareDecorImage, loadPhoto, loadFrame, drawFramed, framedDecor, FramePlace } from './decorUpload';
 import { panFill } from './photoFill';
@@ -162,8 +162,9 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
   const [editPages, setEditPages] = useState('');
   const [editIsbn, setEditIsbn] = useState('');
   const [editGr, setEditGr] = useState('');
-  const [editLinkLabel, setEditLinkLabel] = useState('');
-  const [editLinkUrl, setEditLinkUrl] = useState('');
+  // Extra links: one row to start, up to three with the + button.
+  const [editLinks, setEditLinks] = useState<BookLink[]>([{ label: '', url: '' }]);
+  const setLink = (i: number, k: Partial<BookLink>) => setEditLinks(ls => ls.map((l, j) => j === i ? { ...l, ...k } : l));
   const [editBlurb, setEditBlurb] = useState(true);
   const [editSynopsis, setEditSynopsis] = useState('');
   const [editRating, setEditRating] = useState<number | undefined>(undefined);
@@ -365,8 +366,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
           coverUrl: b.coverUrl || undefined, coverLocked: b.coverLocked === true || undefined,
           rating: normRating(b.rating),
           pages: Number(b.pages) > 0 ? Math.round(Number(b.pages)) : undefined,
-          linkLabel: typeof b.linkLabel === 'string' && b.linkLabel.trim() ? b.linkLabel.trim() : undefined,
-          linkUrl: normLinkUrl(typeof b.linkUrl === 'string' ? b.linkUrl : '') || undefined,
+          ...linkFields(rawLinksOf(b)),
           blurb: b.blurb === false ? false : undefined,
         })), quiet);
         applyMeta(data);
@@ -645,8 +645,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     setEditPages(book?.pages ? String(book.pages) : '');
     setEditIsbn(book?.isbn || '');
     setEditGr(book?.gr || '');
-    setEditLinkLabel(book?.linkLabel || '');
-    setEditLinkUrl(book?.linkUrl || '');
+    { const ls = book ? linksOf(book) : []; setEditLinks(ls.length ? ls : [{ label: '', url: '' }]); }
     setEditBlurb(book?.blurb !== false);
     setEditSynopsis(book?.synopsis || '');
     setEditRating(normRating(book?.rating));
@@ -728,8 +727,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         coverLocked: locked || undefined,
         rating: editRating,
         pages: parseInt(editPages, 10) > 0 ? parseInt(editPages, 10) : undefined,
-        linkLabel: normLinkUrl(editLinkUrl) ? editLinkLabel.trim() || undefined : undefined,
-        linkUrl: normLinkUrl(editLinkUrl) || undefined,
+        ...linkFields(editLinks),
         blurb: editBlurb ? undefined : false,
       };
       // A new book goes in at the top and pushes the rest down.
@@ -919,10 +917,11 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
       const rating = normRating(book.rating);
       if (rating) entry.rating = rating;
       if (book.pages && book.pages > 0) entry.pages = Math.round(book.pages);
-      if (normLinkUrl(book.linkUrl)) {
-        if (book.linkLabel?.trim()) entry.linkLabel = book.linkLabel.trim();
-        entry.linkUrl = normLinkUrl(book.linkUrl);
-      }
+      linksOf(book).forEach((link, k) => {
+        const n = k ? String(k + 1) : '';
+        if (link.label) entry[`linkLabel${n}`] = link.label;
+        entry[`linkUrl${n}`] = link.url;
+      });
       if (book.blurb === false) entry.blurb = false;
       return entry;
     });
@@ -1894,19 +1893,30 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
               )}
 
               <div style={{ display: 'flex', gap: 8 }}>
-                <div style={{ flex: 1 }}>
-                  <label style={labelStyle}>Link title</label>
-                  <input value={editLinkLabel} onChange={e => setEditLinkLabel(e.target.value)} style={inputStyle} placeholder="Read more" />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <label style={labelStyle}>Link URL</label>
-                  <input value={editLinkUrl} onChange={e => setEditLinkUrl(e.target.value)} onBlur={() => { const u = normLinkUrl(editLinkUrl); if (u) setEditLinkUrl(u); }}
-                    inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} style={inputStyle} placeholder="https://" />
-                </div>
+                <label style={{ ...labelStyle, flex: 1 }}>Link title</label>
+                <label style={{ ...labelStyle, flex: 1 }}>Link URL</label>
+                <div style={{ width: 36, flexShrink: 0 }} />
               </div>
-              {editLinkUrl.trim() && !normLinkUrl(editLinkUrl) && (
-                <div style={{ fontSize: '0.7rem', color: '#b26a00', marginTop: 4, textAlign: 'right' }}>That doesn\u2019t look like a web address.</div>
-              )}
+              {editLinks.map((link, i) => (
+                <div key={i} style={{ marginTop: i ? 6 : 0 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
+                    <input value={link.label} onChange={e => setLink(i, { label: e.target.value })} style={{ ...inputStyle, flex: 1, minWidth: 0 }} placeholder="Read more" aria-label={`Link ${i + 1} title`} />
+                    <input value={link.url} onChange={e => setLink(i, { url: e.target.value })} onBlur={() => { const u = normLinkUrl(link.url); if (u) setLink(i, { url: u }); }}
+                      inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} style={{ ...inputStyle, flex: 1, minWidth: 0 }} placeholder="https://" aria-label={`Link ${i + 1} URL`} />
+                    {i === 0 ? (
+                      <button type="button" onClick={() => setEditLinks(ls => ls.length < MAX_LINKS ? [...ls, { label: '', url: '' }] : ls)}
+                        disabled={editLinks.length >= MAX_LINKS} aria-label="Add another link" title="Add another link"
+                        style={{ ...linkBtn, opacity: editLinks.length >= MAX_LINKS ? 0.35 : 1, cursor: editLinks.length >= MAX_LINKS ? 'default' : 'pointer' }}><Plus size={15} /></button>
+                    ) : (
+                      <button type="button" onClick={() => setEditLinks(ls => ls.filter((_, j) => j !== i))}
+                        aria-label={`Remove link ${i + 1}`} title="Remove this link" style={linkBtn}><Minus size={15} /></button>
+                    )}
+                  </div>
+                  {link.url.trim() && !normLinkUrl(link.url) && (
+                    <div style={{ fontSize: '0.7rem', color: '#b26a00', marginTop: 4, textAlign: 'right' }}>That doesn’t look like a web address.</div>
+                  )}
+                </div>
+              ))}
 
               <label style={labelStyle}>
                 Cover {coversLoading && <span style={{ fontWeight: 400, color: '#aaa' }}>· finding the sharpest versions…</span>}
@@ -2563,6 +2573,12 @@ const cardStyle: React.CSSProperties = {
   // Icon, text and button stay in one row; the text wraps, the button stays on the right.
   display: 'flex', alignItems: 'center', gap: 12,
   border: '1px solid #eee', borderRadius: 10, padding: '12px 14px', minWidth: 0,
+};
+
+// The + and \u2212 buttons beside the link fields, as tall as the fields.
+const linkBtn: React.CSSProperties = {
+  width: 36, minHeight: 0, padding: 0, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+  border: '1px solid #ddd', borderRadius: 4, background: '#fff', color: '#333', cursor: 'pointer', font: 'inherit',
 };
 
 const inputStyle: React.CSSProperties = {
