@@ -48,8 +48,25 @@ export const normLinkUrl = (url?: string): string => {
   const u = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t.replace(/^\/+/, '')}`;
   return /^https?:\/\/[^\s]+\.[^\s]+/i.test(u) ? u : '';
 };
+// A synopsis may use *italics* and **bold**, and nothing else. The book's
+// page shows them; the back of the book and share images get plain text.
+// An asterisk with a space beside it (a footnote, a rating) stays as it is.
+const STYLED = /\*\*(?=\S)([^*]+?)(?<=\S)\*\*|\*(?=\S)([^*]+?)(?<=\S)\*/g;
+export type TextRun = { text: string; bold?: boolean; italic?: boolean };
+export const styledRuns = (s?: string): TextRun[] => {
+  const t = s ?? '', out: TextRun[] = [];
+  let at = 0;
+  for (const m of t.matchAll(STYLED)) {
+    if (m.index! > at) out.push({ text: t.slice(at, m.index) });
+    out.push(m[1] !== undefined ? { text: m[1], bold: true } : { text: m[2], italic: true });
+    at = m.index! + m[0].length;
+  }
+  if (at < t.length) out.push({ text: t.slice(at) });
+  return out;
+};
+export const plainText = (s?: string) => styledRuns(s).map(r => r.text).join('');
 // The text for the back of the book: the synopsis, unless it's switched off.
-export const backTextOf = (b: { synopsis?: string; blurb?: boolean }) => (b.blurb === false ? '' : b.synopsis || '');
+export const backTextOf = (b: { synopsis?: string; blurb?: boolean }) => (b.blurb === false ? '' : plainText(b.synopsis));
 export const linkLabelOf = (b: { linkLabel?: string }) => (b.linkLabel ?? '').trim() || 'Read more';
 
 // A book's extra links, as books.json keeps them: linkLabel/linkUrl, then

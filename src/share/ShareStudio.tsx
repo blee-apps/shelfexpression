@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X, Share2, Download, GripVertical, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { zipSync } from 'fflate';
-import { isDecor, normRating, WEAR, shelfLabel, type Book } from '../books';
+import { isDecor, normRating, WEAR, shelfLabel, backTextOf, type Book } from '../books';
 import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
 import { decorDefOf } from '../decor';
 import { renderFeatureBase } from './render';
@@ -152,7 +152,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   // Fonts used on the image.
   useEffect(() => {
     Promise.race([
-      Promise.all(['72px "DM Serif Text"', '400 30px Manrope', '500 30px Manrope', '600 30px Manrope', '600 60px Manrope'].map(f => document.fonts.load(f))),
+      Promise.all(['72px "DM Serif Text"', '400 30px "Scoutie Sans Variable"', '500 30px "Scoutie Sans Variable"', '600 30px "Scoutie Sans Variable"', '600 60px "Scoutie Sans Variable"', 'italic 400 30px "Scoutie Sans Variable"'].map(f => document.fonts.load(f))),
       new Promise(r => setTimeout(r, 2500)),
     ]).finally(() => setFontsReady(true));
   }, []);
@@ -312,7 +312,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       if (f !== last) {
         last = f;
         ctx.drawImage(base, 0, 0);
-        drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, synopsis: book.blurb === false ? '' : book.synopsis, shadow: spot.shadow, wear: opts.wear });
+        drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, synopsis: backTextOf(book), shadow: spot.shadow, wear: opts.wear });
       }
       raf = requestAnimationFrame(tick);
     };
@@ -531,7 +531,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   return (
     <div className="share-studio" style={{
       position: 'fixed', inset: 0, zIndex: 10001, background: '#efefef', display: 'flex', flexDirection: 'column',
-      fontFamily: 'Manrope, system-ui, sans-serif', color: '#1a1a1a',
+      fontFamily: '"Scoutie Sans Variable", system-ui, sans-serif', color: '#1a1a1a',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', paddingTop: 'max(10px, env(safe-area-inset-top))', background: '#fff', borderBottom: '1px solid #e5e5e5' }}>
         <button onClick={close} style={btn(true)} aria-label="Back to picking books"><ChevronLeft size={16} /></button>

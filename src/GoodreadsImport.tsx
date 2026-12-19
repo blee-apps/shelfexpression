@@ -225,7 +225,7 @@ export default function GoodreadsImport({ existing, freeSlots, slotCount, gbKey,
   return (
     <div className="gr-import" style={{
       position: 'fixed', inset: 0, zIndex: 10001, background: '#fff', display: 'flex', flexDirection: 'column',
-      fontFamily: 'Manrope, system-ui, sans-serif', color: '#1a1a1a',
+      fontFamily: '"Scoutie Sans Variable", system-ui, sans-serif', color: '#1a1a1a',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', paddingTop: 'max(12px, env(safe-area-inset-top))', borderBottom: '1px solid #eee' }}>
         <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>Import from Goodreads</span>

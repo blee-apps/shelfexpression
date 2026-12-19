@@ -6,7 +6,7 @@
 import { faceWearNow, type FaceWear, type Wear } from '../wear';
 import { layoutBlurb, drawBlurb } from '../blurb';
 
-const SANS = 'Manrope, "Helvetica Neue", Arial, sans-serif';
+const SANS = '"Scoutie Sans Variable", "Helvetica Neue", Arial, sans-serif';
 
 // Same thickness as the open book on the site: 0.2 cm of covers plus
 // 0.05 mm a page, over a 13 cm wide cover. Default 300 pages.

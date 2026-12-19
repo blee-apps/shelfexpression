@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
 import { X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
-import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating, linksOf, backTextOf } from './src/books';
+import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating, linksOf, backTextOf, styledRuns } from './src/books';
 import { wearArt, wearLevel, spineWear, type WearArt } from './src/wear';
 import { layoutBlurb, BLURB_FONT } from './src/blurb';
 import { decorDefOf, BOOK_ASPECT, DecorDef } from './src/decor';
@@ -375,7 +375,7 @@ const Barcode = ({ isbn }: { isbn: string }) => {
         {bits.split('').map((b, i) => b === '1'
           ? <rect key={i} x={i} y={0} width={1} height={guard(i) ? 34 : 29} fill="#111" /> : null)}
         <text x={47.5} y={41} textAnchor="middle" textLength={93} lengthAdjust="spacingAndGlyphs"
-          style={{ font: '500 7.5px Manrope, system-ui, sans-serif' }} fill="#111">{code}</text>
+          style={{ font: '500 7.5px "Scoutie Sans Variable", system-ui, sans-serif' }} fill="#111">{code}</text>
       </svg>
     </div>
   );
@@ -388,7 +388,7 @@ let measureCtx: CanvasRenderingContext2D | null = null;
 const textW = (text: string, size: number, weight: number) => {
   measureCtx ??= document.createElement('canvas').getContext('2d');
   if (!measureCtx) return text.length * size * 0.55;
-  measureCtx.font = `${weight} ${size}px Manrope, system-ui, sans-serif`;
+  measureCtx.font = `${weight} ${size}px "Scoutie Sans Variable", system-ui, sans-serif`;
   return measureCtx.measureText(text).width + text.length * size * 0.04;  // + letter-spacing
 };
 type SpineFit = { size: number; lines: string[]; author: boolean; clip: boolean };
@@ -442,7 +442,7 @@ const SpineText = ({ book, depth, ink }: { book: Book; depth: number; ink: strin
   void fontsReady;
   return (
     <span ref={ref} style={{ writingMode: 'vertical-rl', color: ink,
-      font: `600 ${fit?.size ?? 6}px/1.1 Manrope, system-ui, sans-serif`, letterSpacing: '0.04em', textAlign: 'center',
+      font: `600 ${fit?.size ?? 6}px/1.1 "Scoutie Sans Variable", system-ui, sans-serif`, letterSpacing: '0.04em', textAlign: 'center',
       maxHeight: `${length * 0.88}px`, visibility: fit ? 'visible' : 'hidden',
       display: 'block' }}>
       {fit?.lines.map((line, i) => (
@@ -1611,7 +1611,7 @@ export default function App() {
 
       <style>{`
         .font-serif { font-family: 'DM Serif Text', serif; }
-        .font-sans { font-family: 'Manrope', sans-serif; }
+        .font-sans { font-family: 'Scoutie Sans Variable', sans-serif; }
 
         @media (max-width: 768px) {
           :root {
@@ -2263,7 +2263,7 @@ export default function App() {
               <div className="w-8 h-[2px] bg-gray-900 dark:bg-neutral-100 mb-6" />
 
               <p className="font-sans text-gray-700 dark:text-neutral-300 leading-relaxed text-base md:text-lg mb-8">
-                {selectedBook.synopsis}
+                {styledRuns(selectedBook.synopsis).map((r, i) => r.bold ? <strong key={i} className="font-semibold">{r.text}</strong> : r.italic ? <em key={i}>{r.text}</em> : r.text)}
               </p>
 
               <a
