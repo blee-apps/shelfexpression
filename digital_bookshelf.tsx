@@ -544,14 +544,27 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
       const key = `${a}|${b}|${W}|${H}`;
       if (key === last) return;
       last = key;
-      const m = new DOMMatrix(a === 'none' ? undefined : a).multiply(new DOMMatrix(b === 'none' ? undefined : b));
+      const mc = new DOMMatrix(b === 'none' ? undefined : b);
+      const m = new DOMMatrix(a === 'none' ? undefined : a).multiply(mc);
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const x of [-W / 2, W / 2]) for (const y of [-H / 2, H / 2]) for (const z of [0, -depth]) {
         const q = m.transformPoint(new DOMPoint(x, y, z));
         x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
       }
-      sh.style.left = `${W / 2 + x0}px`; sh.style.top = `${H / 2 + y0}px`;
-      sh.style.width = `${x1 - x0}px`; sh.style.height = `${y1 - y0}px`;
+      // A book lifted toward you (scaled up as it rises, in the drop) doesn't
+      // grow a bigger, darker shadow: the shadow stays the size of the book at
+      // rest and turns fainter and softer the higher it is, then firms up as it
+      // lands. Otherwise the last moment of the landing reads as a swap.
+      const sc = Math.hypot(mc.m11, mc.m12, mc.m13) || 1;
+      const lift = Math.max(0, sc - 1);
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hw = (x1 - x0) / 2 / sc, hh = (y1 - y0) / 2 / sc;
+      sh.style.left = `${W / 2 + cx - hw}px`; sh.style.top = `${H / 2 + cy - hh}px`;
+      sh.style.width = `${hw * 2}px`; sh.style.height = `${hh * 2}px`;
+      const fill = sh.firstElementChild as HTMLElement | null;
+      if (fill) {
+        fill.style.opacity = `${Math.max(0.3, 1 - lift * 3)}`;
+        fill.style.filter = lift > 0.001 ? `blur(${(lift * 50).toFixed(1)}px)` : '';
+      }
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -559,7 +572,7 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
   return (
     <>
     <div ref={shadowRef} aria-hidden className="open-book-shadow"
-      style={{ opacity: flying ? 0 : 1, transition: `opacity ${shadowMs ?? 0}ms ease-in-out` }} />
+      style={{ opacity: flying ? 0 : 1, transition: `opacity ${shadowMs ?? 0}ms ease-in-out` }}><div className="open-book-shadow-fill" /></div>
     {/* Sometimes the open book comes to rest turned a few degrees, not square on. */}
     <div ref={outerRef} className="absolute inset-0" style={{ transformStyle: 'preserve-3d', transform: `rotateY(${rest}deg)`,
       transition: `transform ${rest ? 900 : 420}ms cubic-bezier(0.22, 1, 0.36, 1)` }}>
@@ -1928,7 +1941,8 @@ export default function App() {
         /* Held open, the book's shadow is its own patch (see Book3D), not the cover's. */
         .flyer-cover { box-shadow: 0 20px 40px rgba(0,0,0,0); }
         .open-book-shadow { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none;
-          border-radius: 2px; background: rgba(0,0,0,0.3); filter: blur(20px); translate: 0 20px; }
+          filter: blur(20px); translate: 0 20px; }
+        .open-book-shadow-fill { position: absolute; inset: 0; border-radius: 2px; background: rgba(0,0,0,0.3); }
         /* The same shadows the books have standing on the shelf */
         .flyer-cover.on-shelf-vitsoe { box-shadow: 0 1px 1px rgba(0,0,0,0.18), 3px -2px 10px rgba(0,0,0,0.10); }
         .dark .flyer-cover.on-shelf-vitsoe { box-shadow: 0 1px 1px rgba(0,0,0,0.5), 3px -2px 10px rgba(0,0,0,0.35); }
