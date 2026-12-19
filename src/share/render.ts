@@ -1081,8 +1081,47 @@ function drawPageEdge(c: CanvasRenderingContext2D, bx: number, by: number, bw: n
   c.restore();
 }
 
+// Leaning books (Ledge and Vitsoe), as on the site: backs against the wall,
+// so a thicker book sits a little lower (further forward), and the whole book
+// with its shadows tipped back 12 degrees in perspective about its base.
+const LEAN_DEG = 12, LEAN_PERSP = 6.4;
+const backsOffset = (w: number, pages?: number) =>
+  w * Math.max(-0.02, Math.min(0.07, (pageDepth(w, pages) - pageDepth(w, 300)) / w * 0.2));
+function drawLeaning(c: CanvasRenderingContext2D, bx: number, by: number, bw: number, bh: number, flat: CoverDraw) {
+  const m = c.getTransform(), k = Math.max(1, Math.hypot(m.a, m.b));
+  const pad = Math.ceil(bw * 0.25 + 24);
+  const W = bw + pad * 2, H = bh + pad * 2;
+  const off = document.createElement('canvas');
+  off.width = Math.ceil(W * k); off.height = Math.ceil(H * k);
+  const o = off.getContext('2d')!;
+  o.scale(k, k);
+  flat(o, pad, pad, bw, bh);
+  const a = (LEAN_DEG * Math.PI) / 180, D = bw * LEAN_PERSP, sin = Math.sin(a), cos = Math.cos(a);
+  const base = by + bh, cx = bx + bw / 2;
+  // Height above the base (negative below it) to its place on screen, and back.
+  const sc = (hh: number) => D / (D + hh * sin);
+  const yAt = (hh: number) => base - hh * cos * sc(hh);
+  const hAt = (yd: number) => { const u = base - yd; return (u * D) / (D * cos - u * sin); };
+  // One screen row at a time, so neighbouring rows never overlap (which
+  // shows as lines through the soft shadows).
+  const step = 1 / k;
+  const top = Math.floor(yAt(pad + bh) * k) / k, bot = Math.ceil(yAt(-pad) * k) / k;
+  for (let yd = top; yd < bot; yd += step) {
+    const h0 = hAt(yd), h1 = hAt(yd + step);
+    const s0 = pad + bh - h0, s1 = pad + bh - h1;
+    if (s1 <= 0 || s0 >= H) continue;
+    const a0 = Math.max(0, s0), a1 = Math.min(H, s1);
+    const s = sc((h0 + h1) / 2);
+    c.drawImage(off, 0, a0 * k, off.width, Math.max(0.01, (a1 - a0) * k), cx + (-pad - bw / 2) * s, yd, W * s, step);
+  }
+}
+
 function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, dark: boolean, topLit = true, lean = false, pages?: number) {
   const standing: CoverDraw = (c, bx, by, bw, bh) => {
+    if (lean) { drawLeaning(c, bx, by + backsOffset(bw, pages), bw, bh, flatStanding); return; }
+    flatStanding(c, bx, by, bw, bh);
+  };
+  const flatStanding: CoverDraw = (c, bx, by, bw, bh) => {
     if (!lean) {
       c.fillStyle = `rgba(0,0,0,${dark ? 0.5 : 0.22})`;
       c.fillRect(bx + 1, by + bh - 1, bw - 2, 3);

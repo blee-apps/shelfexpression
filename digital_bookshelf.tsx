@@ -466,6 +466,20 @@ const pageLines = (period: number, at: number[], ink: string, w = 0.5) =>
 // seen from a little above. A leaning book (Ledge, Vitsoe) shows a thin line
 // of page tops; a standing one (Billy, Athenaeum) a sliver of fore edge down
 // its right side. Sized from the page count, like the open book.
+// Leaning books (Ledge and Vitsoe) rest with their backs against the wall,
+// tipped back a little and seen from slightly above. Modeled as a box leaning
+// on its bottom back edge, the page tops' screen height doesn't depend on the
+// thickness, so a thicker book comes further forward: it sits lower by the
+// difference in its strip of page tops. A typical book (300 pages) stays
+// where it was. In cover widths.
+const backsOffset = (pages: number | undefined) =>
+  Math.max(-0.02, Math.min(0.07, (depthRatio(pages) - depthRatio(300)) * 0.2));
+// The tip back itself: the cover turned away at the top, in perspective,
+// about its bottom edge. --cw is the cover's width. Flat when picked up.
+const LEAN_DEG = 12, LEAN_PERSP = 6.4;
+const leanCss = (on: boolean) => `perspective(calc(var(--cw) * ${LEAN_PERSP})) rotateX(${on ? LEAN_DEG : 0}deg)`;
+const LEAN_EASE = '420ms cubic-bezier(0.4, 0, 0.2, 1)';
+const LEANING = SHELF_STYLE === 'ledge' || SHELF_STYLE === 'vitsoe';
 const PageEdge = ({ pages, lean }: { pages?: number; lean: boolean }) => {
   // In cqw (the cover's width, via container-type on the book), at least 1.5px.
   const f = depthRatio(pages) * (lean ? 0.2 : 0.16) * 100;
@@ -1010,6 +1024,7 @@ export default function App() {
   const shelfRefs = useRef<Record<string, HTMLElement | null>>({});
   const shadowRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const restShadowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const leanRefs = useRef<Record<string, HTMLDivElement | null>>({});
   // The open book's turn (pointer tilt, or the finger dragging it on a phone).
   const book3dRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -1074,6 +1089,12 @@ export default function App() {
       shadow.style.rotate = lift ? `${tilt * 0.6}deg` : '';
       shadow.style.scale = lift ? '1.03' : '';
       shadow.style.opacity = lift ? '1' : '0';
+    }
+    // A leaning book straightens as it's picked up, and tips back as it's put down.
+    const leanEl = leanRefs.current[id];
+    if (leanEl) {
+      leanEl.style.transition = instant ? 'none' : `transform ${LEAN_EASE}${lift ? '' : ' 60ms'}`;
+      leanEl.style.transform = leanCss(!lift);
     }
     // The resting shadow on the shelf and wall goes as the book leaves, and
     // comes back as it lands.
@@ -1140,6 +1161,10 @@ export default function App() {
       shelfRefs.current[id]?.animate?.(
         [{ translate: `0 -${LANDING_PX}px` }, { translate: '0 1px', offset: 0.6 }, { translate: '0 0' }],
         { duration: 300, easing: 'cubic-bezier(0.3, 0, 0.3, 1)' });
+      leanRefs.current[id]?.animate?.([{ transform: leanCss(false) }, { transform: leanCss(true) }],
+        { duration: 420, delay: 120, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'backwards' });
+      restShadowRefs.current[id]?.animate?.([{ transform: leanCss(false) }, { transform: leanCss(true) }],
+        { duration: 420, delay: 120, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'backwards' });
     }
     // Swap the flying cover for the real one on the shelf in the same frame.
     setClosingFade(true);
@@ -2181,7 +2206,7 @@ export default function App() {
                   type="button"
                   ref={el => { bookButtonRefs.current[book.id] = el; }}
                   aria-label={`${book.title} by ${book.author}`}
-                  style={{ width: coverWidth }}
+                  style={{ width: coverWidth, ...(LEANING ? { '--cw': coverWidth, translate: `0 calc(${coverWidth} * ${backsOffset(book.pages).toFixed(4)})` } : {}) } as React.CSSProperties}
                   className="vitsoe-book-wrapper block shrink-0 p-0 bg-transparent border-0 text-left cursor-pointer rounded-xs focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gray-900 dark:focus-visible:outline-neutral-100"
                   onClick={(e) => handleSelect(book, e)}
                   onPointerEnter={(e) => {
@@ -2203,7 +2228,8 @@ export default function App() {
                   <div
                     ref={el => { restShadowRefs.current[book.id] = el; }}
                     aria-hidden="true"
-                    className={`vitsoe-rest-shadow ${SHELF_STYLE === 'ledge' || SHELF_STYLE === 'vitsoe' ? 'ledge-lean' : ''} absolute inset-0 rounded-xs pointer-events-none ${isHidden ? 'opacity-0' : ''}`}
+                    className={`vitsoe-rest-shadow ${LEANING ? 'ledge-lean' : ''} absolute inset-0 rounded-xs pointer-events-none ${isHidden ? 'opacity-0' : ''}`}
+                    style={LEANING ? { transform: leanCss(true), transformOrigin: '50% 100%' } : undefined}
                   />
                   {/* Lifted shadow on the wall: always there, only its opacity changes (cheap to animate) */}
                   <div
@@ -2221,8 +2247,18 @@ export default function App() {
                       transition: closingFade || isHidden ? 'opacity 0s' : `${PICKUP.off}, opacity 0.3s ease-out`,
                     } as React.CSSProperties}
                   >
-                    <PageEdge pages={book.pages} lean={SHELF_STYLE === 'ledge' || SHELF_STYLE === 'vitsoe'} />
-                    <div className="relative overflow-hidden rounded-xs"><DynamicCover book={book} /></div>
+                    {LEANING ? (
+                      <div ref={el => { leanRefs.current[book.id] = el; }} className="relative"
+                        style={{ transform: leanCss(true), transformOrigin: '50% 100%' }}>
+                        <PageEdge pages={book.pages} lean />
+                        <div className="relative overflow-hidden rounded-xs"><DynamicCover book={book} /></div>
+                      </div>
+                    ) : (
+                      <>
+                        <PageEdge pages={book.pages} lean={false} />
+                        <div className="relative overflow-hidden rounded-xs"><DynamicCover book={book} /></div>
+                      </>
+                    )}
                   </div>
                 </button>
                 )}</ShelfSlot>
