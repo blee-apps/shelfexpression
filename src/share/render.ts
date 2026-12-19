@@ -390,6 +390,7 @@ let FORCE_COLS = 0;
 // Full Vitsoe wall: 1 = tracks and books only, 2 = shelves only, run edge to
 // edge, so neighboring units' shelves don't overlap at the tracks.
 let WALL_PASS = 0;
+let TRACK_CUT = false; // Vitsoe on a full wall: tracks end just above the top row
 function slotLayout(books: ShareBook[], boxW: number, boxH: number, gap: number, rowGap: number, extraPerRow: number, maxSlotH: number): SlotLayout {
   let best: SlotLayout | null = null;
   const n = books.length;
@@ -654,8 +655,9 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   // One or two Billy or Athenaeum books: the cabinet's top shows above them,
   // with the books still centered in the image.
   const topped = few && L0.rows.length === 1 && (layout === 'billy' || layout === 'athenaeum');
-  // One or two Vitsoe books: no shelf above them, so nothing crowds their tops.
-  const open = few && layout === 'shelf';
+  // Vitsoe: the books' top row is the wall's top shelf, so there's no shelf
+  // above it and the tracks are cut off just above the books, like the site.
+  const open = layout === 'shelf';
   const slotW = L0.slotW, slotH = slotW / BOOK_ASPECT;
   const C0 = L0.cols, R0 = L0.rows.length;
   // Floating shelves aren't a continuous unit, so there's no wall of them:
@@ -717,7 +719,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
     shelfCanvas.width = layout === 'shelf' ? target.canvas.width : 1; shelfCanvas.height = layout === 'shelf' ? target.canvas.height : 1;
     const shelfLayer = shelfCanvas.getContext('2d')!;
     let shelvesDone = false;
-    if (layout === 'shelf') WALL_PASS = 1;
+    if (layout === 'shelf') { WALL_PASS = 1; TRACK_CUT = true; }
     try {
       for (let k = 0; k < nb; k++) {
         const box = { x: x0 + k * step, y: top, w: bayW, h: bh };
@@ -732,7 +734,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
         else drawAthenaeum(target, sub, p, box, W);
       }
       if (shelvesDone) target.drawImage(shelfCanvas, 0, 0);
-    } finally { FORCE_COLS = 0; WALL_PASS = 0; }
+    } finally { FORCE_COLS = 0; WALL_PASS = 0; TRACK_CUT = false; }
   };
   // Measure first: books centered on their area, unless they're taller than
   // it, in which case they start just below the heading and the overflow
@@ -774,7 +776,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   }
   // Fade only toward an edge that has text on it; with no heading (or no
   // footer) the shelving runs full bleed to that edge.
-  const fadeTop = headEnd > 0 && !topped, fadeBot = footStart < H;
+  const fadeTop = headEnd > 0 && !topped && !open, fadeBot = footStart < H;
   if (fadeTop || fadeBot) {
     const g = lc.createLinearGradient(0, 0, 0, H);
     const at = (y: number) => Math.max(0, Math.min(1, y / H));
@@ -903,6 +905,9 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
   const xL = box.x - 32, xR = box.x + box.w + 32 - TRACK;
 
   // E-Track: satin aluminium with a column of slots.
+  // On a full wall the tracks end a little above the top row of books,
+  // cut clean with slightly rounded ends.
+  const t0 = TRACK_CUT ? Math.round(y - Math.max(10, L.slotH * 0.06)) : 0;
   const track = (x: number) => {
     const g = ctx.createLinearGradient(x, 0, x + TRACK, 0);
     const stops = dark
@@ -910,9 +915,14 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
       : ['#b9bbbe', '#d8dadd', '#e6e7e9', '#d4d6d9', '#b3b5b8'];
     stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c));
     ctx.fillStyle = g;
-    ctx.fillRect(x, 0, TRACK, H);
+    if (t0 > 0) {
+      ctx.beginPath(); ctx.roundRect(x, t0, TRACK, H - t0, [3, 3, 0, 0]); ctx.fill();
+      // A faint highlight along the cut end.
+      ctx.fillStyle = dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.7)';
+      ctx.fillRect(x + 1, t0, TRACK - 2, 1);
+    } else ctx.fillRect(x, 0, TRACK, H);
     ctx.fillStyle = dark ? 'rgba(0,0,0,0.45)' : 'rgba(40,42,46,0.32)';
-    for (let sy = 16; sy < H; sy += 22) ctx.fillRect(x + TRACK / 2 - 1.5, sy, 3, 10);
+    for (let sy = t0 > 0 ? t0 + 14 : 16; sy < H; sy += 22) ctx.fillRect(x + TRACK / 2 - 1.5, sy, 3, 10);
   };
   if (WALL_PASS !== 2) { track(xL); track(xR); }
 
