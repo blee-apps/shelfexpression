@@ -654,6 +654,8 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   // One or two Billy or Athenaeum books: the cabinet's top shows above them,
   // with the books still centered in the image.
   const topped = few && L0.rows.length === 1 && (layout === 'billy' || layout === 'athenaeum');
+  // One or two Vitsoe books: no shelf above them, so nothing crowds their tops.
+  const open = few && layout === 'shelf';
   const slotW = L0.slotW, slotH = slotW / BOOK_ASPECT;
   const C0 = L0.cols, R0 = L0.rows.length;
   // Floating shelves aren't a continuous unit, so there's no wall of them:
@@ -677,7 +679,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   const nb = Math.ceil(W / step / 2) * 2 + 3;              // odd, past both edges
   const C = nb * BAY;
   const extraR = Math.ceil((H / 2) / (slotH + spec.pitch)) + 1;
-  const above = topped ? 0 : extraR;                       // rows over the books
+  const above = topped || open ? 0 : extraR;                       // rows over the books
   const R = R0 + above + extraR;
   // Every spot: a book, an empty spot, or null under a two-slot decoration.
   const ghost: ShareBook = { title: '', author: '', img: null, ghost: true };
@@ -740,8 +742,8 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   span = { top: Infinity, bot: -Infinity };
   const scratch = document.createElement('canvas'); scratch.width = 1; scratch.height = 1;
   try { drawWall(scratch.getContext('2d')!, top0); } finally { deferred = null; }
-  if (topped && span.bot > span.top) {
-    // No shelving above the cabinet, so center the books themselves.
+  if ((topped || open) && span.bot > span.top) {
+    // No shelving above the books, so center the books themselves.
     const mid = (span.top + span.bot) / 2;
     top0 += cy - mid;
     span = { top: span.top + cy - mid, bot: span.bot + cy - mid };
