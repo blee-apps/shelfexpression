@@ -3,7 +3,7 @@
 // vertical strips, each scaled for its distance, which gives true
 // perspective without WebGL. The book turns about its own vertical center.
 
-import { faceWearNow, type FaceWear, type Wear } from '../wear';
+import { faceWearNow, drawEdgeWear, type FaceWear, type Wear } from '../wear';
 import { layoutBlurb, drawBlurb } from '../blurb';
 
 const SANS = '"Scoutie Sans Variable", "Helvetica Neue", Arial, sans-serif';
@@ -32,7 +32,7 @@ const inkFor = (rgb: string) => {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? 'rgba(20,20,20,0.85)' : 'rgba(255,255,255,0.9)';
 };
 
-function makeFaces(img: HTMLImageElement, title: string, author: string, w: number, h: number, d: number, wear?: FaceWear | null, synopsis = ''): Faces {
+function makeFaces(img: HTMLImageElement, title: string, author: string, w: number, h: number, d: number, wear?: FaceWear | null, synopsis = '', wearOf?: Wear): Faces {
   const color = spineColor(img);
   const S = 2; // draw faces at twice size so strips stay sharp
   // Spine: title then author, reading top to bottom, shrunk to fit.
@@ -97,13 +97,16 @@ function makeFaces(img: HTMLImageElement, title: string, author: string, w: numb
   }
   // Fore edge: cream pages with faint, unevenly spaced lines.
   const pages = document.createElement('canvas');
-  pages.width = Math.max(4, Math.round(d * S)); pages.height = 8;
+  const ph = wear ? Math.max(8, Math.round(h * S)) : 8;
+  pages.width = Math.max(4, Math.round(d * S)); pages.height = ph;
   const p = pages.getContext('2d')!;
   const g = p.createLinearGradient(0, 0, pages.width, 0);
   g.addColorStop(0, '#efe7d5'); g.addColorStop(1, '#e6ddc8');
-  p.fillStyle = g; p.fillRect(0, 0, pages.width, 8);
+  p.fillStyle = g; p.fillRect(0, 0, pages.width, ph);
   p.fillStyle = 'rgba(110,92,64,0.12)';
-  for (let x = 1 + rnd() * 2; x < pages.width - 1; x += 1.5 + rnd() * 3) p.fillRect(x, 0, 0.8, 8);
+  for (let x = 1 + rnd() * 2; x < pages.width - 1; x += 1.5 + rnd() * 3) p.fillRect(x, 0, 0.8, ph);
+  // The page edges age with the cover (same drawing as the site's).
+  if (wear && wearOf) { p.save(); p.translate(pages.width, 0); p.rotate(Math.PI / 2); drawEdgeWear(p, ph, pages.width, title, author, wearOf, 'fore'); p.restore(); }
   return { spine, back, pages, color };
 }
 
@@ -118,7 +121,7 @@ export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement,
     ? faceWearNow(opts.title || '', opts.author || '', img.naturalWidth / img.naturalHeight, opts.wear) : null;
   const key = `${Math.round(w)}|${Math.round(h)}|${Math.round(d)}|${opts.title}|${fw ? opts.wear : 'plain'}|${opts.synopsis ? opts.synopsis.length : 0}`;
   let m = faceCache.get(img); if (!m) faceCache.set(img, m = new Map());
-  let f = m.get(key); if (!f) m.set(key, f = makeFaces(img, opts.title || '', opts.author || '', w, h, d, fw, opts.synopsis));
+  let f = m.get(key); if (!f) m.set(key, f = makeFaces(img, opts.title || '', opts.author || '', w, h, d, fw, opts.synopsis, fw ? opts.wear : undefined));
 
   const th = (deg * Math.PI) / 180, cos = Math.cos(th), sin = Math.sin(th);
   const D = h * 3.2;                 // camera distance: a gentle perspective

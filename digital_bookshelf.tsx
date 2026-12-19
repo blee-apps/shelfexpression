@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
 import { X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating, linksOf, backTextOf, styledRuns } from './src/books';
-import { wearArt, wearLevel, spineWear, type WearArt } from './src/wear';
+import { wearArt, wearLevel, spineWear, edgeWear, type WearArt } from './src/wear';
 import { layoutBlurb, BLURB_FONT } from './src/blurb';
 import { decorDefOf, BOOK_ASPECT, DecorDef } from './src/decor';
 import { SITE, coverInfo, EDITOR_AVAILABLE } from './src/shelfData';
@@ -497,6 +497,11 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
   const aspect = useBookAspectRatio(book);
   const backWear = useWearArt(book, aspect, true);
   const spineArt = useSpineWear(book);
+  // The paper block ages with the cover too.
+  const edgeBg = (face: 'fore' | 'top' | 'bottom') => {
+    const art = WEAR_LV ? edgeWear(book.title, book.author, WEAR, face) : null;
+    return art ? `url(${art}) 0 0 / 100% 100% no-repeat, ${PAGES_BG}` : PAGES_BG;
+  };
   const depth = Math.max(4, Math.round((width ?? 0) * depthRatio(book.pages)));
   const face: React.CSSProperties = { position: 'absolute', backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' };
   // The shadow isn't stuck to the cover: it's a soft patch under the whole
@@ -551,11 +556,11 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
         {spineArt && WEAR_LV && <img src={spineArt} alt="" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: WEAR_LV.strength, pointerEvents: 'none' }} />}
       </div>
       {/* Page edges: fore edge, top and bottom */}
-      <div aria-hidden style={{ ...face, left: '100%', top: 0, width: depth, height: '100%', background: PAGES_BG,
+      <div aria-hidden style={{ ...face, left: '100%', top: 0, width: depth, height: '100%', background: edgeBg('fore'),
         ['--pg-dir' as string]: '90deg', transformOrigin: 'left center', transform: 'rotateY(90deg)' } as React.CSSProperties} />
-      <div aria-hidden style={{ ...face, left: 0, top: -depth, width: '100%', height: depth, background: PAGES_BG,
+      <div aria-hidden style={{ ...face, left: 0, top: -depth, width: '100%', height: depth, background: edgeBg('top'),
         ['--pg-dir' as string]: '0deg', transformOrigin: 'bottom center', transform: 'rotateX(90deg)' } as React.CSSProperties} />
-      <div aria-hidden style={{ ...face, left: 0, top: '100%', width: '100%', height: depth, background: PAGES_BG,
+      <div aria-hidden style={{ ...face, left: 0, top: '100%', width: '100%', height: depth, background: edgeBg('bottom'),
         ['--pg-dir' as string]: '0deg', transformOrigin: 'top center', transform: 'rotateX(-90deg)' } as React.CSSProperties} />
       {/* Back cover: a darker shade of the spine, with the ISBN's barcode. Its
           wear is the cover's, mirrored, so the creases sit along the spine and

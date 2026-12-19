@@ -289,3 +289,100 @@ export function loadFaceWear(title: string, author: string, aspect: number, wear
   }
   return p;
 }
+
+// ---------------------------------------------------------------------------
+// Page edges: the paper block (fore edge, top and bottom) ages with the cover.
+// Drawn in code, seeded by the book, so a copy always looks the same and no
+// image files ship. Light: warmer paper, dust on top, a touch of thumb grime
+// at the fore edge's corners. Well Loved: yellowed toward the outer edges,
+// thumb grime mid-edge, foxing spots, uneven page lines, and on books whose
+// cover has a ring stain, a faint water tide.
+// The canvas runs `len` along the edge and `dep` across the page block.
+export type EdgeFace = 'fore' | 'top' | 'bottom';
+export function drawEdgeWear(ctx: CanvasRenderingContext2D, len: number, dep: number, title: string, author: string, wear: Wear, face: EdgeFace) {
+  const lv = wearLevel(wear);
+  if (!lv) return;
+  const heavy = wear === 'heavy';
+  const r = rng(`${title}|${author}|edge|${face}`);
+  const stained = lv.stain && wearParts(title, author).some(p => p.name.startsWith('stain'));
+  ctx.save();
+  // Yellowing, deeper toward both ends of the edge.
+  const yel = heavy ? 0.16 : 0.06;
+  const g = ctx.createLinearGradient(0, 0, len, 0);
+  g.addColorStop(0, `rgba(176,128,52,${yel * 1.9})`); g.addColorStop(0.18, `rgba(176,128,52,${yel})`);
+  g.addColorStop(0.82, `rgba(176,128,52,${yel})`); g.addColorStop(1, `rgba(176,128,52,${yel * 1.9})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, len, dep);
+  // Darker along the cover sides of the block, where air gets in.
+  const s = ctx.createLinearGradient(0, 0, 0, dep);
+  const sa = heavy ? 0.14 : 0.05;
+  s.addColorStop(0, `rgba(150,108,48,${sa})`); s.addColorStop(0.25, 'rgba(150,108,48,0)');
+  s.addColorStop(0.75, 'rgba(150,108,48,0)'); s.addColorStop(1, `rgba(150,108,48,${sa})`);
+  ctx.fillStyle = s; ctx.fillRect(0, 0, len, dep);
+  // Dust settles on the top edge.
+  if (face === 'top') {
+    const n = Math.round(len * dep / (heavy ? 40 : 90));
+    for (let i = 0; i < n; i++) {
+      ctx.fillStyle = `rgba(90,78,64,${(heavy ? 0.12 : 0.07) * (0.4 + r())})`;
+      ctx.fillRect(r() * len, r() * dep, 1, 1);
+    }
+  }
+  // Thumb grime on the fore edge: near the corners (light), mid-edge (heavy).
+  if (face === 'fore') {
+    const spots = heavy ? [0.42 + r() * 0.16, 0.08 + r() * 0.1, 0.82 + r() * 0.1] : [0.06 + r() * 0.08, 0.86 + r() * 0.08];
+    spots.forEach((p, i) => {
+      const rad = len * (heavy && i === 0 ? 0.2 : 0.1);
+      const tg = ctx.createRadialGradient(p * len, dep / 2, 0, p * len, dep / 2, rad);
+      tg.addColorStop(0, `rgba(86,66,46,${heavy ? (i === 0 ? 0.2 : 0.13) : 0.08})`); tg.addColorStop(1, 'rgba(86,66,46,0)');
+      ctx.fillStyle = tg; ctx.fillRect(0, 0, len, dep);
+    });
+  }
+  if (heavy) {
+    // Uneven page lines, as if the block has swelled a little.
+    for (let i = 0, n = 3 + Math.floor(r() * 4); i < n; i++) {
+      const y0 = (0.15 + r() * 0.7) * dep;
+      ctx.strokeStyle = `rgba(110,84,50,${0.10 + r() * 0.1})`; ctx.lineWidth = 0.6 + r() * 0.6;
+      ctx.beginPath(); ctx.moveTo(0, y0);
+      for (let x = 0; x <= len; x += len / 12) ctx.lineTo(x, y0 + (r() - 0.5) * dep * 0.06);
+      ctx.stroke();
+    }
+    // Foxing: a few small brown spots.
+    for (let i = 0, n = 3 + Math.floor(r() * 6); i < n; i++) {
+      const fx = r() * len, fy = r() * dep, fr = 0.6 + r() * Math.min(2.2, dep * 0.08);
+      const fg = ctx.createRadialGradient(fx, fy, 0, fx, fy, fr);
+      fg.addColorStop(0, 'rgba(140,86,36,0.45)'); fg.addColorStop(1, 'rgba(140,86,36,0)');
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(fx, fy, fr, 0, Math.PI * 2); ctx.fill();
+    }
+    // A water tide on the fore edge of books with a ring-stained cover.
+    if (stained && face === 'fore') {
+      const start = r() < 0.5, at = (0.12 + r() * 0.2) * len;
+      ctx.beginPath();
+      const xs: number[] = [];
+      for (let y = 0; y <= dep; y += dep / 8) xs.push(at + (r() - 0.5) * len * 0.03);
+      xs.forEach((x, i) => { const px = start ? x : len - x; const py = (i / (xs.length - 1)) * dep; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+      ctx.strokeStyle = 'rgba(132,92,48,0.28)'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.lineTo(start ? 0 : len, dep); ctx.lineTo(start ? 0 : len, 0); ctx.closePath();
+      ctx.fillStyle = 'rgba(150,110,60,0.07)'; ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// The same, as an image the site lays over its page-edge faces. Fore edge
+// art runs top to bottom (tall); top and bottom run left to right (wide).
+const edgeCache = new Map<string, string>();
+export function edgeWear(title: string, author: string, wear: Wear, face: EdgeFace): string | null {
+  if (wear === 'off') return null;
+  const key = `${title}|${author}|${wear}|${face}`;
+  const hit = edgeCache.get(key);
+  if (hit) return hit;
+  const len = 480, dep = 40;
+  const c = document.createElement('canvas');
+  const tall = face === 'fore';
+  c.width = tall ? dep : len; c.height = tall ? len : dep;
+  const x = c.getContext('2d')!;
+  if (tall) { x.translate(dep, 0); x.rotate(Math.PI / 2); }
+  drawEdgeWear(x, len, dep, title, author, wear, face);
+  const url = c.toDataURL('image/png');
+  edgeCache.set(key, url);
+  return url;
+}

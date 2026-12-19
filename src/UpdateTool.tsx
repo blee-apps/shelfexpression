@@ -611,6 +611,9 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
   // Only fills the editor; nothing goes live until you Publish.
   const missingPages = slots.filter(b => b && !isDecor(b) && !(b.pages && b.pages > 0)).length;
   const [filling, setFilling] = useState(false);
+  // Books Fill page counts couldn't find, flagged with a ! on their cards
+  // until they get a page count.
+  const [pagesMissed, setPagesMissed] = useState<Set<string>>(new Set());
   const pagesFor = async (b: Book): Promise<number | undefined> => {
     const ask = async (q: Record<string, string>) => {
       const res = await fetch(`https://openlibrary.org/search.json?${new URLSearchParams({ ...q, limit: '3', fields: 'number_of_pages_median' })}`);
@@ -632,9 +635,10 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
       if (n) found.set(b.id, n);
     }
     setSlots(prev => prev.map(b => (b && found.has(b.id) ? { ...b, pages: found.get(b.id) } : b)));
+    setPagesMissed(new Set(slots.filter(b => b && !isDecor(b) && !(b.pages && b.pages > 0) && !found.has(b.id)).map(b => b!.id)));
     setFilling(false);
     const missed = missingPages - found.size;
-    showToast(`Filled ${found.size} page count${found.size === 1 ? '' : 's'}${missed ? `; ${missed} not found (add those in Edit book)` : ''}. Check them, then Publish.`);
+    showToast(`Filled ${found.size} page count${found.size === 1 ? '' : 's'}${missed ? `; ${missed} not found, marked with !` : ''}. Check them, then Publish.`);
   };
 
   const openEdit = (index: number) => {
@@ -1508,6 +1512,13 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                       position: 'absolute', top: 4, right: 4, zIndex: 2, fontSize: '0.62rem', fontWeight: 600,
                       color: '#fff', background: '#d97706', padding: '3px 7px', borderRadius: 999, pointerEvents: 'none',
                     }}>New</div>
+                  )}
+                  {!shareMode && pagesMissed.has(book.id) && !isDecor(book) && !(book.pages && book.pages > 0) && (
+                    <div title="No page count found: open it to add one" aria-label="No page count" style={{
+                      position: 'absolute', top: 4, right: book.id in toReview ? 46 : 4, zIndex: 2, width: 20, height: 20, borderRadius: 10,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: 700,
+                      color: '#fff', background: '#d97706', pointerEvents: 'none',
+                    }}>!</div>
                   )}
                   {shareMode ? (
                     <div aria-label={selectedForShare.has(i) ? 'Picked' : 'Not picked'} style={{
