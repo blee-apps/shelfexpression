@@ -432,7 +432,7 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
                   background: '#fff', cursor: 'pointer', fontFamily: 'inherit',
                 }}>
                   <div style={{ width: 38, height: 56, borderRadius: 3, overflow: 'hidden', background: '#eee', flexShrink: 0 }}>
-                    {(r.thumb || r.covers[0]) && <img src={r.thumb || r.covers[0].url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+                    {(r.thumb || r.covers[0]) && <CoverThumb key={r.thumb || r.covers[0].url} src={r.thumb || r.covers[0].url} />}
                   </div>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontWeight: 600, fontSize: 14, color: '#1a1a1a' }}>{r.title}</div>
@@ -451,7 +451,7 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
                   {!uploaded && covers.length > 1 && <button onClick={() => setCoverAt((coverAt - 1 + covers.length) % covers.length)} style={iconBtn} aria-label="Previous cover"><ChevronLeft size={16} /></button>}
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
                     <div style={{ width: 84, height: 126, borderRadius: 4, overflow: 'hidden', background: '#eee', boxShadow: '0 2px 8px rgba(0,0,0,0.15)' }}>
-                      {coverShown && <img src={coverShown} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+                      {coverShown && <CoverThumb key={coverShown} src={coverShown} />}
                     </div>
                     <span className="cover-count" style={{ fontSize: 11, color: '#999', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                       {uploaded ? 'Your upload' : covers.length ? (covers[coverAt]?.label === 'Current cover' ? 'Current cover' : `${coverAt + 1} of ${covers.length}`) : 'No covers'}
@@ -593,3 +593,24 @@ const iconBtn: React.CSSProperties = {
   width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: '#f0f0f0',
   borderRadius: 8, cursor: 'pointer', padding: 0, color: '#1a1a1a', flexShrink: 0,
 };
+
+// A cover thumbnail that shows a spinner on a blank background until its
+// image arrives. Keyed by src, so flipping to another cover clears the last
+// one at once instead of leaving it up while the next one loads. A cover
+// that fails to load stays blank.
+function CoverThumb({ src }: { src: string }) {
+  const [state, setState] = useState<'loading' | 'done' | 'failed'>('loading');
+  return (
+    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+      {state === 'loading' && (
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span className="cover-thumb-spinner" />
+        </div>
+      )}
+      {state !== 'failed' && <img src={src} alt="" onLoad={() => setState('done')} onError={() => setState('failed')}
+        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', opacity: state === 'done' ? 1 : 0 }} />}
+      <style>{`.cover-thumb-spinner { width: 14px; height: 14px; border: 2px solid #bbb; border-right-color: transparent; border-radius: 50%; animation: cover-thumb-spin 0.7s linear infinite; }
+@keyframes cover-thumb-spin { to { transform: rotate(360deg); } }`}</style>
+    </div>
+  );
+}
