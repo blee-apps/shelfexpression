@@ -759,7 +759,8 @@ const useOverscrollTail = (wallRef: React.RefObject<HTMLDivElement | null>, rows
         .map(t => t.getBoundingClientRect()).filter(r => r.width > 0).map(r => r.left - ref.left);
       xs.forEach(x => { layers.push(slots); pos.push(`${x + 4}px 100%`); size.push(`2px ${TAIL_H}`); });
       xs.forEach(x => { layers.push(tube); pos.push(`${x}px 100%`); size.push(`10px ${TAIL_H}`); });
-      layers.push(`linear-gradient(${wallColor}, ${wallColor})`); pos.push(`${w.left - ref.left}px 100%`); size.push(`${w.width}px ${TAIL_H}`);
+      // The wall runs edge to edge, so its strip does too.
+      layers.push(`linear-gradient(${wallColor}, ${wallColor})`); pos.push('0 100%'); size.push(`100% ${TAIL_H}`);
       box.style.backgroundImage = layers.join(', ');
       box.style.backgroundPosition = pos.join(', ');
       box.style.backgroundSize = size.join(', ');
@@ -1854,6 +1855,12 @@ export default function App() {
         /* ── Ledge (floating shelves): oak planks, walnut in dark mode ─────────────── */
         .ledge-wall { position: absolute; bottom: 0; pointer-events: none; z-index: 0; background: linear-gradient(to bottom, rgba(244,242,238,0), #F4F2EE 64px); }
         .dark .ledge-wall { background: linear-gradient(to bottom, rgba(27,27,28,0), #1b1b1c 64px); }
+        /* The wall is painted edge to edge, not just behind the shelves: the same
+           paint carries on to both sides of the window. */
+        .ledge-wall::before, .shelf-wall::before {
+          content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 100vw;
+          transform: translateX(-50%); background: inherit; z-index: -1; pointer-events: none;
+        }
         .plank { position: absolute; left: 0; right: 0; z-index: 2; --wood-top: #d2a777; --wood-face: #c08e5e; --wood-lo: #9c6c42; --wood-edge: rgba(255,244,226,0.75); }
         @media (max-width: 767px) { .plank { left: 10px; right: 10px; } }
         .dark .plank { --wood-top: #6a4730; --wood-face: #4f321f; --wood-lo: #2c190e; --wood-edge: rgba(255,214,170,0.25); }
