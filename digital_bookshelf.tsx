@@ -499,11 +499,50 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
   const spineArt = useSpineWear(book);
   const depth = Math.max(4, Math.round((width ?? 0) * depthRatio(book.pages)));
   const face: React.CSSProperties = { position: 'absolute', backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' };
+  // The shadow isn't stuck to the cover: it's a soft patch under the whole
+  // book, as wide and tall as the book looks from the front as it turns
+  // (narrow side-on, wider when the spine or page edges show).
+  const outerRef = useRef<HTMLDivElement | null>(null);
+  const coreRef = useRef<HTMLDivElement | null>(null);
+  const shadowRef = useRef<HTMLDivElement | null>(null);
+  const setCore = (el: HTMLDivElement | null) => {
+    coreRef.current = el;
+    if (typeof innerRef === 'function') innerRef(el);
+    else if (innerRef) (innerRef as React.MutableRefObject<HTMLDivElement | null>).current = el;
+  };
+  const flying = noShadow || onShelf;
+  useEffect(() => {
+    if (flying) return;
+    let raf = 0, last = '';
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const o = outerRef.current, c = coreRef.current, sh = shadowRef.current;
+      if (!o || !c || !sh) return;
+      const a = getComputedStyle(o).transform, b = getComputedStyle(c).transform;
+      const W = o.offsetWidth, H = o.offsetHeight;
+      const key = `${a}|${b}|${W}|${H}`;
+      if (key === last) return;
+      last = key;
+      const m = new DOMMatrix(a === 'none' ? undefined : a).multiply(new DOMMatrix(b === 'none' ? undefined : b));
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const x of [-W / 2, W / 2]) for (const y of [-H / 2, H / 2]) for (const z of [0, -depth]) {
+        const q = m.transformPoint(new DOMPoint(x, y, z));
+        x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+      }
+      sh.style.left = `${W / 2 + x0}px`; sh.style.top = `${H / 2 + y0}px`;
+      sh.style.width = `${x1 - x0}px`; sh.style.height = `${y1 - y0}px`;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [flying, depth]);
   return (
-    // Sometimes the open book comes to rest turned a few degrees, not square on.
-    <div className="absolute inset-0" style={{ transformStyle: 'preserve-3d', transform: `rotateY(${rest}deg)`,
+    <>
+    <div ref={shadowRef} aria-hidden className="open-book-shadow"
+      style={{ opacity: flying ? 0 : 1, transition: `opacity ${shadowMs ?? 0}ms ease-in-out` }} />
+    {/* Sometimes the open book comes to rest turned a few degrees, not square on. */}
+    <div ref={outerRef} className="absolute inset-0" style={{ transformStyle: 'preserve-3d', transform: `rotateY(${rest}deg)`,
       transition: `transform ${rest ? 900 : 420}ms cubic-bezier(0.22, 1, 0.36, 1)` }}>
-    <div ref={innerRef} className="book3d absolute inset-0" style={{ transform: tiltCss(tilt), transformStyle: 'preserve-3d' }}>
+    <div ref={setCore} className="book3d absolute inset-0" style={{ transform: tiltCss(tilt), transformStyle: 'preserve-3d' }}>
       {/* Spine on the left, turned back from the cover's edge */}
       <div aria-hidden style={{ ...face, left: -depth, top: 0, width: depth, height: '100%', background: spine,
         transformOrigin: 'right center', transform: 'rotateY(-90deg)', overflow: 'hidden',
@@ -542,6 +581,7 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
       </div>
     </div>
     </div>
+    </>
   );
 };
 
@@ -1378,11 +1418,15 @@ export default function App() {
       id = -1;
       releaseBook(dx, Math.abs(dx) / Math.max(1, performance.now() - st));
     };
+    // Nothing on the page gets selected while the book is being turned.
+    const noSelect = (e: Event) => { if (id !== -1) e.preventDefault(); };
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerup', onUp);
     el.addEventListener('pointercancel', onUp);
+    document.addEventListener('selectstart', noSelect);
     return () => {
+      document.removeEventListener('selectstart', noSelect);
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
@@ -1800,6 +1844,12 @@ export default function App() {
           will-change: translate, rotate, scale, opacity;
         }
 
+        /* The open book is something you hold and turn, not text: no selection
+           highlight, image drag, or callout while dragging it. */
+        .open-book, .open-book * {
+          -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+          -webkit-user-drag: none; -webkit-tap-highlight-color: transparent;
+        }
         /* Decorations: bottom-aligned in their slot, standing on the shelf */
         .decor-slot { display: flex; justify-content: center; align-items: flex-end; min-width: 0; }
         .decor-item { position: relative; flex-shrink: 0; }
@@ -1823,7 +1873,10 @@ export default function App() {
         .dark .decor-contact { background: radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.25) 45%, rgba(0,0,0,0) 72%); }
 
         .book3d { will-change: transform; }
-        .flyer-cover { box-shadow: 0 20px 40px rgba(0,0,0,0.3); }
+        /* Held open, the book's shadow is its own patch (see Book3D), not the cover's. */
+        .flyer-cover { box-shadow: 0 20px 40px rgba(0,0,0,0); }
+        .open-book-shadow { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none;
+          border-radius: 2px; background: rgba(0,0,0,0.3); filter: blur(20px); translate: 0 20px; }
         /* The same shadows the books have standing on the shelf */
         .flyer-cover.on-shelf-vitsoe { box-shadow: 0 1px 1px rgba(0,0,0,0.18), 3px -2px 10px rgba(0,0,0,0.10); }
         .dark .flyer-cover.on-shelf-vitsoe { box-shadow: 0 1px 1px rgba(0,0,0,0.5), 3px -2px 10px rgba(0,0,0,0.35); }
@@ -2209,7 +2262,7 @@ export default function App() {
           {(navPhase !== 'exit' || !exitReady) && (
             <div
               ref={bookElRef}
-              className="fixed top-0 left-0 z-50 pointer-events-auto"
+              className="open-book fixed top-0 left-0 z-50 pointer-events-auto"
               style={{
                 perspective: '1600px',
                 touchAction: 'none',
@@ -2272,6 +2325,16 @@ export default function App() {
               <p className="font-sans text-gray-700 dark:text-neutral-300 leading-relaxed text-base md:text-lg mb-8">
                 {styledRuns(selectedBook.synopsis).map((r, i) => r.bold ? <strong key={i} className="font-semibold">{r.text}</strong> : r.italic ? <em key={i}>{r.text}</em> : r.text)}
               </p>
+
+              {/* Your own notes on the book, under a thin rule. */}
+              {selectedBook.notes?.trim() && (
+                <>
+                  <hr className="-mt-3 mb-5 border-0 border-t border-gray-200 dark:border-neutral-700" />
+                  <p className="font-sans text-gray-700 dark:text-neutral-300 leading-relaxed text-base md:text-lg mb-8">
+                    {styledRuns(selectedBook.notes).map((r, i) => r.bold ? <strong key={i} className="font-semibold">{r.text}</strong> : r.italic ? <em key={i}>{r.text}</em> : r.text)}
+                  </p>
+                </>
+              )}
 
               <a
                 href={`https://www.goodreads.com/book/show/${selectedBook.gr}`}

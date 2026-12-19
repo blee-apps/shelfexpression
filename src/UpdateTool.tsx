@@ -167,6 +167,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
   const setLink = (i: number, k: Partial<BookLink>) => setEditLinks(ls => ls.map((l, j) => j === i ? { ...l, ...k } : l));
   const [editBlurb, setEditBlurb] = useState(true);
   const [editSynopsis, setEditSynopsis] = useState('');
+  const [editNotes, setEditNotes] = useState('');
   const [editRating, setEditRating] = useState<number | undefined>(undefined);
   const [synopsisOptions, setSynopsisOptions] = useState<string[]>([]);
   const [synopsisIndex, setSynopsisIndex] = useState(0);
@@ -367,6 +368,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
           rating: normRating(b.rating),
           pages: Number(b.pages) > 0 ? Math.round(Number(b.pages)) : undefined,
           ...linkFields(rawLinksOf(b)),
+          notes: typeof b.notes === 'string' && b.notes.trim() ? b.notes.trim() : undefined,
           blurb: b.blurb === false ? false : undefined,
         })), quiet);
         applyMeta(data);
@@ -648,6 +650,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     { const ls = book ? linksOf(book) : []; setEditLinks(ls.length ? ls : [{ label: '', url: '' }]); }
     setEditBlurb(book?.blurb !== false);
     setEditSynopsis(book?.synopsis || '');
+    setEditNotes(book?.notes || '');
     setEditRating(normRating(book?.rating));
     setSynopsisOptions([]);
     setSynopsisIndex(0);
@@ -720,6 +723,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         author,
         year: parseInt(editYear, 10) || 0,
         synopsis: editSynopsis.trim(),
+        notes: editNotes.trim() || undefined,
         gr: (editGr || '').trim(),
         mult: 1.0,
         // Keep the existing cover unless a different one was picked.
@@ -922,6 +926,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         if (link.label) entry[`linkLabel${n}`] = link.label;
         entry[`linkUrl${n}`] = link.url;
       });
+      if (book.notes?.trim()) entry.notes = book.notes.trim();
       if (book.blurb === false) entry.blurb = false;
       return entry;
     });
@@ -2020,7 +2025,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
               <StarPicker value={editRating} onChange={setEditRating} size={24} />
 
               <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-                <label style={labelStyle}>Synopsis <span style={{ fontWeight: 400, color: '#aaa' }}>(*italics*, **bold**)</span></label>
+                <label style={labelStyle}>Synopsis</label>
                 <div style={{ display: 'flex', gap: 5 }}>
                 {editSynopsis && (
                   <button onClick={async () => {
@@ -2120,6 +2125,10 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                   </div>
                 )}
               </div>
+
+              <label style={labelStyle}>Your notes <span style={{ fontWeight: 400, color: '#aaa' }}>(*italics*, **bold**)</span></label>
+              <textarea value={editNotes} onChange={e => setEditNotes(e.target.value)} rows={3} aria-label="Your notes"
+                style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }} />
             </div>
 
             <div className="sheet-footer" style={{ padding: '10px 18px', borderTop: '1px solid #eee', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
