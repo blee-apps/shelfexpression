@@ -2330,8 +2330,10 @@ export default function App() {
               {selectedBook.notes?.trim() && (
                 <>
                   <hr className="-mt-3 mb-5 border-0 border-t border-gray-200 dark:border-neutral-700" />
-                  <p className="font-sans text-gray-700 dark:text-neutral-300 leading-relaxed text-base md:text-lg mb-8">
-                    {styledRuns(selectedBook.notes).map((r, i) => r.bold ? <strong key={i} className="font-semibold">{r.text}</strong> : r.italic ? <em key={i}>{r.text}</em> : r.text)}
+                  {/* Set in italics to tell them from the synopsis; an *italic* word
+                      (a title, say) turns upright inside them, as in print. */}
+                  <p className="font-sans italic text-gray-700 dark:text-neutral-300 leading-relaxed text-base md:text-lg mb-8">
+                    {styledRuns(selectedBook.notes).map((r, i) => r.bold ? <strong key={i} className="font-semibold">{r.text}</strong> : r.italic ? <em key={i} className="not-italic">{r.text}</em> : r.text)}
                   </p>
                 </>
               )}
