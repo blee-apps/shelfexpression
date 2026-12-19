@@ -1378,11 +1378,15 @@ export default function App() {
       id = -1;
       releaseBook(dx, Math.abs(dx) / Math.max(1, performance.now() - st));
     };
+    // Nothing on the page gets selected while the book is being turned.
+    const noSelect = (e: Event) => { if (id !== -1) e.preventDefault(); };
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerup', onUp);
     el.addEventListener('pointercancel', onUp);
+    document.addEventListener('selectstart', noSelect);
     return () => {
+      document.removeEventListener('selectstart', noSelect);
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
@@ -1800,6 +1804,12 @@ export default function App() {
           will-change: translate, rotate, scale, opacity;
         }
 
+        /* The open book is something you hold and turn, not text: no selection
+           highlight, image drag, or callout while dragging it. */
+        .open-book, .open-book * {
+          -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+          -webkit-user-drag: none; -webkit-tap-highlight-color: transparent;
+        }
         /* Decorations: bottom-aligned in their slot, standing on the shelf */
         .decor-slot { display: flex; justify-content: center; align-items: flex-end; min-width: 0; }
         .decor-item { position: relative; flex-shrink: 0; }
@@ -2209,7 +2219,7 @@ export default function App() {
           {(navPhase !== 'exit' || !exitReady) && (
             <div
               ref={bookElRef}
-              className="fixed top-0 left-0 z-50 pointer-events-auto"
+              className="open-book fixed top-0 left-0 z-50 pointer-events-auto"
               style={{
                 perspective: '1600px',
                 touchAction: 'none',
