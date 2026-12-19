@@ -22,6 +22,9 @@ export interface Book {
   linkUrl2?: string;
   linkLabel3?: string;
   linkUrl3?: string;
+  // Your own thoughts on the book, shown on its page under the synopsis.
+  // Optional; may use *italics* and **bold**.
+  notes?: string;
   // false hides the synopsis on the back of the open book (say, when the
   // synopsis is your own review). Missing means shown.
   blurb?: boolean;
