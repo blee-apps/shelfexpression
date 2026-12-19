@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
 import { X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
-import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating, linksOf, backTextOf } from './src/books';
+import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating, linksOf, backTextOf, styledRuns } from './src/books';
 import { wearArt, wearLevel, spineWear, type WearArt } from './src/wear';
 import { layoutBlurb, BLURB_FONT } from './src/blurb';
 import { decorDefOf, BOOK_ASPECT, DecorDef } from './src/decor';
@@ -2263,7 +2263,7 @@ export default function App() {
               <div className="w-8 h-[2px] bg-gray-900 dark:bg-neutral-100 mb-6" />
 
               <p className="font-sans text-gray-700 dark:text-neutral-300 leading-relaxed text-base md:text-lg mb-8">
-                {selectedBook.synopsis}
+                {styledRuns(selectedBook.synopsis).map((r, i) => r.bold ? <strong key={i} className="font-semibold">{r.text}</strong> : r.italic ? <em key={i}>{r.text}</em> : r.text)}
               </p>
 
               <a

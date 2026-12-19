@@ -2020,7 +2020,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
               <StarPicker value={editRating} onChange={setEditRating} size={24} />
 
               <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-                <label style={labelStyle}>Synopsis</label>
+                <label style={labelStyle}>Synopsis <span style={{ fontWeight: 400, color: '#aaa' }}>(*italics*, **bold**)</span></label>
                 <div style={{ display: 'flex', gap: 5 }}>
                 {editSynopsis && (
                   <button onClick={async () => {

@@ -1,4 +1,5 @@
 import { BOOK_ASPECT } from '../decor';
+import { plainText } from '../books';
 // Draws the share images: Instagram-ready pictures of books you pick.
 // Everything is drawn on a canvas at full size (1080 px wide).
 
@@ -1434,7 +1435,7 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
   const ar = imgRatio(book);
   const left = o.align === 'left';
   const byline = [book.author, book.year ? String(book.year) : ''].filter(Boolean).join('  \u00b7  ');
-  const synopsis = o.synopsis ? (book.synopsis || '').trim() : '';
+  const synopsis = o.synopsis ? plainText(book.synopsis).trim() : '';
   const rated = o.ratings && !book.decor && book.rating ? book.rating : 0;
 
   // Measures the text block for a given width and sizes.
