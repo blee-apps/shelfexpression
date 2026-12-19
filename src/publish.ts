@@ -95,7 +95,7 @@ export async function fetchCover(src: string): Promise<Blob> {
 }
 
 // --- Commit message -------------------------------------------------------
-type BookLike = { title: string; author: string; isbn?: string; year?: number; pages?: number; synopsis?: string; gr?: string; linkLabel?: string; linkUrl?: string; blurb?: boolean; rating?: number; coverUrl?: string; type?: string; decor?: string; label?: string; src?: string; height?: number };
+type BookLike = { title: string; author: string; isbn?: string; year?: number; pages?: number; synopsis?: string; gr?: string; linkLabel?: string; linkUrl?: string; linkLabel2?: string; linkUrl2?: string; linkLabel3?: string; linkUrl3?: string; blurb?: boolean; rating?: number; coverUrl?: string; type?: string; decor?: string; label?: string; src?: string; height?: number };
 type Shelf = { useVitsoeShelf: boolean; shelf?: string; colorMode?: string; wear?: string; books: BookLike[]; share?: { footer?: string } };
 
 const quote = (titles: string[]) => titles.map(t => `\u201c${t}\u201d`).join(', ');
@@ -121,10 +121,10 @@ export function describeChanges(before: Shelf, after: Shelf): { summary: string;
     if (isDecorItem(b)) continue;
     const o = old.get(keyOf(b));
     if (!o) continue;
-    const changed = (['isbn', 'year', 'pages', 'synopsis', 'gr', 'linkLabel', 'linkUrl', 'blurb', 'rating', 'coverUrl'] as const).filter(k => (o[k] ?? '') !== (b[k] ?? ''));
+    const changed = (['isbn', 'year', 'pages', 'synopsis', 'gr', 'linkLabel', 'linkUrl', 'linkLabel2', 'linkUrl2', 'linkLabel3', 'linkUrl3', 'blurb', 'rating', 'coverUrl'] as const).filter(k => (o[k] ?? '') !== (b[k] ?? ''));
     if (changed.length) {
       updated.push(b.title);
-      const words = changed.map(k => ({ isbn: 'ISBN', year: 'year', pages: 'page count', synopsis: 'synopsis', gr: 'Goodreads link', linkLabel: 'link title', linkUrl: 'link', blurb: 'back of book', rating: 'rating', coverUrl: 'cover' }[k]));
+      const words = changed.map(k => ({ isbn: 'ISBN', year: 'year', pages: 'page count', synopsis: 'synopsis', gr: 'Goodreads link', linkLabel: 'link title', linkUrl: 'link', linkLabel2: 'second link title', linkUrl2: 'second link', linkLabel3: 'third link title', linkUrl3: 'third link', blurb: 'back of book', rating: 'rating', coverUrl: 'cover' }[k]));
       details.push(`Updated \u201c${b.title}\u201d: ${words.join(', ')}`);
     }
   }
@@ -183,7 +183,10 @@ export const canonicalShelf = (json: string) => {
       if (b.coverUrl) e.coverUrl = b.coverUrl;
       if (Number(b.rating) > 0) e.rating = Number(b.rating);
       if (Number(b.pages) > 0) e.pages = Math.round(Number(b.pages));
-      if (b.linkUrl) { if (b.linkLabel) e.linkLabel = b.linkLabel; e.linkUrl = b.linkUrl; }
+      for (const n of ['', '2', '3'] as const) {
+        const u = b[`linkUrl${n}`], l = b[`linkLabel${n}`];
+        if (u) { if (l) e[`linkLabel${n}`] = l; e[`linkUrl${n}`] = u; }
+      }
       if (b.blurb === false) e.blurb = false;
       return e;
     });

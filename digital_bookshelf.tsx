@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
 import { X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
-import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating, normLinkUrl, linkLabelOf, backTextOf } from './src/books';
+import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating, linksOf, backTextOf } from './src/books';
 import { wearArt, wearLevel, spineWear, type WearArt } from './src/wear';
 import { layoutBlurb, BLURB_FONT } from './src/blurb';
 import { decorDefOf, BOOK_ASPECT, DecorDef } from './src/decor';
@@ -2275,17 +2275,18 @@ export default function App() {
                 <span>View on Goodreads</span>
                 <ExternalLink className="w-4 h-4" />
               </a>
-              {normLinkUrl(selectedBook.linkUrl) && (
+              {linksOf(selectedBook).map((link, i) => (
                 <a
-                  href={normLinkUrl(selectedBook.linkUrl)}
+                  key={i}
+                  href={link.url}
                   target="_blank"
                   rel="noreferrer"
                   className="mt-5 w-fit flex items-center space-x-2 text-sm font-semibold text-gray-900 dark:text-neutral-100 border-b border-gray-900 dark:border-neutral-100 pb-1 hover:text-gray-500 dark:hover:text-neutral-400 hover:border-gray-500 dark:hover:border-neutral-400 transition-colors"
                 >
-                  <span>{linkLabelOf(selectedBook)}</span>
+                  <span>{link.label || 'Read more'}</span>
                   <ExternalLink className="w-4 h-4" />
                 </a>
-              )}
+              ))}
             </div>
           </div>
 
