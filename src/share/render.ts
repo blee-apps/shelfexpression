@@ -63,11 +63,11 @@ export const DEFAULT_OPTIONS: ShareOptions = {
 };
 
 const SERIF = '"DM Serif Text", Georgia, serif';
-const SANS = 'Manrope, "Helvetica Neue", Arial, sans-serif';
+const SANS = '"Scoutie Sans Variable", "Helvetica Neue", Arial, sans-serif';
 
 type Palette = { bg: string; text: string; sub: string; shadow: number; dark: boolean; photo?: HTMLCanvasElement; lumAt?: (x: number, y: number, w: number, h: number) => number };
 
-// The heading font: DM Serif, or Manrope semibold.
+// The heading font: DM Serif, or Scoutie Sans semibold.
 const display = (o: ShareOptions) => o.headingFont === 'sans'
   ? { family: SANS, weight: 600, scale: 0.9 } : { family: SERIF, weight: 400, scale: 1 };
 

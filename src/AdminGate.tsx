@@ -61,7 +61,7 @@ export default function AdminGate({ onClose, books }: Props) {
   return (
     <div style={{
       position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(253,253,253,0.97)', color: '#1a1a1a',
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "Manrope", sans-serif',
+      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "Scoutie Sans Variable", sans-serif',
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
     }}>
       <div style={{ width: '100%', maxWidth: 380, background: '#fff', border: '1px solid #eee', borderRadius: 10, padding: 22, boxShadow: '0 8px 30px rgba(0,0,0,0.08)', position: 'relative' }}>
