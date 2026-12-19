@@ -500,6 +500,17 @@ const PAGES_BG = [
   'linear-gradient(var(--pg-dir), #f3ecdc, #ece4d1)',
 ].join(', ');
 
+// The open book's shadow box is parked this far to the left, its shadow thrown
+// back into place.
+const SHADOW_PARK = 4000;
+// How far a flight from the shelf has got (0 to 1, eased like the flight),
+// or 1 when there isn't one.
+const flyProgress = (sh: HTMLElement) => {
+  const a = (sh as HTMLElement & { flight?: Animation }).flight;
+  if (!a || a.playState !== 'running') return 1;
+  return a.effect?.getComputedTiming().progress ?? 1;
+};
+
 const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest = 0 }: {
   book: Book; width?: number; innerRef?: React.Ref<HTMLDivElement>; tilt: Tilt; noShadow?: boolean;
   onShelf?: boolean; shadowMs?: number; rest?: number;
@@ -541,7 +552,7 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
       if (!o || !c || !sh) return;
       const a = getComputedStyle(o).transform, b = getComputedStyle(c).transform;
       const W = o.offsetWidth, H = o.offsetHeight;
-      const key = `${a}|${b}|${W}|${H}`;
+      const key = `${a}|${b}|${W}|${H}|${flyProgress(sh)}`;
       if (key === last) return;
       last = key;
       const mc = new DOMMatrix(b === 'none' ? undefined : b);
@@ -556,15 +567,21 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
       // rest and turns fainter and softer the higher it is, then firms up as it
       // lands. Otherwise the last moment of the landing reads as a swap.
       const sc = Math.hypot(mc.m11, mc.m12, mc.m13) || 1;
-      const lift = Math.max(0, sc - 1);
+      const lift = sc > 1.002 ? sc - 1 : 0;
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hw = (x1 - x0) / 2 / sc, hh = (y1 - y0) / 2 / sc;
-      sh.style.left = `${W / 2 + cx - hw}px`; sh.style.top = `${H / 2 + cy - hh}px`;
+      // Flying in from the shelf, it starts as the shelf's own shadow (small,
+      // tight and faint) and grows into the open book's, landing with it.
+      const g = flyProgress(sh);
+      const op = (0.4 + 0.6 * g) * Math.max(0.3, 1 - lift * 3);
+      const blur = 12 + 28 * g + lift * 100, drop = 3 + 17 * g;
+      sh.style.left = `${W / 2 + cx - hw}px`; sh.style.top = `${H / 2 + cy - hh + drop}px`;
       sh.style.width = `${hw * 2}px`; sh.style.height = `${hh * 2}px`;
+      // No CSS filter: Safari sometimes leaves a blurred layer that changes
+      // every frame unpainted, so the shadow flickered and vanished at rest.
+      // A box-shadow thrown back from a box parked off to the side is the
+      // same soft patch, drawn reliably everywhere.
       const fill = sh.firstElementChild as HTMLElement | null;
-      if (fill) {
-        fill.style.opacity = `${Math.max(0.3, 1 - lift * 3)}`;
-        fill.style.filter = lift > 0.001 ? `blur(${(lift * 50).toFixed(1)}px)` : '';
-      }
+      if (fill) fill.style.boxShadow = `${SHADOW_PARK}px 0 ${blur.toFixed(1)}px rgba(0,0,0,${(0.3 * op).toFixed(3)})`;
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -1548,10 +1565,8 @@ export default function App() {
     const a = fly.animate(path, { duration: ms, easing });
     // The shadow starts as the shelf's own (small, tight and faint) and grows
     // into the open book's as it flies, landing with it.
-    fly.querySelector<HTMLElement>('.open-book-shadow')?.animate([
-      { opacity: 0.4, filter: 'blur(6px)', translate: '0 3px' },
-      { opacity: 1, filter: 'blur(20px)', translate: '0 20px' },
-    ], { duration: ms, easing });
+    const fsh = fly.querySelector<HTMLElement>('.open-book-shadow');
+    if (fsh) (fsh as HTMLElement & { flight?: Animation }).flight = a;
     // The drop runs on its own clock rather than the flight's easing, which
     // would smooth it into a gentle swell: it rises toward you as it arrives,
     // then falls fast onto the surface and bounces once.
@@ -1940,9 +1955,8 @@ export default function App() {
         .book3d { will-change: transform; }
         /* Held open, the book's shadow is its own patch (see Book3D), not the cover's. */
         .flyer-cover { box-shadow: 0 20px 40px rgba(0,0,0,0); }
-        .open-book-shadow { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none;
-          filter: blur(20px); translate: 0 20px; }
-        .open-book-shadow-fill { position: absolute; inset: 0; border-radius: 2px; background: rgba(0,0,0,0.3); }
+        .open-book-shadow { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+        .open-book-shadow-fill { position: absolute; top: 0; bottom: 0; left: -4000px; width: 100%; border-radius: 2px; }
         /* The same shadows the books have standing on the shelf */
         .flyer-cover.on-shelf-vitsoe { box-shadow: 0 1px 1px rgba(0,0,0,0.18), 3px -2px 10px rgba(0,0,0,0.10); }
         .dark .flyer-cover.on-shelf-vitsoe { box-shadow: 0 1px 1px rgba(0,0,0,0.5), 3px -2px 10px rgba(0,0,0,0.35); }
