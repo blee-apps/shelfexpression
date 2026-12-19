@@ -516,8 +516,10 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
     else if (innerRef) (innerRef as React.MutableRefObject<HTMLDivElement | null>).current = el;
   };
   const flying = noShadow || onShelf;
+  // The patch follows the book the whole time it's off the shelf, the flight
+  // included, so it can take over from the shelf shadow as the book lifts.
   useEffect(() => {
-    if (flying) return;
+    if (noShadow) return;
     let raf = 0, last = '';
     const tick = () => {
       raf = requestAnimationFrame(tick);
@@ -539,7 +541,7 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [flying, depth]);
+  }, [noShadow, depth]);
   return (
     <>
     <div ref={shadowRef} aria-hidden className="open-book-shadow"
@@ -581,7 +583,11 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
           shelf's own resting shadow, so there's nothing to swap when it lands. */}
       <div className={`flyer-cover absolute inset-0 rounded-xs overflow-hidden ${onShelf ? (USE_VITSOE_SHELF ? 'on-shelf-vitsoe' : 'on-shelf-minimal') : ''}`}
         style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden',
-          ...(noShadow ? { boxShadow: 'none' } : { transition: `box-shadow ${shadowMs ?? 0}ms ease-in-out` }) }}>
+          // Opening, the cover's own shadow goes at once: the patch below takes
+          // over from the same shelf look and grows with the flight. A shadow on
+          // the cover itself turns with it and vanishes when it flips, which
+          // read as a pop. Closing, it eases back to the shelf's.
+          ...(noShadow ? { boxShadow: 'none' } : { transition: onShelf ? `box-shadow ${shadowMs ?? 0}ms ease-in-out` : 'none' }) }}>
         <DynamicCover book={book} eager />
       </div>
     </div>
@@ -1484,7 +1490,7 @@ export default function App() {
     const dip = Math.max(0, Math.min(vp.h * 0.22, 180 - d * 0.45)); // close by: dip down first
     const cx = (from.x + to.x) / 2 + nx * bend, cy = (from.y + to.y) / 2 + ny * bend + dip;
     const dir = ddx >= 0 ? 1 : -1;
-    const ms = kind === 'spin' ? 1050 : kind === 'turn' ? 760 : 880;
+    const ms = kind === 'spin' ? 1050 : kind === 'turn' ? 760 : kind === 'drop' ? 1000 : 880;
     const easing = 'cubic-bezier(0.45, 0, 0.15, 1)';
     const N = 32;
     const path: Keyframe[] = [], turn: Keyframe[] = [];
@@ -1502,7 +1508,23 @@ export default function App() {
       turn.push({ transform: `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(${sc.toFixed(4)})` });
     }
     const a = fly.animate(path, { duration: ms, easing });
-    inner.animate(turn, { duration: ms, easing });
+    // The shadow starts as the shelf's own (small, tight and faint) and grows
+    // into the open book's as it flies, landing with it.
+    fly.querySelector<HTMLElement>('.open-book-shadow')?.animate([
+      { opacity: 0.4, filter: 'blur(6px)', translate: '0 3px' },
+      { opacity: 1, filter: 'blur(20px)', translate: '0 20px' },
+    ], { duration: ms, easing });
+    // The drop runs on its own clock rather than the flight's easing, which
+    // would smooth it into a gentle swell: it rises toward you as it arrives,
+    // then falls fast onto the surface and bounces once.
+    if (kind === 'drop') inner.animate([
+      { transform: 'rotateX(0deg) rotateY(0deg) scale(1)', easing: 'cubic-bezier(0.3, 0, 0.4, 1)' },
+      { transform: `rotateX(-9deg) rotateY(${dir * 6}deg) scale(1.24)`, offset: 0.55, easing: 'cubic-bezier(0.6, 0, 1, 0.5)' },
+      { transform: `rotateX(2deg) rotateY(${-dir}deg) scale(0.965)`, offset: 0.74, easing: 'ease-out' },
+      { transform: 'rotateX(-1deg) rotateY(0deg) scale(1.02)', offset: 0.87, easing: 'ease-in-out' },
+      { transform: 'rotateX(0deg) rotateY(0deg) scale(1)' },
+    ], { duration: ms });
+    else inner.animate(turn, { duration: ms, easing });
     a.onfinish = a.oncancel = () => { flightRef.current = false; };
   };
 
