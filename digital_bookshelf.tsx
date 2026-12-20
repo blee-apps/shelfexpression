@@ -1560,7 +1560,7 @@ export default function App() {
       path.push({ transform: poseTransform({ x, y, rot: from.rot * u, scale: from.scale + (to.scale - from.scale) * t }) });
       const arc = Math.sin(Math.PI * t);
       let ry = 0, rx = -7 * arc, sc = 1;
-      if (kind === 'spin') { ry = dir * 360 * t; rx = -12 * arc; }
+      if (kind === 'spin') { ry = 360 * t; rx = -12 * arc; } // always spine first, like Share Studio's twirl
       else if (kind === 'turn') ry = dir * 34 * arc;
       else if (kind === 'rock') ry = t < 0.82 ? dir * 42 * Math.sin(Math.PI * t / 0.82) : -dir * 5 * Math.sin(Math.PI * (t - 0.82) / 0.18);
       else { ry = dir * 14 * arc; rx = -10 * arc; sc = t < 0.8 ? 1 + 0.12 * Math.sin(Math.PI * t / 0.8) : 1 - 0.025 * Math.sin(Math.PI * (t - 0.8) / 0.2); }
