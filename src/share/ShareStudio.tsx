@@ -94,6 +94,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const [video, setVideo] = useState(false);
   const [videoFiles, setVideoFiles] = useState<File[] | null>(null);
   const [videoProgress, setVideoProgress] = useState<number | null>(null);
+  const making = videoProgress !== null;
   // Making a carousel's videos: which one of how many.
   const [videoStep, setVideoStep] = useState<[number, number] | null>(null);
   const [outputs, setOutputs] = useState<{ file: File; url: string }[] | null>(null);
@@ -418,7 +419,10 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   // The preview plays the twirl while Video is on: the slide is drawn once
   // without its book, then each frame draws only the turning book over it.
   useEffect(() => {
-    if (!videoOn || busy || !fontsReady || !canvasRef.current) return;
+    // Paused while videos are made: the preview and the export share the
+    // graphics card, and with different books on each they kept swapping
+    // their pictures in and out of its memory, every frame.
+    if (!videoOn || making || busy || !fontsReady || !canvasRef.current) return;
     const canvas = canvasRef.current;
     // The slide on screen; only a feature slide twirls.
     const sl = carouselOn ? slideAt(current) : { books: shareBooks, opts: { ...opts, layout, footer }, tint: opts.bg === 'cover' ? coverColor(tintImg) : null };
@@ -455,7 +459,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     stopTwirl.current = stop;
     return () => { stop(); if (stopTwirl.current === stop) stopTwirl.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videoOn, busy, fontsReady, order, opts, footer, imgs, worn, tintImg, poses, current, carouselOn, carousel]);
+  }, [videoOn, making, busy, fontsReady, order, opts, footer, imgs, worn, tintImg, poses, current, carouselOn, carousel]);
 
   // Makes the MP4 on this device. Sharing needs a fresh tap (the share sheet
   // won't open long after one), so the button then becomes Share video.
