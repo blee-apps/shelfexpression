@@ -28,7 +28,7 @@ precision highp float;
 in vec2 vUv; in float vShade;
 uniform sampler2D uTex;
 out vec4 o;
-void main() { vec4 t = texture(uTex, vUv); o = vec4(t.rgb * vShade, 1.0) * t.a; }`;
+void main() { vec4 t = texture(uTex, vUv); if (t.a < 0.004) discard; o = vec4(t.rgb * vShade, t.a); }`;
 
 type State = {
   canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; prog: WebGLProgram; buf: WebGLBuffer;
@@ -76,7 +76,7 @@ function texFor(s: State, src: TexImageSource, key: object) {
   const { gl } = s;
   t = gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -131,6 +131,16 @@ export function bookBounds(cx: number, cy: number, w: number, h: number, d: numb
   return { x0, x1, y0, y1, outline: hull(pts) };
 }
 
+// The paper of the page block, seen past a worn corner.
+let paperC: HTMLCanvasElement | null = null;
+function paper() {
+  if (!paperC) {
+    paperC = document.createElement('canvas'); paperC.width = paperC.height = 4;
+    const x = paperC.getContext('2d')!; x.fillStyle = '#ebe3d0'; x.fillRect(0, 0, 4, 4);
+  }
+  return paperC;
+}
+
 export type GLBookFaces = {
   front: TexImageSource; back: TexImageSource; spine: TexImageSource; fore: TexImageSource; top: TexImageSource; bottom: TexImageSource;
 };
@@ -157,6 +167,7 @@ export function drawBookGL(ctx: CanvasRenderingContext2D, faces: GLBookFaces, x:
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CW);
+  gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(s.prog);
   const m = bookMatrix(turn, tilt);
   // Column-major for GLSL.
@@ -168,7 +179,12 @@ export function drawBookGL(ctx: CanvasRenderingContext2D, faces: GLBookFaces, x:
   // Each face as seen from outside: its top-left, top-right, bottom-left
   // corners (y points down), texture, and outward normal.
   type V = [number, number, number];
+  // First the block of pages just inside each cover, so a worn corner cut out
+  // of a cover shows paper behind it rather than a hole.
+  const e = Math.min(0.6, hd * 0.3);
   const quads: { tl: V; tr: V; bl: V; n: V; tex: TexImageSource }[] = [
+    { tl: [-hw, -hh, hd - e], tr: [hw, -hh, hd - e], bl: [-hw, hh, hd - e], n: [0, 0, 1], tex: paper() },
+    { tl: [hw, -hh, -hd + e], tr: [-hw, -hh, -hd + e], bl: [hw, hh, -hd + e], n: [0, 0, -1], tex: paper() },
     { tl: [-hw, -hh, hd], tr: [hw, -hh, hd], bl: [-hw, hh, hd], n: [0, 0, 1], tex: faces.front },
     { tl: [hw, -hh, -hd], tr: [-hw, -hh, -hd], bl: [hw, hh, -hd], n: [0, 0, -1], tex: faces.back },
     { tl: [-hw, -hh, -hd], tr: [-hw, -hh, hd], bl: [-hw, hh, -hd], n: [-1, 0, 0], tex: faces.spine },

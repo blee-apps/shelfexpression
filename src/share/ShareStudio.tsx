@@ -247,7 +247,12 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     : carouselOn ? (current > 0 ? features[current - 1] : undefined)
     : layout === 'feature' && single && !isDecor(order[0]) ? order[0] : undefined;
   const POSE_TURN = 50, POSE_TILT = 35, POSE_PER_PX = 0.45;
-  const poseDrag = useRef<{ x: number; y: number; id: number; book: string } | null>(null);
+  // While dragging, the slide is drawn once without its book and each frame
+  // only redraws the book over it (as the twirl does); the pose is saved
+  // when you let go.
+  type PoseDrag = { x: number; y: number; id: number; book: string; turn: number; tilt: number; raf: number;
+    base: HTMLCanvasElement | null; spot: { x: number; y: number; w: number; h: number; shadow: number } | null; sb: ShareBook | null; wear: Wear };
+  const poseDrag = useRef<PoseDrag | null>(null);
   const poseTap = useRef(0);
   const onBook = (canvas: HTMLCanvasElement, clientX: number, clientY: number) => {
     const r = featureRects.get(canvas);
@@ -269,7 +274,13 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       return true;
     }
     poseTap.current = now;
-    poseDrag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, book: poseBook.id };
+    const p0 = poses.get(poseBook.id) ?? { turn: 0, tilt: 0 };
+    const sl = featureSet || current > 0 ? slideAt(current) : { books: shareBooks, opts: { ...opts, layout, footer }, tint: opts.bg === 'cover' ? coverColor(tintImg) : null };
+    const sb = sl.books.find(b => b.img && !b.decor) ?? null;
+    const base = document.createElement('canvas');
+    const spot = sb ? renderFeatureBase(base, sb, sl.opts, sl.tint) : null;
+    poseDrag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, book: poseBook.id, turn: p0.turn, tilt: p0.tilt, raf: 0,
+      base: spot ? base : null, spot, sb, wear: sl.opts.wear };
     e.currentTarget.setPointerCapture(e.pointerId);
     return true;
   };
@@ -279,15 +290,31 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     d.x = e.clientX; d.y = e.clientY;
     if (Math.abs(dx) + Math.abs(dy) > 2) poseTap.current = 0;
-    setPoses(prev => {
-      const p = prev.get(d.book) ?? { turn: 0, tilt: 0 };
-      const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
-      const next = new Map(prev);
-      next.set(d.book, { turn: clamp(p.turn - dx * POSE_PER_PX, POSE_TURN), tilt: clamp(p.tilt + dy * POSE_PER_PX, POSE_TILT) });
-      return next;
+    const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+    d.turn = clamp(d.turn - dx * POSE_PER_PX, POSE_TURN);
+    d.tilt = clamp(d.tilt + dy * POSE_PER_PX, POSE_TILT);
+    if (!d.base || !d.spot || !d.sb?.img) return;
+    if (d.raf) return;
+    d.raf = requestAnimationFrame(() => {
+      d.raf = 0;
+      const c = canvasRef.current;
+      if (!c || poseDrag.current !== d || !d.base || !d.spot || !d.sb?.img) return;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(d.base, 0, 0);
+      const b = d.sb;
+      drawBook3D(ctx, b.img!, d.spot.x, d.spot.y, d.spot.w, d.spot.h, d.turn,
+        { tilt: d.tilt, pages: b.pages, title: b.title, author: b.author, synopsis: backTextOf(b), shadow: d.spot.shadow, wear: d.wear });
     });
   };
-  const onPoseUp = () => { poseDrag.current = null; };
+  const onPoseUp = () => {
+    const d = poseDrag.current;
+    poseDrag.current = null;
+    if (!d) return;
+    if (d.raf) cancelAnimationFrame(d.raf);
+    const p0 = poses.get(d.book);
+    if ((p0?.turn ?? 0) === d.turn && (p0?.tilt ?? 0) === d.tilt) return;
+    setPoses(prev => { const next = new Map(prev); next.set(d.book, { turn: d.turn, tilt: d.tilt }); return next; });
+  };
   // Phones: a touch that starts on the book mustn't scroll the page.
   useEffect(() => {
     const c = canvasRef.current;

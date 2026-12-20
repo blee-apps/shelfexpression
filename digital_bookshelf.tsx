@@ -608,6 +608,10 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
         ['--pg-dir' as string]: '0deg', transformOrigin: 'bottom center', transform: 'rotateX(90deg)' } as React.CSSProperties} />
       <div aria-hidden style={{ ...face, left: 0, top: '100%', width: '100%', height: depth, background: edgeBg('bottom'),
         ['--pg-dir' as string]: '0deg', transformOrigin: 'top center', transform: 'rotateX(-90deg)' } as React.CSSProperties} />
+      {/* The page block just inside each cover, so a worn corner cut from a
+          cover shows paper behind it rather than a hole. */}
+      <div aria-hidden style={{ ...face, inset: 0, borderRadius: 2, background: '#ebe3d0', transform: 'translateZ(-0.6px)' }} />
+      <div aria-hidden style={{ ...face, inset: 0, borderRadius: 2, background: '#ebe3d0', transform: `translateZ(${-depth + 0.6}px) rotateY(180deg)` }} />
       {/* Back cover: a darker shade of the spine, with the ISBN's barcode. Its
           wear is the cover's, mirrored, so the creases sit along the spine and
           the worn corners at the fore edge. */}
