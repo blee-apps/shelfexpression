@@ -71,14 +71,27 @@ function init(): State | null {
 export const glAvailable = () => !!init();
 
 // Textures on the graphics card are kept for the faces drawn most recently,
-// up to about 96 MB (iPhones close a page that holds much more), and freed
+// up to about 64 MB (iPhones close a page that holds much more), and freed
 // oldest first.
-const TEX_BUDGET = 96 * 1024 * 1024;
+const TEX_BUDGET = 64 * 1024 * 1024, MAX_TEX = 1280;
 function texFor(s: State, src: TexImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number }, key: object) {
   const hit = s.tex.get(key);
   if (hit) { s.tex.delete(key); s.tex.set(key, hit); return hit.t; }
   const { gl } = s;
-  const w = (src as HTMLImageElement).naturalWidth || src.width || 1, h = (src as HTMLImageElement).naturalHeight || src.height || 1;
+  let w = (src as HTMLImageElement).naturalWidth || src.width || 1, h = (src as HTMLImageElement).naturalHeight || src.height || 1;
+  // Big pictures (a full-size cover, the back drawn at twice size) are
+  // shrunk to at most MAX_TEX on their long side first: a book on a slide is
+  // about 1,000 pixels tall, and on an iPhone every extra megabyte of
+  // graphics memory slows the drawing down.
+  let up: TexImageSource = src, tmp: HTMLCanvasElement | null = null;
+  if (Math.max(w, h) > MAX_TEX) {
+    const k = MAX_TEX / Math.max(w, h);
+    tmp = document.createElement('canvas');
+    tmp.width = Math.max(1, Math.round(w * k)); tmp.height = Math.max(1, Math.round(h * k));
+    const x = tmp.getContext('2d')!; x.imageSmoothingQuality = 'high';
+    x.drawImage(src as CanvasImageSource, 0, 0, tmp.width, tmp.height);
+    up = tmp; w = tmp.width; h = tmp.height;
+  }
   const bytes = Math.round(w * h * 4 * 1.34);
   for (const [k, v] of s.tex) {
     if (s.texBytes + bytes <= TEX_BUDGET) break;
@@ -87,7 +100,8 @@ function texFor(s: State, src: TexImageSource & { width?: number; height?: numbe
   const t = gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D, t);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, up);
+  if (tmp) tmp.width = tmp.height = 0;
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);

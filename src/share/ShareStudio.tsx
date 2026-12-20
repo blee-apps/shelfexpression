@@ -7,7 +7,7 @@ import { isDecor, normRating, WEAR, shelfLabel, backTextOf, type Book } from '..
 import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
 import { decorDefOf } from '../decor';
 import { renderFeatureBase, featureRects } from './render';
-import { drawBook3D, TWIRL } from './book3d';
+import { drawBook3D, TWIRL, bookArea } from './book3d';
 import { renderShare, morphShare, coverColor, setSharePhoto, hasSharePhoto, panPhoto, SIZES, DEFAULT_OPTIONS, ShareOptions, ShareBook, ShareLayout, ShareBg, ShareSize } from './render';
 import AddForShare, { isTemp } from './AddForShare';
 
@@ -312,7 +312,8 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       const c = canvasRef.current;
       if (!c || poseDrag.current !== d || !d.base || !d.spot || !d.sb?.img) return;
       const ctx = c.getContext('2d')!;
-      ctx.drawImage(d.base, 0, 0);
+      const a = bookArea(d.spot, d.base.width, d.base.height);
+      ctx.drawImage(d.base, a.x, a.y, a.w, a.h, a.x, a.y, a.w, a.h);
       const b = d.sb;
       drawBook3D(ctx, b.img!, d.spot.x, d.spot.y, d.spot.w, d.spot.h, d.turn,
         { tilt: d.tilt, pages: b.pages, title: b.title, author: b.author, synopsis: backTextOf(b), shadow: d.spot.shadow, wear: d.wear });
@@ -439,6 +440,8 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     if (canvas.width !== base.width || canvas.height !== base.height) { canvas.width = base.width; canvas.height = base.height; }
     canvas.style.aspectRatio = `${base.width} / ${base.height}`;
     const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(base, 0, 0);
+    const area = bookArea(spot, base.width, base.height);
     const t0 = performance.now();
     let raf = 0, last = -1;
     const tick = (now: number) => {
@@ -446,7 +449,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       const f = Math.floor(t * 30);
       if (f !== last) {
         last = f;
-        ctx.drawImage(base, 0, 0);
+        ctx.drawImage(base, area.x, area.y, area.w, area.h, area.x, area.y, area.w, area.h);
         drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, (book.pose?.turn ?? 0) + TWIRL.angle(t), { tilt: book.pose?.tilt ?? 0, pages: book.pages, title: book.title, author: book.author, synopsis: backTextOf(book), shadow: spot.shadow, wear });
       }
       raf = requestAnimationFrame(tick);
