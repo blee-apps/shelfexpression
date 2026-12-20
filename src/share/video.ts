@@ -25,7 +25,7 @@ export async function canMakeVideo(o: ShareOptions, codec: 'avc' | 'vp9' = 'avc'
   catch { return false; }
 }
 
-export async function makeFeatureVideo(book: ShareBook, o: ShareOptions, tint: [number, number, number] | null, onProgress: (f: number) => void, codec: 'avc' | 'vp9' = 'avc'): Promise<Blob> {
+export async function makeFeatureVideo(book: ShareBook, o: ShareOptions, tint: [number, number, number] | null, onProgress: (f: number) => void, codec: 'avc' | 'vp9' = 'avc', signal?: AbortSignal): Promise<Blob> {
   const { w, h } = SIZES[o.size];
   const base = document.createElement('canvas');
   const spot = renderFeatureBase(base, book, o, tint);
@@ -49,6 +49,12 @@ export async function makeFeatureVideo(book: ShareBook, o: ShareOptions, tint: [
   ctx.drawImage(base, 0, 0);
   const n = Math.round(TWIRL.seconds * FPS);
   for (let i = 0; i < n; i++) {
+    // Stopped from the button: drop what's made so far.
+    if (signal?.aborted) {
+      await output.cancel().catch(() => {});
+      base.width = base.height = 0; canvas.width = canvas.height = 0;
+      throw new DOMException('Cancelled', 'AbortError');
+    }
     videoFrame(ctx, base, spot, book, i / FPS, o);
     await source.add(i / FPS, 1 / FPS);
     if (i % 10 === 0) { onProgress(i / n); await new Promise(r => setTimeout(r, 0)); }

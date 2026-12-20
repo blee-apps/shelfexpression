@@ -466,8 +466,14 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
 
   // Makes the MP4 on this device. Sharing needs a fresh tap (the share sheet
   // won't open long after one), so the button then becomes Share video.
+  // Tapping the button again while it's making stops it.
+  const videoAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => videoAbort.current?.abort(), []);
   const makeVideo = async () => {
-    if (!videoOn || videoProgress !== null) return;
+    if (videoProgress !== null) { videoAbort.current?.abort(); return; }
+    if (!videoOn) return;
+    const ac = new AbortController();
+    videoAbort.current = ac;
     setVideoProgress(0);
     try {
       const v = await import('./video');
@@ -475,7 +481,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       if (!(await v.canMakeVideo(o))) { toast('This browser can\u2019t make videos. Try Safari or Chrome.'); return; }
       if (!carouselOn) {
         const tint = opts.bg === 'cover' ? coverColor(tintImg) : null;
-        const blob = await v.makeFeatureVideo(shareBooks[0], o, tint, f => setVideoProgress(f));
+        const blob = await v.makeFeatureVideo(shareBooks[0], o, tint, f => setVideoProgress(f), 'avc', ac.signal);
         setVideoFiles([new File([blob], `bookshelf-${opts.size}.mp4`, { type: 'video/mp4' })]);
         return;
       }
@@ -486,11 +492,12 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       const files: File[] = [];
       let done = 0;
       for (let i = 0; i < slideCount; i++) {
+        if (ac.signal.aborted) throw new DOMException('Cancelled', 'AbortError');
         const name = `bookshelf-${opts.size}-${i + 1}`;
         if (moving(i)) {
           const sl = slideAt(i);
           setVideoStep([done + 1, n]);
-          const blob = await v.makeFeatureVideo(sl.books[0], sl.opts, sl.tint, f => setVideoProgress((done + f) / n));
+          const blob = await v.makeFeatureVideo(sl.books[0], sl.opts, sl.tint, f => setVideoProgress((done + f) / n), 'avc', ac.signal);
           files.push(new File([blob], `${name}.mp4`, { type: 'video/mp4' }));
           done++;
         } else {
@@ -500,8 +507,9 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       }
       setVideoFiles(files);
     } catch (e: any) {
-      toast(`Couldn\u2019t make the video (${e?.message || 'unknown error'}).`);
+      if (e?.name !== 'AbortError') toast(`Couldn\u2019t make the video (${e?.message || 'unknown error'}).`);
     } finally {
+      if (videoAbort.current === ac) videoAbort.current = null;
       setVideoProgress(null); setVideoStep(null);
     }
   };
@@ -705,7 +713,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
         <div style={{ flex: 1 }} />
         {canShareFiles && !carouselOn && !videoOn && <button onClick={download} style={btn(true)} title="Download"><Download size={15} /></button>}
         {videoOn && (
-          <button onClick={videoFiles ? shareVideo : makeVideo} style={{ ...btn(false), ...(busy || videoProgress !== null ? { opacity: 0.6 } : {}) }} disabled={busy || videoProgress !== null}>
+          <button onClick={videoFiles ? shareVideo : makeVideo} style={{ ...btn(false), ...(busy || videoProgress !== null ? { opacity: 0.6 } : {}) }} disabled={busy}>
             {videoProgress !== null ? (videoStep && videoStep[1] > 1 ? `Making video ${videoStep[0]} of ${videoStep[1]}` : `Making video ${Math.round(videoProgress * 100)}%`)
               : videoFiles ? (canShareFiles ? <><Share2 size={14} /> {carouselOn ? `Share ${videoFiles.length} slides` : 'Share video'}</> : <><Download size={14} /> {carouselOn ? `Save ${videoFiles.length} slides` : 'Save video'}</>)
               : carouselOn ? 'Make videos' : 'Make video'}
