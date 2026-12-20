@@ -92,8 +92,10 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const [exporting, setExporting] = useState(false);
   // Feature video: the book twirls. Made on this device; ready to share once made.
   const [video, setVideo] = useState(false);
-  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoFiles, setVideoFiles] = useState<File[] | null>(null);
   const [videoProgress, setVideoProgress] = useState<number | null>(null);
+  // Making a carousel's videos: which one of how many.
+  const [videoStep, setVideoStep] = useState<[number, number] | null>(null);
   const [outputs, setOutputs] = useState<{ file: File; url: string }[] | null>(null);
   const [opts, setOpts] = useState<ShareOptions>(loadOptions);
   const [imgs, setImgs] = useState<Map<string, HTMLImageElement | null>>(new Map());
@@ -215,7 +217,10 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const current = Math.min(slide, slideCount - 1);
   const photoOn = photoOK && opts.bg === 'photo' && current === 0 && hasSharePhoto();
   // Video: a single feature with a cover.
-  const videoOK = layout === 'feature' && single && !!order[0] && !isDecor(order[0]) && !!coverOf(order[0]);
+  // Animation: a single feature, or a carousel, where each feature slide
+  // becomes its own video (the main image of a carousel stays a still).
+  const videoOK = carouselOn ? features.some(b => !!coverOf(b))
+    : layout === 'feature' && single && !!order[0] && !isDecor(order[0]) && !!coverOf(order[0]);
   const videoOn = video && videoOK;
 
   // Swiping the preview moves between slides, like the arrows below it. Not
@@ -401,17 +406,21 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   useEffect(() => () => stopMorph.current?.(), []);
 
   // A made video goes stale when anything on the slide changes.
-  useEffect(() => { setVideoFile(null); }, [videoOn, order, opts, footer, imgs, worn, tintImg, poses]);
+  useEffect(() => { setVideoFiles(null); }, [videoOn, order, opts, footer, imgs, worn, tintImg, poses, carousel]);
   // The preview plays the twirl while Video is on: the slide is drawn once
   // without its book, then each frame draws only the turning book over it.
   useEffect(() => {
     if (!videoOn || busy || !fontsReady || !canvasRef.current) return;
     const canvas = canvasRef.current;
-    const book = shareBooks[0];
-    const tint = opts.bg === 'cover' ? coverColor(tintImg) : null;
+    // The slide on screen; only a feature slide twirls.
+    const sl = carouselOn ? slideAt(current) : { books: shareBooks, opts: { ...opts, layout, footer }, tint: opts.bg === 'cover' ? coverColor(tintImg) : null };
+    if (sl.opts.layout !== 'feature' || sl.books.length !== 1) return;
+    const book = sl.books[0];
+    if (!book.img || book.decor) return;
+    const tint = sl.tint, wear = sl.opts.wear;
     const base = baseCanvas();
-    const spot = renderFeatureBase(base, book, { ...opts, layout, footer }, tint);
-    if (!spot || !book.img) return;
+    const spot = renderFeatureBase(base, book, sl.opts, tint);
+    if (!spot) return;
     stopMorph.current?.(); stopMorph.current = null;
     // A glide stopped part way leaves the canvas at an in-between size; the
     // twirl is drawn at the slide's own.
@@ -426,7 +435,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       if (f !== last) {
         last = f;
         ctx.drawImage(base, 0, 0);
-        drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, (book.pose?.turn ?? 0) + TWIRL.angle(t), { tilt: book.pose?.tilt ?? 0, pages: book.pages, title: book.title, author: book.author, synopsis: backTextOf(book), shadow: spot.shadow, wear: opts.wear });
+        drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, (book.pose?.turn ?? 0) + TWIRL.angle(t), { tilt: book.pose?.tilt ?? 0, pages: book.pages, title: book.title, author: book.author, synopsis: backTextOf(book), shadow: spot.shadow, wear });
       }
       raf = requestAnimationFrame(tick);
     };
@@ -435,10 +444,10 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       cancelAnimationFrame(raf);
       // Back to the still slide.
       lastDrawn.current = null;
-      renderShare(canvas, shareBooks, { ...opts, layout, footer }, tint);
+      renderShare(canvas, sl.books, sl.opts, tint);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videoOn, busy, fontsReady, order, opts, footer, imgs, worn, tintImg, poses]);
+  }, [videoOn, busy, fontsReady, order, opts, footer, imgs, worn, tintImg, poses, current, carouselOn, carousel]);
 
   // Makes the MP4 on this device. Sharing needs a fresh tap (the share sheet
   // won't open long after one), so the button then becomes Share video.
@@ -449,22 +458,49 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       const v = await import('./video');
       const o = { ...opts, layout, footer };
       if (!(await v.canMakeVideo(o))) { toast('This browser can\u2019t make videos. Try Safari or Chrome.'); return; }
-      const tint = opts.bg === 'cover' ? coverColor(tintImg) : null;
-      const blob = await v.makeFeatureVideo(shareBooks[0], o, tint, f => setVideoProgress(f));
-      setVideoFile(new File([blob], `bookshelf-${opts.size}.mp4`, { type: 'video/mp4' }));
+      if (!carouselOn) {
+        const tint = opts.bg === 'cover' ? coverColor(tintImg) : null;
+        const blob = await v.makeFeatureVideo(shareBooks[0], o, tint, f => setVideoProgress(f));
+        setVideoFiles([new File([blob], `bookshelf-${opts.size}.mp4`, { type: 'video/mp4' })]);
+        return;
+      }
+      // A carousel: one video per feature slide, made one after another so a
+      // phone never holds more than one in the making; other slides as images.
+      const moving = (i: number) => { const sl = slideAt(i); return sl.opts.layout === 'feature' && sl.books.length === 1 && !!sl.books[0].img && !sl.books[0].decor; };
+      const n = Array.from({ length: slideCount }, (_, i) => moving(i)).filter(Boolean).length;
+      const files: File[] = [];
+      let done = 0;
+      for (let i = 0; i < slideCount; i++) {
+        const name = `bookshelf-${opts.size}-${i + 1}`;
+        if (moving(i)) {
+          const sl = slideAt(i);
+          setVideoStep([done + 1, n]);
+          const blob = await v.makeFeatureVideo(sl.books[0], sl.opts, sl.tint, f => setVideoProgress((done + f) / n));
+          files.push(new File([blob], `${name}.mp4`, { type: 'video/mp4' }));
+          done++;
+        } else {
+          const blob = await slideBlob(i);
+          if (blob) files.push(new File([blob], `${name}.jpg`, { type: 'image/jpeg' }));
+        }
+      }
+      setVideoFiles(files);
     } catch (e: any) {
       toast(`Couldn\u2019t make the video (${e?.message || 'unknown error'}).`);
     } finally {
-      setVideoProgress(null);
+      setVideoProgress(null); setVideoStep(null);
     }
   };
+  // One video goes straight to the share sheet (or downloads). A carousel's
+  // files share together on a phone; elsewhere they open in the files screen.
   const shareVideo = async () => {
-    if (!videoFile) return;
-    if (navigator.canShare?.({ files: [videoFile] })) {
-      try { await navigator.share({ files: [videoFile] }); return; }
+    if (!videoFiles?.length) return;
+    if (videoFiles.length > 1 && !canShareFiles) { setOutputs(videoFiles.map(file => ({ file, url: URL.createObjectURL(file) }))); return; }
+    if (navigator.canShare?.({ files: videoFiles })) {
+      try { await navigator.share({ files: videoFiles }); return; }
       catch (e: any) { if (e?.name === 'AbortError') return; }
     }
-    downloadFile(videoFile, videoFile.name);
+    if (videoFiles.length > 1) { setOutputs(videoFiles.map(file => ({ file, url: URL.createObjectURL(file) }))); return; }
+    downloadFile(videoFiles[0], videoFiles[0].name);
   };
 
   // What slide i shows: 0 is the main image, then one feature per book.
@@ -654,13 +690,14 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
         <div style={{ flex: 1 }} />
         {canShareFiles && !carouselOn && !videoOn && <button onClick={download} style={btn(true)} title="Download"><Download size={15} /></button>}
         {videoOn && (
-          <button onClick={videoFile ? shareVideo : makeVideo} style={{ ...btn(false), ...(busy || videoProgress !== null ? { opacity: 0.6 } : {}) }} disabled={busy || videoProgress !== null}>
-            {videoProgress !== null ? `Making video ${Math.round(videoProgress * 100)}%`
-              : videoFile ? (canShareFiles ? <><Share2 size={14} /> Share video</> : <><Download size={14} /> Save video</>)
-              : 'Make video'}
+          <button onClick={videoFiles ? shareVideo : makeVideo} style={{ ...btn(false), ...(busy || videoProgress !== null ? { opacity: 0.6 } : {}) }} disabled={busy || videoProgress !== null}>
+            {videoProgress !== null ? (videoStep && videoStep[1] > 1 ? `Making video ${videoStep[0]} of ${videoStep[1]}` : `Making video ${Math.round(videoProgress * 100)}%`)
+              : videoFiles ? (canShareFiles ? <><Share2 size={14} /> {carouselOn ? `Share ${videoFiles.length} slides` : 'Share video'}</> : <><Download size={14} /> {carouselOn ? `Save ${videoFiles.length} slides` : 'Save video'}</>)
+              : carouselOn ? 'Make videos' : 'Make video'}
           </button>
         )}
-        {canShareFiles && carouselOn && <button onClick={openOutputs} style={{ ...btn(true), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length} title="Save" aria-label="Save images"><Download size={15} /></button>}
+        {canShareFiles && carouselOn && !videoOn && <button onClick={openOutputs} style={{ ...btn(true), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length} title="Save" aria-label="Save images"><Download size={15} /></button>}
+        {canShareFiles && carouselOn && videoOn && videoFiles && <button onClick={() => setOutputs(videoFiles.map(file => ({ file, url: URL.createObjectURL(file) })))} style={btn(true)} title="Save" aria-label="Save slides"><Download size={15} /></button>}
         {!videoOn && <button onClick={carouselOn ? (canShareFiles ? shareAllImages : openOutputs) : canShareFiles ? share : download} style={{ ...btn(false), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length}>
           {carouselOn
             ? (canShareFiles ? <><Share2 size={14} /> Share {slideCount} images</> : <><Download size={14} /> Save {slideCount} images</>)
@@ -860,6 +897,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                     </label>
                   </div>
                   <Toggle label="Show synopsis" checked={carousel.synopsis} onChange={v => setCarousel({ synopsis: v })} />
+                  {videoOK && <Toggle label="Animation" checked={video} onChange={setVideo} />}
                   {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
                   <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />
                   <div style={{ marginTop: 10 }}>
@@ -896,18 +934,20 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
         <div className="share-outputs" style={{ position: 'fixed', inset: 0, zIndex: 10002, background: '#efefef', display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', paddingTop: 'max(10px, env(safe-area-inset-top))', background: '#fff', borderBottom: '1px solid #e5e5e5' }}>
             <button onClick={closeOutputs} style={btn(true)} aria-label="Back to editing"><ChevronLeft size={16} /></button>
-            <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{outputs.length} images</span>
+            <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{outputs.length} {outputs.some(o => o.file.type.startsWith('video/')) ? 'slides' : 'images'}</span>
             <div style={{ flex: 1 }} />
             <button onClick={zipAll} style={btn(false)}><Download size={14} /> Download as .zip</button>
           </div>
           <div style={{ flex: 1, overflowY: 'auto', padding: 16, paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
             <div style={{ fontSize: 13, color: '#888', textAlign: 'center', marginBottom: 14, lineHeight: 1.4 }}>
-              In carousel order. {canShareFiles ? 'Save opens the share sheet, where you can tap Save Image.' : 'Save downloads that image.'} Or get them all as one zip.
+              In carousel order. {canShareFiles ? `Save opens the share sheet, where you can tap ${outputs.some(o => o.file.type.startsWith('video/')) ? 'Save' : 'Save Image'}.` : 'Save downloads it.'} Or get them all as one zip.
             </div>
             <div className="share-outputs-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16, maxWidth: 1100, margin: '0 auto' }}>
               {outputs.map((o, i) => (
                 <div key={o.url} style={{ background: '#fff', borderRadius: 12, padding: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <img src={o.url} alt={`Image ${i + 1}`} style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 6, boxShadow: '0 2px 10px rgba(0,0,0,0.08)' }} />
+                  {o.file.type.startsWith('video/')
+                    ? <video src={o.url} muted playsInline loop autoPlay style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 6, boxShadow: '0 2px 10px rgba(0,0,0,0.08)' }} />
+                    : <img src={o.url} alt={`Image ${i + 1}`} style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 6, boxShadow: '0 2px 10px rgba(0,0,0,0.08)' }} />}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span style={{ fontSize: 13, color: '#888' }}>{i + 1} of {outputs.length}</span>
                     <button onClick={() => saveOne(o.file)} style={btn(false)}><Download size={14} /> Save</button>
