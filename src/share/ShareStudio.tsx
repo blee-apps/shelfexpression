@@ -363,9 +363,15 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const lastDrawn = useRef<{ books: ShareBook[]; opts: ShareOptions; tint: string } | null>(null);
   const stopMorph = useRef<(() => void) | null>(null);
   // A layout effect, so a size change never paints an empty canvas first.
+  // Stops the twirl straight away, before a still is drawn over it.
+  const stopTwirl = useRef<(() => void) | null>(null);
+  const lastVideo = useRef(false);
   useLayoutEffect(() => {
     if (busy || !fontsReady || !canvasRef.current) return;
     const canvas = canvasRef.current;
+    const stopT = () => { stopTwirl.current?.(); stopTwirl.current = null; };
+    // Turning Animation off (or on) always redraws the still.
+    if (lastVideo.current !== videoOn) { lastVideo.current = videoOn; lastDrawn.current = null; }
     const tint = opts.bg === 'cover' ? coverColor(tintImg) : null;
     const next = { ...opts, layout, footer };
     if (featureSet || current > 0) {
@@ -373,6 +379,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       stopMorph.current?.();
       stopMorph.current = null;
       lastDrawn.current = null;
+      stopT();
       const s = slideAt(current);
       canvas.style.aspectRatio = `${SIZES[next.size].w} / ${SIZES[next.size].h}`;
       renderShare(canvas, s.books, s.opts, s.tint);
@@ -386,6 +393,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     const posed = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => (x.pose?.turn ?? 0) === (b[i].pose?.turn ?? 0) && (x.pose?.tilt ?? 0) === (b[i].pose?.tilt ?? 0));
     if (prev && JSON.stringify(prev.opts) === JSON.stringify(next) && prev.tint === String(tint) && same(prev.books, shareBooks) && posed(prev.books, shareBooks)) return;
     lastDrawn.current = { books: shareBooks, opts: next, tint: String(tint) };
+    stopT();
     stopMorph.current?.();
     stopMorph.current = null;
     const saveBlob = () => { blobRef.current = null; canvas.toBlob(b => { blobRef.current = b; }, 'image/jpeg', 0.92); };
@@ -402,7 +410,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     blobRef.current = null;
     stopMorph.current = morphShare(canvas, prev!.books, prev!.opts, shareBooks, next, tint, 480, () => { stopMorph.current = null; saveBlob(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy, fontsReady, order, opts, footer, imgs, worn, tintImg, current, carouselOn, carousel, poses]);
+  }, [busy, fontsReady, order, opts, footer, imgs, worn, tintImg, current, carouselOn, carousel, poses, videoOn]);
   useEffect(() => () => stopMorph.current?.(), []);
 
   // A made video goes stale when anything on the slide changes.
@@ -440,12 +448,12 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(raf);
-      // Back to the still slide.
-      lastDrawn.current = null;
-      renderShare(canvas, sl.books, sl.opts, tint);
-    };
+    // The still is drawn by the redraw above (on a slide change, or Animation
+    // turned off), which stops this first. Drawing it here, after that, put
+    // this slide's book over whichever slide came next.
+    const stop = () => cancelAnimationFrame(raf);
+    stopTwirl.current = stop;
+    return () => { stop(); if (stopTwirl.current === stop) stopTwirl.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoOn, busy, fontsReady, order, opts, footer, imgs, worn, tintImg, poses, current, carouselOn, carousel]);
 
