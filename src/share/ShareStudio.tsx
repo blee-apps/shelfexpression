@@ -278,7 +278,8 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     const moved = prev && prev.opts.bg === next.bg && (
       prev.opts.size !== next.size || prev.opts.layout !== next.layout || prev.opts.align !== next.align || prev.opts.titles !== next.titles
       || !same(prev.books, shareBooks));
-    if (!moved || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    // While the twirl plays, it takes over the canvas, so no glide.
+    if (!moved || videoOn || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       canvas.style.aspectRatio = `${SIZES[next.size].w} / ${SIZES[next.size].h}`;
       renderShare(canvas, shareBooks, next, tint);
       saveBlob();
@@ -303,6 +304,10 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     const spot = renderFeatureBase(base, book, { ...opts, layout, footer }, tint);
     if (!spot || !book.img) return;
     stopMorph.current?.(); stopMorph.current = null;
+    // A glide stopped part way leaves the canvas at an in-between size; the
+    // twirl is drawn at the slide's own.
+    if (canvas.width !== base.width || canvas.height !== base.height) { canvas.width = base.width; canvas.height = base.height; }
+    canvas.style.aspectRatio = `${base.width} / ${base.height}`;
     const ctx = canvas.getContext('2d')!;
     const t0 = performance.now();
     let raf = 0, last = -1;
