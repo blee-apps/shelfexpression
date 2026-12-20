@@ -6,7 +6,7 @@ import { zipSync } from 'fflate';
 import { isDecor, normRating, WEAR, shelfLabel, backTextOf, type Book } from '../books';
 import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
 import { decorDefOf } from '../decor';
-import { renderFeatureBase } from './render';
+import { renderFeatureBase, featureRects } from './render';
 import { drawBook3D, TWIRL } from './book3d';
 import { renderShare, morphShare, coverColor, setSharePhoto, hasSharePhoto, panPhoto, SIZES, DEFAULT_OPTIONS, ShareOptions, ShareBook, ShareLayout, ShareBg, ShareSize } from './render';
 import AddForShare, { isTemp } from './AddForShare';
@@ -87,6 +87,8 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     return next;
   });
   const [slide, setSlide] = useState(0);
+  // How each book is turned on its feature slide, by book id (facing you when absent).
+  const [poses, setPoses] = useState<Map<string, { turn: number; tilt: number }>>(() => new Map());
   const [exporting, setExporting] = useState(false);
   // Feature video: the book twirls. Made on this device; ready to share once made.
   const [video, setVideo] = useState(false);
@@ -193,7 +195,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
 
   const shareBooks: ShareBook[] = order.map(b => ({
     title: b.title, author: b.author, year: b.year, synopsis: b.synopsis, blurb: b.blurb, rating: normRating(b.rating), pages: b.pages, img: coverOf(b),
-    decor: decorHeight(b),
+    decor: decorHeight(b), pose: poses.get(b.id),
   }));
   // The ratings switch only shows when some book has a rating.
   const anyRated = order.some(b => !isDecor(b) && normRating(b.rating));
@@ -237,6 +239,112 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   };
   const onSwipeCancel = () => { swipe.current = null; };
 
+  // On a feature slide, dragging the book turns it: sideways turns it left or
+  // right, up and down tips it, never so far that only the spine or the back
+  // shows. A double tap faces it forward again. Not while the twirl plays.
+  const poseBook = videoOn || photoOn ? undefined
+    : featureSet ? features[current]
+    : carouselOn ? (current > 0 ? features[current - 1] : undefined)
+    : layout === 'feature' && single && !isDecor(order[0]) ? order[0] : undefined;
+  const POSE_TURN = 50, POSE_TILT = 35, POSE_PER_PX = 0.45;
+  // While dragging, the slide is drawn once without its book and each frame
+  // only redraws the book over it (as the twirl does); the pose is saved
+  // when you let go.
+  type PoseDrag = { x: number; y: number; id: number; book: string; turn: number; tilt: number; raf: number;
+    base: HTMLCanvasElement | null; spot: { x: number; y: number; w: number; h: number; shadow: number } | null; sb: ShareBook | null; wear: Wear };
+  const poseDrag = useRef<PoseDrag | null>(null);
+  const poseTap = useRef(0);
+  // One canvas for the slide drawn without its book, shared by the drag and
+  // the twirl (never at once), rather than a new full-size one each time:
+  // Safari frees canvas memory slowly, and too much closes the page.
+  const baseRef = useRef<HTMLCanvasElement | null>(null);
+  const baseCanvas = () => (baseRef.current ??= document.createElement('canvas'));
+  useEffect(() => () => { if (baseRef.current) baseRef.current.width = baseRef.current.height = 0; }, []);
+  const onBook = (canvas: HTMLCanvasElement, clientX: number, clientY: number) => {
+    const r = featureRects.get(canvas);
+    if (!poseBook || !r) return false;
+    const box = canvas.getBoundingClientRect();
+    const k = canvas.width / box.width;
+    const x = (clientX - box.left) * k, y = (clientY - box.top) * k;
+    const pad = r.w * 0.08;
+    return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
+  };
+  const onPoseDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!poseBook) return false;
+    if (!onBook(e.currentTarget, e.clientX, e.clientY)) return false;
+    const now = Date.now();
+    if (now - poseTap.current < 320) {
+      poseTap.current = 0;
+      const id = poseBook.id;
+      setPoses(prev => { const next = new Map(prev); next.delete(id); return next; });
+      return true;
+    }
+    poseTap.current = now;
+    const p0 = poses.get(poseBook.id) ?? { turn: 0, tilt: 0 };
+    const sl = featureSet || current > 0 ? slideAt(current) : { books: shareBooks, opts: { ...opts, layout, footer }, tint: opts.bg === 'cover' ? coverColor(tintImg) : null };
+    const sb = sl.books.find(b => b.img && !b.decor) ?? null;
+    const base = baseCanvas();
+    const spot = sb ? renderFeatureBase(base, sb, sl.opts, sl.tint) : null;
+    poseDrag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, book: poseBook.id, turn: p0.turn, tilt: p0.tilt, raf: 0,
+      base: spot ? base : null, spot, sb, wear: sl.opts.wear };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    return true;
+  };
+  const onPoseMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = poseDrag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    d.x = e.clientX; d.y = e.clientY;
+    if (Math.abs(dx) + Math.abs(dy) > 2) poseTap.current = 0;
+    const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+    d.turn = clamp(d.turn - dx * POSE_PER_PX, POSE_TURN);
+    d.tilt = clamp(d.tilt + dy * POSE_PER_PX, POSE_TILT);
+    if (!d.base || !d.spot || !d.sb?.img) return;
+    if (d.raf) return;
+    d.raf = requestAnimationFrame(() => {
+      d.raf = 0;
+      const c = canvasRef.current;
+      if (!c || poseDrag.current !== d || !d.base || !d.spot || !d.sb?.img) return;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(d.base, 0, 0);
+      const b = d.sb;
+      drawBook3D(ctx, b.img!, d.spot.x, d.spot.y, d.spot.w, d.spot.h, d.turn,
+        { tilt: d.tilt, pages: b.pages, title: b.title, author: b.author, synopsis: backTextOf(b), shadow: d.spot.shadow, wear: d.wear });
+    });
+  };
+  const onPoseUp = () => {
+    const d = poseDrag.current;
+    poseDrag.current = null;
+    if (!d) return;
+    if (d.raf) cancelAnimationFrame(d.raf);
+    const p0 = poses.get(d.book);
+    if ((p0?.turn ?? 0) === d.turn && (p0?.tilt ?? 0) === d.tilt) return;
+    setPoses(prev => { const next = new Map(prev); next.set(d.book, { turn: d.turn, tilt: d.tilt }); return next; });
+  };
+  // Phones: a touch that starts on the book mustn't scroll the page.
+  useEffect(() => {
+    const c = canvasRef.current;
+    if (!c || !poseBook) return;
+    const stop = (e: TouchEvent) => { const t = e.touches[0]; if (t && onBook(c, t.clientX, t.clientY)) e.preventDefault(); };
+    c.addEventListener('touchstart', stop, { passive: false });
+    return () => c.removeEventListener('touchstart', stop);
+  });
+  const onCanvasDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (photoOn) return onPhotoDown(e);
+    if (onPoseDown(e)) return;
+    if (swipeOn) onSwipeDown(e);
+  };
+  const onCanvasMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (photoOn) return onPhotoMove(e);
+    onPoseMove(e);
+  };
+  const onCanvasUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (photoOn) return onPhotoUp();
+    if (poseDrag.current) return onPoseUp();
+    if (swipeOn) onSwipeUp(e);
+  };
+  const onCanvasCancel = () => { if (photoOn) return onPhotoUp(); onPoseUp(); onSwipeCancel(); };
+
   const tintIndex = Math.max(0, order.findIndex(b => b.id === tintId));
   const tintBook = order[tintIndex];
   const tintImg = tintBook ? imgs.get(tintBook.id) ?? null : null;
@@ -270,7 +378,8 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     const same = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => x.img === b[i].img && x.title === b[i].title && x.author === b[i].author && x.year === b[i].year && x.synopsis === b[i].synopsis && x.blurb === b[i].blurb && x.rating === b[i].rating && x.pages === b[i].pages);
     // Nothing that shows has changed (a re-render): leave the canvas, and any
     // glide in progress, alone.
-    if (prev && JSON.stringify(prev.opts) === JSON.stringify(next) && prev.tint === String(tint) && same(prev.books, shareBooks)) return;
+    const posed = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => (x.pose?.turn ?? 0) === (b[i].pose?.turn ?? 0) && (x.pose?.tilt ?? 0) === (b[i].pose?.tilt ?? 0));
+    if (prev && JSON.stringify(prev.opts) === JSON.stringify(next) && prev.tint === String(tint) && same(prev.books, shareBooks) && posed(prev.books, shareBooks)) return;
     lastDrawn.current = { books: shareBooks, opts: next, tint: String(tint) };
     stopMorph.current?.();
     stopMorph.current = null;
@@ -279,7 +388,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       prev.opts.size !== next.size || prev.opts.layout !== next.layout || prev.opts.align !== next.align || prev.opts.titles !== next.titles
       || !same(prev.books, shareBooks));
     // While the twirl plays, it takes over the canvas, so no glide.
-    if (!moved || videoOn || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (!moved || videoOn || (prev && !posed(prev.books, shareBooks)) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       canvas.style.aspectRatio = `${SIZES[next.size].w} / ${SIZES[next.size].h}`;
       renderShare(canvas, shareBooks, next, tint);
       saveBlob();
@@ -288,11 +397,11 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     blobRef.current = null;
     stopMorph.current = morphShare(canvas, prev!.books, prev!.opts, shareBooks, next, tint, 480, () => { stopMorph.current = null; saveBlob(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy, fontsReady, order, opts, footer, imgs, worn, tintImg, current, carouselOn, carousel]);
+  }, [busy, fontsReady, order, opts, footer, imgs, worn, tintImg, current, carouselOn, carousel, poses]);
   useEffect(() => () => stopMorph.current?.(), []);
 
   // A made video goes stale when anything on the slide changes.
-  useEffect(() => { setVideoFile(null); }, [videoOn, order, opts, footer, imgs, worn, tintImg]);
+  useEffect(() => { setVideoFile(null); }, [videoOn, order, opts, footer, imgs, worn, tintImg, poses]);
   // The preview plays the twirl while Video is on: the slide is drawn once
   // without its book, then each frame draws only the turning book over it.
   useEffect(() => {
@@ -300,7 +409,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     const canvas = canvasRef.current;
     const book = shareBooks[0];
     const tint = opts.bg === 'cover' ? coverColor(tintImg) : null;
-    const base = document.createElement('canvas');
+    const base = baseCanvas();
     const spot = renderFeatureBase(base, book, { ...opts, layout, footer }, tint);
     if (!spot || !book.img) return;
     stopMorph.current?.(); stopMorph.current = null;
@@ -317,7 +426,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       if (f !== last) {
         last = f;
         ctx.drawImage(base, 0, 0);
-        drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, synopsis: backTextOf(book), shadow: spot.shadow, wear: opts.wear });
+        drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, (book.pose?.turn ?? 0) + TWIRL.angle(t), { tilt: book.pose?.tilt ?? 0, pages: book.pages, title: book.title, author: book.author, synopsis: backTextOf(book), shadow: spot.shadow, wear: opts.wear });
       }
       raf = requestAnimationFrame(tick);
     };
@@ -329,7 +438,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       renderShare(canvas, shareBooks, { ...opts, layout, footer }, tint);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videoOn, busy, fontsReady, order, opts, footer, imgs, worn, tintImg]);
+  }, [videoOn, busy, fontsReady, order, opts, footer, imgs, worn, tintImg, poses]);
 
   // Makes the MP4 on this device. Sharing needs a fresh tap (the share sheet
   // won't open long after one), so the button then becomes Share video.
@@ -390,7 +499,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     const c = document.createElement('canvas');
     const s = slideAt(i);
     renderShare(c, s.books, s.opts, s.tint);
-    c.toBlob(resolve, 'image/jpeg', 0.92);
+    c.toBlob(b => { c.width = c.height = 0; resolve(b); }, 'image/jpeg', 0.92);
   });
 
   // Every slide, in order, as files.
@@ -566,10 +675,9 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               changes, which left the preview stuck to the left. */}
           <div style={{ position: 'relative', lineHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
             <canvas ref={canvasRef} width={size.w} height={size.h}
-              {...(photoOn ? { onPointerDown: onPhotoDown, onPointerMove: onPhotoMove, onPointerUp: onPhotoUp, onPointerCancel: onPhotoUp,
-              } : swipeOn ? { onPointerDown: onSwipeDown, onPointerUp: onSwipeUp, onPointerCancel: onSwipeCancel } : {})}
+              onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={onCanvasUp} onPointerCancel={onCanvasCancel}
               style={{ display: 'block', maxWidth: '100%', maxHeight: 'min(74vh, 900px)', width: 'auto', height: 'auto', aspectRatio: `${size.w} / ${size.h}`, borderRadius: 6, boxShadow: '0 8px 30px rgba(0,0,0,0.12)', background: '#fff',
-                ...(photoOn ? { cursor: drag.current ? 'grabbing' : 'grab', touchAction: 'none' } : swipeOn ? { cursor: 'grab', touchAction: 'pan-y' } : {}) }} />
+                ...(photoOn ? { cursor: drag.current ? 'grabbing' : 'grab', touchAction: 'none' } : swipeOn || poseBook ? { cursor: 'grab', touchAction: 'pan-y' } : {}) }} />
             {busy && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: '#999', lineHeight: 1.4 }}>Loading covers…</div>}
             {!busy && !order.length && <button onClick={() => setAdding(true)} aria-label="Add a book" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', lineHeight: 0 }}>
               <span style={{ fontSize: 13, color: '#999', lineHeight: 1.4 }}>Add a book to begin</span>
