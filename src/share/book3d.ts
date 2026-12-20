@@ -238,7 +238,9 @@ export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement,
 const easeInOut = (u: number) => u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
 export const TWIRL = {
   seconds: 15,
-  angle: (t: number) => 360 * easeInOut(Math.min(1, Math.max(0, ((t % 5) - 1.5) / 1.6))),
+  // Negative: the cover swings right, so the spine (title and author) comes
+  // round first, then the back, then the page edges.
+  angle: (t: number) => -360 * easeInOut(Math.min(1, Math.max(0, ((t % 5) - 1.5) / 1.6))),
 };
 
 // The part of a slide a turning book (and its shadow) can ever cover, so each
