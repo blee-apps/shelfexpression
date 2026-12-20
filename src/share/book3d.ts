@@ -5,7 +5,7 @@
 
 import { faceWearNow, drawEdgeWear, type FaceWear, type Wear } from '../wear';
 import { layoutBlurb, drawBlurb } from '../blurb';
-import { drawBookGL, bookBounds } from './book3dgl';
+import { drawBookGL, bookBounds, forgetTexture } from './book3dgl';
 
 const SANS = '"Scoutie Sans Variable", "Helvetica Neue", Arial, sans-serif';
 
@@ -144,7 +144,16 @@ export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement,
     ? faceWearNow(opts.title || '', opts.author || '', img.naturalWidth / img.naturalHeight, opts.wear) : null;
   const key = `${Math.round(w)}|${Math.round(h)}|${Math.round(d)}|${opts.title}|${fw ? opts.wear : 'plain'}|${opts.synopsis ? opts.synopsis.length : 0}`;
   let m = faceCache.get(img); if (!m) faceCache.set(img, m = new Map());
-  let f = m.get(key); if (!f) m.set(key, f = makeFaces(img, opts.title || '', opts.author || '', w, h, d, fw, opts.synopsis, fw ? opts.wear : undefined));
+  let f = m.get(key);
+  // Only the latest two sets of faces per cover are kept (a size or wear
+  // change makes new ones); older ones are let go at once, canvases emptied,
+  // since Safari is slow to free canvas memory on its own.
+  if (!f && m.size >= 2) {
+    const [k0, old] = m.entries().next().value as [string, Faces];
+    m.delete(k0);
+    for (const c of [old.spine, old.back, old.pages, old.top, old.bottom]) if (c) { forgetTexture(c); c.width = c.height = 0; }
+  }
+  if (!f) m.set(key, f = makeFaces(img, opts.title || '', opts.author || '', w, h, d, fw, opts.synopsis, fw ? opts.wear : undefined));
 
   const D = h * 3.2;                 // camera distance: a gentle perspective
   // In true 3D when the device can (both axes); otherwise the strip drawing,

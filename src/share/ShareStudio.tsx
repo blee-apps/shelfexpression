@@ -254,6 +254,12 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     base: HTMLCanvasElement | null; spot: { x: number; y: number; w: number; h: number; shadow: number } | null; sb: ShareBook | null; wear: Wear };
   const poseDrag = useRef<PoseDrag | null>(null);
   const poseTap = useRef(0);
+  // One canvas for the slide drawn without its book, shared by the drag and
+  // the twirl (never at once), rather than a new full-size one each time:
+  // Safari frees canvas memory slowly, and too much closes the page.
+  const baseRef = useRef<HTMLCanvasElement | null>(null);
+  const baseCanvas = () => (baseRef.current ??= document.createElement('canvas'));
+  useEffect(() => () => { if (baseRef.current) baseRef.current.width = baseRef.current.height = 0; }, []);
   const onBook = (canvas: HTMLCanvasElement, clientX: number, clientY: number) => {
     const r = featureRects.get(canvas);
     if (!poseBook || !r) return false;
@@ -277,7 +283,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     const p0 = poses.get(poseBook.id) ?? { turn: 0, tilt: 0 };
     const sl = featureSet || current > 0 ? slideAt(current) : { books: shareBooks, opts: { ...opts, layout, footer }, tint: opts.bg === 'cover' ? coverColor(tintImg) : null };
     const sb = sl.books.find(b => b.img && !b.decor) ?? null;
-    const base = document.createElement('canvas');
+    const base = baseCanvas();
     const spot = sb ? renderFeatureBase(base, sb, sl.opts, sl.tint) : null;
     poseDrag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, book: poseBook.id, turn: p0.turn, tilt: p0.tilt, raf: 0,
       base: spot ? base : null, spot, sb, wear: sl.opts.wear };
@@ -403,7 +409,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     const canvas = canvasRef.current;
     const book = shareBooks[0];
     const tint = opts.bg === 'cover' ? coverColor(tintImg) : null;
-    const base = document.createElement('canvas');
+    const base = baseCanvas();
     const spot = renderFeatureBase(base, book, { ...opts, layout, footer }, tint);
     if (!spot || !book.img) return;
     stopMorph.current?.(); stopMorph.current = null;
@@ -493,7 +499,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     const c = document.createElement('canvas');
     const s = slideAt(i);
     renderShare(c, s.books, s.opts, s.tint);
-    c.toBlob(resolve, 'image/jpeg', 0.92);
+    c.toBlob(b => { c.width = c.height = 0; resolve(b); }, 'image/jpeg', 0.92);
   });
 
   // Every slide, in order, as files.

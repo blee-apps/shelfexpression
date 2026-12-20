@@ -51,6 +51,7 @@ export async function makeFeatureVideo(book: ShareBook, o: ShareOptions, tint: [
     if (i % 10 === 0) { onProgress(i / n); await new Promise(r => setTimeout(r, 0)); }
   }
   await output.finalize();
+  base.width = base.height = 0; canvas.width = canvas.height = 0;
   onProgress(1);
   return new Blob([output.target.buffer!], { type: 'video/mp4' });
 }

@@ -33,7 +33,7 @@ void main() { vec4 t = texture(uTex, vUv); if (t.a < 0.004) discard; o = vec4(t.
 type State = {
   canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; prog: WebGLProgram; buf: WebGLBuffer;
   loc: { R: WebGLUniformLocation; D: WebGLUniformLocation; C: WebGLUniformLocation; View: WebGLUniformLocation; Tex: WebGLUniformLocation };
-  tex: WeakMap<object, WebGLTexture>; aniso: number; ext: EXT_texture_filter_anisotropic | null;
+  tex: Map<object, { t: WebGLTexture; bytes: number }>; texBytes: number; aniso: number; ext: EXT_texture_filter_anisotropic | null;
 };
 let st: State | null | undefined;
 
@@ -59,22 +59,32 @@ function init(): State | null {
     const ext = gl.getExtension('EXT_texture_filter_anisotropic');
     const u = (n: string) => gl.getUniformLocation(prog, n)!;
     st = {
-      canvas, gl, prog, buf, tex: new WeakMap(), ext,
+      canvas, gl, prog, buf, tex: new Map(), texBytes: 0, ext,
       aniso: ext ? Math.min(8, gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 0,
       loc: { R: u('uR'), D: u('uD'), C: u('uC'), View: u('uView'), Tex: u('uTex') },
     };
-    canvas.addEventListener('webglcontextlost', () => { st = undefined; });
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); st = undefined; });
   } catch { st = null; }
   return st;
 }
 
 export const glAvailable = () => !!init();
 
-function texFor(s: State, src: TexImageSource, key: object) {
-  let t = s.tex.get(key);
-  if (t) return t;
+// Textures on the graphics card are kept for the faces drawn most recently,
+// up to about 96 MB (iPhones close a page that holds much more), and freed
+// oldest first.
+const TEX_BUDGET = 96 * 1024 * 1024;
+function texFor(s: State, src: TexImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number }, key: object) {
+  const hit = s.tex.get(key);
+  if (hit) { s.tex.delete(key); s.tex.set(key, hit); return hit.t; }
   const { gl } = s;
-  t = gl.createTexture()!;
+  const w = (src as HTMLImageElement).naturalWidth || src.width || 1, h = (src as HTMLImageElement).naturalHeight || src.height || 1;
+  const bytes = Math.round(w * h * 4 * 1.34);
+  for (const [k, v] of s.tex) {
+    if (s.texBytes + bytes <= TEX_BUDGET) break;
+    gl.deleteTexture(v.t); s.texBytes -= v.bytes; s.tex.delete(k);
+  }
+  const t = gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D, t);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
@@ -84,8 +94,16 @@ function texFor(s: State, src: TexImageSource, key: object) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   if (s.ext && s.aniso) gl.texParameterf(gl.TEXTURE_2D, s.ext.TEXTURE_MAX_ANISOTROPY_EXT, s.aniso);
-  s.tex.set(key, t);
+  s.tex.set(key, { t, bytes }); s.texBytes += bytes;
   return t;
+}
+
+// Frees a face's texture straight away (its canvas is being let go).
+export function forgetTexture(key: object) {
+  const s = st;
+  const v = s?.tex.get(key);
+  if (!s || !v) return;
+  s.gl.deleteTexture(v.t); s.texBytes -= v.bytes; s.tex.delete(key);
 }
 
 // Rotation: turned `turn` degrees about the book's own vertical center line
