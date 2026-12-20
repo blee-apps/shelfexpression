@@ -14,7 +14,7 @@ const FPS = 30;
 // once without its book.
 export function videoFrame(ctx: CanvasRenderingContext2D, base: HTMLCanvasElement, spot: { x: number; y: number; w: number; h: number; shadow: number }, book: ShareBook, t: number, o: ShareOptions) {
   ctx.drawImage(base, 0, 0);
-  if (book.img) drawBook3D(ctx, book.img, spot.x, spot.y, spot.w, spot.h, TWIRL.angle(t), { pages: book.pages, title: book.title, author: book.author, synopsis: backTextOf(book), shadow: spot.shadow, wear: o.wear });
+  if (book.img) drawBook3D(ctx, book.img, spot.x, spot.y, spot.w, spot.h, (book.pose?.turn ?? 0) + TWIRL.angle(t), { tilt: book.pose?.tilt ?? 0, pages: book.pages, title: book.title, author: book.author, synopsis: backTextOf(book), shadow: spot.shadow, wear: o.wear });
 }
 
 export async function canMakeVideo(o: ShareOptions, codec: 'avc' | 'vp9' = 'avc') {

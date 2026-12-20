@@ -5,6 +5,7 @@
 
 import { faceWearNow, drawEdgeWear, type FaceWear, type Wear } from '../wear';
 import { layoutBlurb, drawBlurb } from '../blurb';
+import { drawBookGL, bookBounds } from './book3dgl';
 
 const SANS = '"Scoutie Sans Variable", "Helvetica Neue", Arial, sans-serif';
 
@@ -12,7 +13,7 @@ const SANS = '"Scoutie Sans Variable", "Helvetica Neue", Arial, sans-serif';
 // 0.05 mm a page, over a 13 cm wide cover. Default 300 pages.
 export const depthRatio = (pages?: number) => (0.2 + (pages && pages > 0 ? pages : 300) * 0.005) / 13;
 
-type Faces = { spine: HTMLCanvasElement; back: HTMLCanvasElement; pages: HTMLCanvasElement; color: string };
+type Faces = { spine: HTMLCanvasElement; back: HTMLCanvasElement; pages: HTMLCanvasElement; color: string; top?: HTMLCanvasElement; bottom?: HTMLCanvasElement };
 const faceCache = new WeakMap<HTMLImageElement, Map<string, Faces>>();
 
 // The spine's color: the cover's left edge, a touch darker (as on the site).
@@ -110,11 +111,33 @@ function makeFaces(img: HTMLImageElement, title: string, author: string, w: numb
   return { spine, back, pages, color };
 }
 
+// The top and bottom page edges, for the book in 3D: cream, with faint lines
+// running along the cover (each page's edge), aged like the fore edge. Seen
+// from above with the cover nearest you, so the lines run left to right.
+function makeEnds(w: number, d: number, title: string, author: string, wearOf?: Wear) {
+  const S = 2;
+  const make = (face: 'top' | 'bottom') => {
+    const c = document.createElement('canvas');
+    c.width = Math.max(8, Math.round(w * S)); c.height = Math.max(4, Math.round(d * S));
+    const p = c.getContext('2d')!;
+    const g = p.createLinearGradient(0, 0, 0, c.height);
+    g.addColorStop(0, '#efe7d5'); g.addColorStop(1, '#e6ddc8');
+    p.fillStyle = g; p.fillRect(0, 0, c.width, c.height);
+    let seed = title.length * 17 + (face === 'top' ? 3 : 11);
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    p.fillStyle = 'rgba(110,92,64,0.12)';
+    for (let y = 1 + rnd() * 2; y < c.height - 1; y += 1.5 + rnd() * 3) p.fillRect(0, y, c.width, 0.8);
+    if (wearOf && wearOf !== 'off') drawEdgeWear(p, c.width, c.height, title, author, wearOf, face);
+    return c;
+  };
+  return { top: make('top'), bottom: make('bottom') };
+}
+
 // Draws the book turned `deg` degrees (0 = cover facing forward; positive
 // turns the spine toward the viewer). (x, y, w, h) is where the flat cover
 // would sit; the book turns about that box's vertical center line.
 export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number,
-  deg: number, opts: { pages?: number; title?: string; author?: string; synopsis?: string; shadow?: number; wear?: Wear } = {}) {
+  deg: number, opts: { pages?: number; title?: string; author?: string; synopsis?: string; shadow?: number; wear?: Wear; tilt?: number } = {}) {
   const d = Math.max(4, w * depthRatio(opts.pages));
   // The spine and back take the book's wear once it's ready (until then, plain).
   const fw = opts.wear && opts.wear !== 'off' && img.naturalWidth
@@ -123,8 +146,30 @@ export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement,
   let m = faceCache.get(img); if (!m) faceCache.set(img, m = new Map());
   let f = m.get(key); if (!f) m.set(key, f = makeFaces(img, opts.title || '', opts.author || '', w, h, d, fw, opts.synopsis, fw ? opts.wear : undefined));
 
-  const th = (deg * Math.PI) / 180, cos = Math.cos(th), sin = Math.sin(th);
   const D = h * 3.2;                 // camera distance: a gentle perspective
+  // In true 3D when the device can (both axes); otherwise the strip drawing,
+  // which turns left and right only.
+  if (!f.top) Object.assign(f, makeEnds(w, d, opts.title || '', opts.author || '', fw ? opts.wear : undefined));
+  const tilt = opts.tilt ?? 0;
+  if (opts.shadow) {
+    const bb = bookBounds(x + w / 2, y + h / 2, w, h, d, deg, tilt, D);
+    ctx.save();
+    ctx.shadowColor = `rgba(0,0,0,${opts.shadow})`;
+    ctx.shadowBlur = Math.max(10, w * 0.09);
+    ctx.shadowOffsetY = Math.max(4, w * 0.035);
+    ctx.shadowOffsetX = 10000;
+    ctx.fillStyle = '#000';
+    // Under the book's outline as you see it, pulled in a little.
+    const mx = (bb.x0 + bb.x1) / 2, my = (bb.y0 + bb.y1) / 2;
+    const k = (v: number, m: number) => m + (v - m) * 0.985;
+    ctx.beginPath();
+    bb.outline.forEach(([px, py], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, k(px, mx) - 10000, k(py, my)));
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  if (drawBookGL(ctx, { front: img, back: f.back, spine: f.spine, fore: f.pages, top: f.top!, bottom: f.bottom! }, x, y, w, h, d, deg, tilt, D)) return;
+
+  const th = (deg * Math.PI) / 180, cos = Math.cos(th), sin = Math.sin(th);                 // camera distance: a gentle perspective
   const cx = x + w / 2, cy = y + h / 2;
   // 3D point (px, pz) at the book's mid height, rotated about Y and projected.
   const proj = (px: number, pz: number) => {
@@ -146,20 +191,6 @@ export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement,
     const mid = proj((fc.a[0] + fc.b[0]) / 2, (fc.a[1] + fc.b[1]) / 2);
     return { ...fc, nz, depth: mid.z };
   }).filter(fc => fc.nz > 0.001).sort((p, q) => p.depth - q.depth);
-
-  // A soft shadow under the turned book's outline, like the flat cover's.
-  const xs = [proj(-hw, hd), proj(hw, hd), proj(-hw, -hd), proj(hw, -hd)].map(p => p.X);
-  const L = Math.min(...xs), R = Math.max(...xs);
-  if (opts.shadow) {
-    ctx.save();
-    ctx.shadowColor = `rgba(0,0,0,${opts.shadow})`;
-    ctx.shadowBlur = Math.max(10, w * 0.09);
-    ctx.shadowOffsetY = Math.max(4, w * 0.035);
-    ctx.shadowOffsetX = 10000;
-    ctx.fillStyle = '#000';
-    ctx.fillRect(L + 2 - 10000, y + 2, R - L - 4, h - 4);
-    ctx.restore();
-  }
 
   ctx.save();
   ctx.imageSmoothingQuality = 'high';

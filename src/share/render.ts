@@ -1,5 +1,6 @@
 import { BOOK_ASPECT } from '../decor';
-import { plainText } from '../books';
+import { plainText, backTextOf } from '../books';
+import { drawBook3D } from './book3d';
 // Draws the share images: Instagram-ready pictures of books you pick.
 // Everything is drawn on a canvas at full size (1080 px wide).
 
@@ -48,6 +49,9 @@ export interface ShareBook {
   decor?: number;
   ghost?: boolean;            // an empty spot on a full shelf
   nudge?: number;             // full shelves: shift right by this many slots (a short row centered)
+  // Feature slides: how the book is turned (degrees; positive turns the spine
+  // away) and tipped (positive brings the top toward you). Facing you when absent.
+  pose?: { turn: number; tilt: number };
 }
 
 export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hint: string }> = {
@@ -542,6 +546,9 @@ function drawContours(ctx: CanvasRenderingContext2D, img: HTMLImageElement, p: P
 // the turning book over it (see video.ts). Records where the cover would be.
 export type FeatureSpot = { x: number; y: number; w: number; h: number; shadow: number };
 let featureHide = false;
+// Where the feature's book was last drawn on each canvas, so the preview can
+// tell a drag on the book from a swipe.
+export const featureRects = new WeakMap<HTMLCanvasElement | OffscreenCanvas, FeatureSpot>();
 let featureSpot: FeatureSpot | null = null;
 export function renderFeatureBase(canvas: HTMLCanvasElement, book: ShareBook, o: ShareOptions, tint: [number, number, number] | null): FeatureSpot | null {
   featureHide = true; featureSpot = null;
@@ -1539,7 +1546,15 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
   const cx = left ? box.x : box.x + (box.w - cw) / 2;
   if (book.decor) drawDecor(ctx, book, cx, y0, cw, coverH, p, false);
   else if (featureHide && book.img) featureSpot = { x: cx, y: y0, w: cw, h: coverH, shadow: p.shadow };
+  else if (book.img && book.pose && (book.pose.turn || book.pose.tilt)) {
+    // Turned in 3D, as you set it in the preview.
+    const img = book.img, pose = book.pose;
+    const draw: CoverDraw = (c, x2, y2, w2, h2) => drawBook3D(c, img, x2, y2, w2, h2, pose.turn,
+      { tilt: pose.tilt, pages: book.pages, title: book.title, author: book.author, synopsis: backTextOf(book), shadow: p.shadow, wear: o.wear });
+    if (!captured(img, cx, y0, cw, coverH, draw)) draw(ctx, cx, y0, cw, coverH);
+  }
   else drawCover(ctx, book.img, cx, y0, cw, coverH, p);
+  if (!book.decor && book.img) featureRects.set(ctx.canvas, { x: cx, y: y0, w: cw, h: coverH, shadow: p.shadow });
   drawText(t, left ? box.x : W / 2, y0 + coverH + 64, left ? 'left' : 'center');
 }
 
