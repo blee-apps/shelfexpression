@@ -7,7 +7,7 @@ import { isDecor, normRating, WEAR, shelfLabel, backTextOf, type Book } from '..
 import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
 import { decorDefOf } from '../decor';
 import { renderFeatureBase, featureRects } from './render';
-import { drawBook3D, TWIRL } from './book3d';
+import { drawBook3D, TWIRL, bookArea } from './book3d';
 import { renderShare, morphShare, coverColor, setSharePhoto, hasSharePhoto, panPhoto, SIZES, DEFAULT_OPTIONS, ShareOptions, ShareBook, ShareLayout, ShareBg, ShareSize } from './render';
 import AddForShare, { isTemp } from './AddForShare';
 
@@ -92,8 +92,11 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const [exporting, setExporting] = useState(false);
   // Feature video: the book twirls. Made on this device; ready to share once made.
   const [video, setVideo] = useState(false);
-  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoFiles, setVideoFiles] = useState<File[] | null>(null);
   const [videoProgress, setVideoProgress] = useState<number | null>(null);
+  const making = videoProgress !== null;
+  // Making a carousel's videos: which one of how many.
+  const [videoStep, setVideoStep] = useState<[number, number] | null>(null);
   const [outputs, setOutputs] = useState<{ file: File; url: string }[] | null>(null);
   const [opts, setOpts] = useState<ShareOptions>(loadOptions);
   const [imgs, setImgs] = useState<Map<string, HTMLImageElement | null>>(new Map());
@@ -215,7 +218,10 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const current = Math.min(slide, slideCount - 1);
   const photoOn = photoOK && opts.bg === 'photo' && current === 0 && hasSharePhoto();
   // Video: a single feature with a cover.
-  const videoOK = layout === 'feature' && single && !!order[0] && !isDecor(order[0]) && !!coverOf(order[0]);
+  // Animation: a single feature, or a carousel, where each feature slide
+  // becomes its own video (the main image of a carousel stays a still).
+  const videoOK = carouselOn ? features.some(b => !!coverOf(b))
+    : layout === 'feature' && single && !!order[0] && !isDecor(order[0]) && !!coverOf(order[0]);
   const videoOn = video && videoOK;
 
   // Swiping the preview moves between slides, like the arrows below it. Not
@@ -306,7 +312,8 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       const c = canvasRef.current;
       if (!c || poseDrag.current !== d || !d.base || !d.spot || !d.sb?.img) return;
       const ctx = c.getContext('2d')!;
-      ctx.drawImage(d.base, 0, 0);
+      const a = bookArea(d.spot, d.base.width, d.base.height);
+      ctx.drawImage(d.base, a.x, a.y, a.w, a.h, a.x, a.y, a.w, a.h);
       const b = d.sb;
       drawBook3D(ctx, b.img!, d.spot.x, d.spot.y, d.spot.w, d.spot.h, d.turn,
         { tilt: d.tilt, pages: b.pages, title: b.title, author: b.author, synopsis: backTextOf(b), shadow: d.spot.shadow, wear: d.wear });
@@ -358,9 +365,15 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const lastDrawn = useRef<{ books: ShareBook[]; opts: ShareOptions; tint: string } | null>(null);
   const stopMorph = useRef<(() => void) | null>(null);
   // A layout effect, so a size change never paints an empty canvas first.
+  // Stops the twirl straight away, before a still is drawn over it.
+  const stopTwirl = useRef<(() => void) | null>(null);
+  const lastVideo = useRef(false);
   useLayoutEffect(() => {
     if (busy || !fontsReady || !canvasRef.current) return;
     const canvas = canvasRef.current;
+    const stopT = () => { stopTwirl.current?.(); stopTwirl.current = null; };
+    // Turning Animation off (or on) always redraws the still.
+    if (lastVideo.current !== videoOn) { lastVideo.current = videoOn; lastDrawn.current = null; }
     const tint = opts.bg === 'cover' ? coverColor(tintImg) : null;
     const next = { ...opts, layout, footer };
     if (featureSet || current > 0) {
@@ -368,6 +381,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       stopMorph.current?.();
       stopMorph.current = null;
       lastDrawn.current = null;
+      stopT();
       const s = slideAt(current);
       canvas.style.aspectRatio = `${SIZES[next.size].w} / ${SIZES[next.size].h}`;
       renderShare(canvas, s.books, s.opts, s.tint);
@@ -381,6 +395,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     const posed = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => (x.pose?.turn ?? 0) === (b[i].pose?.turn ?? 0) && (x.pose?.tilt ?? 0) === (b[i].pose?.tilt ?? 0));
     if (prev && JSON.stringify(prev.opts) === JSON.stringify(next) && prev.tint === String(tint) && same(prev.books, shareBooks) && posed(prev.books, shareBooks)) return;
     lastDrawn.current = { books: shareBooks, opts: next, tint: String(tint) };
+    stopT();
     stopMorph.current?.();
     stopMorph.current = null;
     const saveBlob = () => { blobRef.current = null; canvas.toBlob(b => { blobRef.current = b; }, 'image/jpeg', 0.92); };
@@ -397,27 +412,36 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     blobRef.current = null;
     stopMorph.current = morphShare(canvas, prev!.books, prev!.opts, shareBooks, next, tint, 480, () => { stopMorph.current = null; saveBlob(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy, fontsReady, order, opts, footer, imgs, worn, tintImg, current, carouselOn, carousel, poses]);
+  }, [busy, fontsReady, order, opts, footer, imgs, worn, tintImg, current, carouselOn, carousel, poses, videoOn]);
   useEffect(() => () => stopMorph.current?.(), []);
 
   // A made video goes stale when anything on the slide changes.
-  useEffect(() => { setVideoFile(null); }, [videoOn, order, opts, footer, imgs, worn, tintImg, poses]);
+  useEffect(() => { setVideoFiles(null); }, [videoOn, order, opts, footer, imgs, worn, tintImg, poses, carousel]);
   // The preview plays the twirl while Video is on: the slide is drawn once
   // without its book, then each frame draws only the turning book over it.
   useEffect(() => {
-    if (!videoOn || busy || !fontsReady || !canvasRef.current) return;
+    // Paused while videos are made: the preview and the export share the
+    // graphics card, and with different books on each they kept swapping
+    // their pictures in and out of its memory, every frame.
+    if (!videoOn || making || busy || !fontsReady || !canvasRef.current) return;
     const canvas = canvasRef.current;
-    const book = shareBooks[0];
-    const tint = opts.bg === 'cover' ? coverColor(tintImg) : null;
+    // The slide on screen; only a feature slide twirls.
+    const sl = carouselOn ? slideAt(current) : { books: shareBooks, opts: { ...opts, layout, footer }, tint: opts.bg === 'cover' ? coverColor(tintImg) : null };
+    if (sl.opts.layout !== 'feature' || sl.books.length !== 1) return;
+    const book = sl.books[0];
+    if (!book.img || book.decor) return;
+    const tint = sl.tint, wear = sl.opts.wear;
     const base = baseCanvas();
-    const spot = renderFeatureBase(base, book, { ...opts, layout, footer }, tint);
-    if (!spot || !book.img) return;
+    const spot = renderFeatureBase(base, book, sl.opts, tint);
+    if (!spot) return;
     stopMorph.current?.(); stopMorph.current = null;
     // A glide stopped part way leaves the canvas at an in-between size; the
     // twirl is drawn at the slide's own.
     if (canvas.width !== base.width || canvas.height !== base.height) { canvas.width = base.width; canvas.height = base.height; }
     canvas.style.aspectRatio = `${base.width} / ${base.height}`;
     const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(base, 0, 0);
+    const area = bookArea(spot, base.width, base.height);
     const t0 = performance.now();
     let raf = 0, last = -1;
     const tick = (now: number) => {
@@ -425,46 +449,81 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       const f = Math.floor(t * 30);
       if (f !== last) {
         last = f;
-        ctx.drawImage(base, 0, 0);
-        drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, (book.pose?.turn ?? 0) + TWIRL.angle(t), { tilt: book.pose?.tilt ?? 0, pages: book.pages, title: book.title, author: book.author, synopsis: backTextOf(book), shadow: spot.shadow, wear: opts.wear });
+        ctx.drawImage(base, area.x, area.y, area.w, area.h, area.x, area.y, area.w, area.h);
+        drawBook3D(ctx, book.img!, spot.x, spot.y, spot.w, spot.h, (book.pose?.turn ?? 0) + TWIRL.angle(t), { tilt: book.pose?.tilt ?? 0, pages: book.pages, title: book.title, author: book.author, synopsis: backTextOf(book), shadow: spot.shadow, wear });
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(raf);
-      // Back to the still slide.
-      lastDrawn.current = null;
-      renderShare(canvas, shareBooks, { ...opts, layout, footer }, tint);
-    };
+    // The still is drawn by the redraw above (on a slide change, or Animation
+    // turned off), which stops this first. Drawing it here, after that, put
+    // this slide's book over whichever slide came next.
+    const stop = () => cancelAnimationFrame(raf);
+    stopTwirl.current = stop;
+    return () => { stop(); if (stopTwirl.current === stop) stopTwirl.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videoOn, busy, fontsReady, order, opts, footer, imgs, worn, tintImg, poses]);
+  }, [videoOn, making, busy, fontsReady, order, opts, footer, imgs, worn, tintImg, poses, current, carouselOn, carousel]);
 
   // Makes the MP4 on this device. Sharing needs a fresh tap (the share sheet
   // won't open long after one), so the button then becomes Share video.
+  // Tapping the button again while it's making stops it.
+  const videoAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => videoAbort.current?.abort(), []);
   const makeVideo = async () => {
-    if (!videoOn || videoProgress !== null) return;
+    if (videoProgress !== null) { videoAbort.current?.abort(); return; }
+    if (!videoOn) return;
+    const ac = new AbortController();
+    videoAbort.current = ac;
     setVideoProgress(0);
     try {
       const v = await import('./video');
       const o = { ...opts, layout, footer };
       if (!(await v.canMakeVideo(o))) { toast('This browser can\u2019t make videos. Try Safari or Chrome.'); return; }
-      const tint = opts.bg === 'cover' ? coverColor(tintImg) : null;
-      const blob = await v.makeFeatureVideo(shareBooks[0], o, tint, f => setVideoProgress(f));
-      setVideoFile(new File([blob], `bookshelf-${opts.size}.mp4`, { type: 'video/mp4' }));
+      if (!carouselOn) {
+        const tint = opts.bg === 'cover' ? coverColor(tintImg) : null;
+        const blob = await v.makeFeatureVideo(shareBooks[0], o, tint, f => setVideoProgress(f), 'avc', ac.signal);
+        setVideoFiles([new File([blob], `bookshelf-${opts.size}.mp4`, { type: 'video/mp4' })]);
+        return;
+      }
+      // A carousel: one video per feature slide, made one after another so a
+      // phone never holds more than one in the making; other slides as images.
+      const moving = (i: number) => { const sl = slideAt(i); return sl.opts.layout === 'feature' && sl.books.length === 1 && !!sl.books[0].img && !sl.books[0].decor; };
+      const n = Array.from({ length: slideCount }, (_, i) => moving(i)).filter(Boolean).length;
+      const files: File[] = [];
+      let done = 0;
+      for (let i = 0; i < slideCount; i++) {
+        if (ac.signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+        const name = `bookshelf-${opts.size}-${i + 1}`;
+        if (moving(i)) {
+          const sl = slideAt(i);
+          setVideoStep([done + 1, n]);
+          const blob = await v.makeFeatureVideo(sl.books[0], sl.opts, sl.tint, f => setVideoProgress((done + f) / n), 'avc', ac.signal);
+          files.push(new File([blob], `${name}.mp4`, { type: 'video/mp4' }));
+          done++;
+        } else {
+          const blob = await slideBlob(i);
+          if (blob) files.push(new File([blob], `${name}.jpg`, { type: 'image/jpeg' }));
+        }
+      }
+      setVideoFiles(files);
     } catch (e: any) {
-      toast(`Couldn\u2019t make the video (${e?.message || 'unknown error'}).`);
+      if (e?.name !== 'AbortError') toast(`Couldn\u2019t make the video (${e?.message || 'unknown error'}).`);
     } finally {
-      setVideoProgress(null);
+      if (videoAbort.current === ac) videoAbort.current = null;
+      setVideoProgress(null); setVideoStep(null);
     }
   };
+  // One video goes straight to the share sheet (or downloads). A carousel's
+  // files share together on a phone; elsewhere they open in the files screen.
   const shareVideo = async () => {
-    if (!videoFile) return;
-    if (navigator.canShare?.({ files: [videoFile] })) {
-      try { await navigator.share({ files: [videoFile] }); return; }
+    if (!videoFiles?.length) return;
+    if (videoFiles.length > 1 && !canShareFiles) { setOutputs(videoFiles.map(file => ({ file, url: URL.createObjectURL(file) }))); return; }
+    if (navigator.canShare?.({ files: videoFiles })) {
+      try { await navigator.share({ files: videoFiles }); return; }
       catch (e: any) { if (e?.name === 'AbortError') return; }
     }
-    downloadFile(videoFile, videoFile.name);
+    if (videoFiles.length > 1) { setOutputs(videoFiles.map(file => ({ file, url: URL.createObjectURL(file) }))); return; }
+    downloadFile(videoFiles[0], videoFiles[0].name);
   };
 
   // What slide i shows: 0 is the main image, then one feature per book.
@@ -654,13 +713,14 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
         <div style={{ flex: 1 }} />
         {canShareFiles && !carouselOn && !videoOn && <button onClick={download} style={btn(true)} title="Download"><Download size={15} /></button>}
         {videoOn && (
-          <button onClick={videoFile ? shareVideo : makeVideo} style={{ ...btn(false), ...(busy || videoProgress !== null ? { opacity: 0.6 } : {}) }} disabled={busy || videoProgress !== null}>
-            {videoProgress !== null ? `Making video ${Math.round(videoProgress * 100)}%`
-              : videoFile ? (canShareFiles ? <><Share2 size={14} /> Share video</> : <><Download size={14} /> Save video</>)
-              : 'Make video'}
+          <button onClick={videoFiles ? shareVideo : makeVideo} style={{ ...btn(false), ...(busy || videoProgress !== null ? { opacity: 0.6 } : {}) }} disabled={busy}>
+            {videoProgress !== null ? (videoStep && videoStep[1] > 1 ? `Making video ${videoStep[0]} of ${videoStep[1]}` : `Making video ${Math.round(videoProgress * 100)}%`)
+              : videoFiles ? (canShareFiles ? <><Share2 size={14} /> {carouselOn ? `Share ${videoFiles.length} slides` : 'Share video'}</> : <><Download size={14} /> {carouselOn ? `Save ${videoFiles.length} slides` : 'Save video'}</>)
+              : carouselOn ? 'Make videos' : 'Make video'}
           </button>
         )}
-        {canShareFiles && carouselOn && <button onClick={openOutputs} style={{ ...btn(true), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length} title="Save" aria-label="Save images"><Download size={15} /></button>}
+        {canShareFiles && carouselOn && !videoOn && <button onClick={openOutputs} style={{ ...btn(true), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length} title="Save" aria-label="Save images"><Download size={15} /></button>}
+        {canShareFiles && carouselOn && videoOn && videoFiles && <button onClick={() => setOutputs(videoFiles.map(file => ({ file, url: URL.createObjectURL(file) })))} style={btn(true)} title="Save" aria-label="Save slides"><Download size={15} /></button>}
         {!videoOn && <button onClick={carouselOn ? (canShareFiles ? shareAllImages : openOutputs) : canShareFiles ? share : download} style={{ ...btn(false), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length}>
           {carouselOn
             ? (canShareFiles ? <><Share2 size={14} /> Share {slideCount} images</> : <><Download size={14} /> Save {slideCount} images</>)
@@ -860,6 +920,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                     </label>
                   </div>
                   <Toggle label="Show synopsis" checked={carousel.synopsis} onChange={v => setCarousel({ synopsis: v })} />
+                  {videoOK && <Toggle label="Animation" checked={video} onChange={setVideo} />}
                   {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
                   <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />
                   <div style={{ marginTop: 10 }}>
@@ -896,18 +957,20 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
         <div className="share-outputs" style={{ position: 'fixed', inset: 0, zIndex: 10002, background: '#efefef', display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', paddingTop: 'max(10px, env(safe-area-inset-top))', background: '#fff', borderBottom: '1px solid #e5e5e5' }}>
             <button onClick={closeOutputs} style={btn(true)} aria-label="Back to editing"><ChevronLeft size={16} /></button>
-            <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{outputs.length} images</span>
+            <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{outputs.length} {outputs.some(o => o.file.type.startsWith('video/')) ? 'slides' : 'images'}</span>
             <div style={{ flex: 1 }} />
             <button onClick={zipAll} style={btn(false)}><Download size={14} /> Download as .zip</button>
           </div>
           <div style={{ flex: 1, overflowY: 'auto', padding: 16, paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
             <div style={{ fontSize: 13, color: '#888', textAlign: 'center', marginBottom: 14, lineHeight: 1.4 }}>
-              In carousel order. {canShareFiles ? 'Save opens the share sheet, where you can tap Save Image.' : 'Save downloads that image.'} Or get them all as one zip.
+              In carousel order. {canShareFiles ? `Save opens the share sheet, where you can tap ${outputs.some(o => o.file.type.startsWith('video/')) ? 'Save' : 'Save Image'}.` : 'Save downloads it.'} Or get them all as one zip.
             </div>
             <div className="share-outputs-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16, maxWidth: 1100, margin: '0 auto' }}>
               {outputs.map((o, i) => (
                 <div key={o.url} style={{ background: '#fff', borderRadius: 12, padding: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <img src={o.url} alt={`Image ${i + 1}`} style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 6, boxShadow: '0 2px 10px rgba(0,0,0,0.08)' }} />
+                  {o.file.type.startsWith('video/')
+                    ? <video src={o.url} muted playsInline loop autoPlay style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 6, boxShadow: '0 2px 10px rgba(0,0,0,0.08)' }} />
+                    : <img src={o.url} alt={`Image ${i + 1}`} style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 6, boxShadow: '0 2px 10px rgba(0,0,0,0.08)' }} />}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span style={{ fontSize: 13, color: '#888' }}>{i + 1} of {outputs.length}</span>
                     <button onClick={() => saveOne(o.file)} style={btn(false)}><Download size={14} /> Save</button>

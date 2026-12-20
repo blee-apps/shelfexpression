@@ -240,3 +240,11 @@ export const TWIRL = {
   seconds: 15,
   angle: (t: number) => 360 * easeInOut(Math.min(1, Math.max(0, ((t % 5) - 1.5) / 1.6))),
 };
+
+// The part of a slide a turning book (and its shadow) can ever cover, so each
+// frame only needs to restore that much of the slide under it.
+export function bookArea(spot: { x: number; y: number; w: number; h: number }, W: number, H: number) {
+  const x0 = Math.max(0, Math.floor(spot.x - spot.w * 0.4)), x1 = Math.min(W, Math.ceil(spot.x + spot.w * 1.4));
+  const y0 = Math.max(0, Math.floor(spot.y - spot.h * 0.18)), y1 = Math.min(H, Math.ceil(spot.y + spot.h * 1.25));
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
