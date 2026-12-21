@@ -336,7 +336,7 @@ export function drawStackGL(ctx: CanvasRenderingContext2D, items: StackItem[], c
   gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 32, 12);
   gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 32, 20);
   type V3 = [number, number, number];
-  for (const it of items) {
+  for (const [idx, it] of items.entries()) {
     const hw = it.w / 2, hh = it.h / 2, hd = it.d / 2, f = it.faces;
     const e = Math.min(0.6, hd * 0.3);
     const quads: { tl: V3; tr: V3; bl: V3; n: V3; tex: TexImageSource }[] = [
@@ -356,7 +356,10 @@ export function drawStackGL(ctx: CanvasRenderingContext2D, items: StackItem[], c
       const v = (p: V3, u: number, t: number) => [...W(p), u, t, ...n];
       const data = new Float32Array([...v(q.tl, 0, 0), ...v(q.tr, 1, 0), ...v(br, 1, 1), ...v(q.tl, 0, 0), ...v(br, 1, 1), ...v(q.bl, 0, 1)]);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
-      gl.bindTexture(gl.TEXTURE_2D, texFor(s, q.tex, smallKey(q.tex as object), STACK_TEX));
+      // Pinched big, the top book's cover gets its full-size picture; the
+      // rest stay small to keep within the graphics memory budget.
+      const sharp = idx === 0 && q.tex === f.front && it.h > STACK_TEX * 1.25;
+      gl.bindTexture(gl.TEXTURE_2D, sharp ? texFor(s, q.tex, q.tex as object) : texFor(s, q.tex, smallKey(q.tex as object), STACK_TEX));
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
   }

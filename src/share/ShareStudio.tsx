@@ -75,7 +75,8 @@ const loadOptions = (): ShareOptions => {
     if (typeof o.featureTitles !== 'boolean') o.featureTitles = true;
     if (o.stackPose !== 'pile' && o.stackPose !== 'held') o.stackPose = 'held';
     if (typeof o.stackTitles !== 'boolean') o.stackTitles = true;
-    delete o.stackTurn; delete o.stackTilt;
+    if (typeof o.largeText !== 'boolean') o.largeText = false;
+    delete o.stackTurn; delete o.stackTilt; delete o.stackZoom;
     // Your photo isn't kept between visits.
     if (o.bg === 'photo' && !hasSharePhoto()) o.bg = 'paper';
     return o;
@@ -148,7 +149,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const setMany = (patch: Partial<ShareOptions>) =>
     setOpts(prev => {
       const next = { ...prev, ...patch };
-      const { heading: _h, footer: _f, stackTurn: _st, stackTilt: _sl, ...keep } = next;
+      const { heading: _h, footer: _f, stackTurn: _st, stackTilt: _sl, stackZoom: _sz, ...keep } = next;
       try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(keep)); } catch {}
       return next;
     });
@@ -177,7 +178,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const set = <K extends keyof ShareOptions>(k: K, v: ShareOptions[K]) =>
     setOpts(prev => {
       const next = { ...prev, [k]: v };
-      const { heading: _h, footer: _f, stackTurn: _st, stackTilt: _sl, ...keep } = next;
+      const { heading: _h, footer: _f, stackTurn: _st, stackTilt: _sl, stackZoom: _sz, ...keep } = next;
       try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(keep)); } catch {}
       return next;
     });
@@ -287,6 +288,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     : layout === 'stack' ? features[0] : undefined;
   // The stack turns as one, further than a single book may.
   const stackPosing = layout === 'stack' && current === 0 && !!poseBook;
+  const pinch = useRef<{ a: { id: number; x: number; y: number }; b: { id: number; x: number; y: number }; d0: number; z0: number; zoom: number; raf: number } | null>(null);
   const stackDrag = useRef<{ x: number; y: number; id: number; turn: number; tilt: number; raf: number; spot: StackSpot | null; last: { x: number; y: number; w: number; h: number } | null } | null>(null);
   // The book whose quote the Featured Text box edits: the one on the slide
   // in view (none on a carousel's first image).
@@ -318,10 +320,21 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   };
   const onPoseDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!poseBook) return false;
+    // A second finger while turning the stack: pinch it bigger or smaller.
+    const sd0 = stackDrag.current;
+    if (stackPosing && sd0 && sd0.id !== e.pointerId && !pinch.current) {
+      const d0 = Math.hypot(e.clientX - sd0.x, e.clientY - sd0.y);
+      if (d0 > 10) {
+        pinch.current = { a: { id: sd0.id, x: sd0.x, y: sd0.y }, b: { id: e.pointerId, x: e.clientX, y: e.clientY }, d0, z0: opts.stackZoom ?? 1, zoom: opts.stackZoom ?? 1, raf: 0 };
+        poseTap.current = 0;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return true;
+      }
+    }
     if (!onBook(e.currentTarget, e.clientX, e.clientY)) return false;
     const now = Date.now();
     if (stackPosing) {
-      if (now - poseTap.current < 320) { poseTap.current = 0; setOpts(prev => ({ ...prev, stackTurn: 0, stackTilt: 0 })); return true; }
+      if (now - poseTap.current < 320) { poseTap.current = 0; setOpts(prev => ({ ...prev, stackTurn: 0, stackTilt: 0, stackZoom: 1 })); return true; }
       poseTap.current = now;
       // The slide is drawn once without the stack; each frame only redraws
       // the stack over it.
@@ -349,6 +362,21 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     return true;
   };
   const onPoseMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pn = pinch.current;
+    if (pn) {
+      const f = pn.a.id === e.pointerId ? pn.a : pn.b.id === e.pointerId ? pn.b : null;
+      if (!f) return;
+      f.x = e.clientX; f.y = e.clientY;
+      pn.zoom = Math.max(0.4, Math.min(2.5, pn.z0 * Math.hypot(pn.a.x - pn.b.x, pn.a.y - pn.b.y) / pn.d0));
+      if (pn.raf) return;
+      pn.raf = requestAnimationFrame(() => {
+        pn.raf = 0;
+        const c = canvasRef.current, sd = stackDrag.current;
+        if (!c || pinch.current !== pn) return;
+        renderShare(c, shareBooks, { ...opts, layout, footer, stackTurn: sd?.turn ?? opts.stackTurn, stackTilt: sd?.tilt ?? opts.stackTilt, stackZoom: pn.zoom }, opts.bg === 'cover' ? coverColor(tintImg) : null);
+      });
+      return;
+    }
     const sd = stackDrag.current;
     if (sd && sd.id === e.pointerId) {
       const dx = e.clientX - sd.x, dy = e.clientY - sd.y;
@@ -357,7 +385,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
       // Kept within how far the stack may turn from where it starts.
       const v = STACK_VIEW[opts.stackPose];
-      sd.turn = clamp(v.turn + sd.turn - dx * POSE_PER_PX, STACK_VIEW.turn) - v.turn;
+      sd.turn = clamp(v.turn + sd.turn - dx * POSE_PER_PX, opts.stackPose === 'held' ? 90 : STACK_VIEW.turn) - v.turn;
       sd.tilt = clamp(v.tilt + sd.tilt + dy * POSE_PER_PX, STACK_VIEW.tilt) - v.tilt;
       if (sd.raf) return;
       sd.raf = requestAnimationFrame(() => {
@@ -402,11 +430,13 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     });
   };
   const onPoseUp = () => {
-    const sd = stackDrag.current;
-    if (sd) {
-      stackDrag.current = null;
-      if (sd.raf) cancelAnimationFrame(sd.raf);
-      setOpts(prev => ({ ...prev, stackTurn: sd.turn, stackTilt: sd.tilt }));
+    const sd = stackDrag.current, pn = pinch.current;
+    if (sd || pn) {
+      // Lifting either finger ends the pinch and the turn together.
+      stackDrag.current = null; pinch.current = null;
+      if (sd?.raf) cancelAnimationFrame(sd.raf);
+      if (pn?.raf) cancelAnimationFrame(pn.raf);
+      setOpts(prev => ({ ...prev, ...(sd ? { stackTurn: sd.turn, stackTilt: sd.tilt } : {}), ...(pn ? { stackZoom: pn.zoom } : {}) }));
       return;
     }
     const d = poseDrag.current;
@@ -436,7 +466,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   };
   const onCanvasUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (photoOn) return onPhotoUp();
-    if (poseDrag.current || stackDrag.current) return onPoseUp();
+    if (poseDrag.current || stackDrag.current || pinch.current) return onPoseUp();
     if (swipeOn) onSwipeUp(e);
   };
   const onCanvasCancel = () => { if (photoOn) return onPhotoUp(); onPoseUp(); onSwipeCancel(); };
@@ -892,6 +922,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
           <Section label="Size">
             <Segmented value={opts.size} onChange={v => set('size', v as ShareSize)}
               items={(Object.keys(SIZES) as ShareSize[]).map(k => ({ value: k, label: SIZES[k].label, sub: SIZES[k].hint }))} />
+            <Toggle label="Large text" checked={!!opts.largeText} onChange={v => set('largeText', v)} />
           </Section>
 
           <Section label="Layout">
@@ -910,7 +941,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
             )}
             {layout === 'stack' && (
               <div style={{ marginTop: 8 }}>
-                <Segmented value={opts.stackPose} onChange={v => setMany({ stackPose: v as StackPose, stackTurn: 0, stackTilt: 0 })}
+                <Segmented value={opts.stackPose} onChange={v => setMany({ stackPose: v as StackPose, stackTurn: 0, stackTilt: 0, stackZoom: 1 })}
                   items={[{ value: 'held', label: 'Held' }, { value: 'pile', label: 'Pile' }]} />
               </div>
             )}
