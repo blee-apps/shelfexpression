@@ -883,6 +883,57 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
             </Section>
           )}
 
+          <Section label="Background" hint={featureSet ? 'Every image' : carouselOn ? 'First image' : undefined}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+              {([['paper', '#f3eee6', 'Paper'], ['white', '#ffffff', 'White'], ['dark', '#151515', 'Dark'], ['cover', 'conic-gradient(#d9a441, #b5523b, #3f6e8c, #6b8f5a, #d9a441)', featureSet ? 'Each cover' : 'Cover']] as [ShareBg, string, string][]).map(([v, color, label]) => (
+                <button key={v} onClick={() => set('bg', v)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit', textAlign: 'center' }}>
+                  <div style={{ width: 44, height: 44, borderRadius: 22, background: color, border: '1px solid #ddd', outline: opts.bg === v ? '2px solid #1a1a1a' : 'none', outlineOffset: 2 }} />
+                  <div style={{ fontSize: 11, color: opts.bg === v ? '#1a1a1a' : '#888', marginTop: 5 }}>{label}</div>
+                </button>
+              ))}
+              {/* Your own color: tapping the swatch opens the color picker. */}
+              <label style={{ cursor: 'pointer', textAlign: 'center', position: 'relative' }} onClick={() => set('bg', 'custom')}>
+                <div style={{ width: 44, height: 44, borderRadius: 22, background: opts.custom, border: '1px solid #ddd', outline: opts.bg === 'custom' ? '2px solid #1a1a1a' : 'none', outlineOffset: 2 }} />
+                <div style={{ fontSize: 11, color: opts.bg === 'custom' ? '#1a1a1a' : '#888', marginTop: 5 }}>Custom</div>
+                <input type="color" value={opts.custom} aria-label="Custom background color"
+                  onChange={e => { set('custom', e.target.value); set('bg', 'custom'); }}
+                  style={{ position: 'absolute', top: 0, left: 0, width: 44, height: 44, opacity: 0, cursor: 'pointer', border: 'none', padding: 0 }} />
+              </label>
+              {photoOK && (
+                // Your own photo: tapping opens the photo picker (or reuses the one you picked).
+                <label style={{ cursor: 'pointer', textAlign: 'center', position: 'relative' }}
+                  onClick={e => { if (hasSharePhoto() && opts.bg !== 'photo') { e.preventDefault(); set('bg', 'photo'); } }}>
+                  <div style={{ width: 44, height: 44, borderRadius: 22, border: '1px solid #ddd', outline: opts.bg === 'photo' ? '2px solid #1a1a1a' : 'none', outlineOffset: 2,
+                    background: '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#777" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10" r="1.8" /><path d="m4 18 5-5 4 4 3-3 4 4" /></svg>
+                  </div>
+                  <div style={{ fontSize: 11, color: opts.bg === 'photo' ? '#1a1a1a' : '#888', marginTop: 5 }}>Photo</div>
+                  <input type="file" accept="image/*" aria-label="Background photo"
+                    onChange={e => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }}
+                    style={{ position: 'absolute', top: 0, left: 0, width: 44, height: 44, opacity: 0, cursor: 'pointer', border: 'none', padding: 0, display: hasSharePhoto() && opts.bg !== 'photo' ? 'none' : 'block' }} />
+                </label>
+              )}
+              {opts.bg === 'cover' && order.length > 1 && !featureSet && (
+                // Pages through the chosen books to pick which cover sets the color.
+                <div className="share-tint-picker" style={{ display: 'flex', alignItems: 'center', height: 44, marginLeft: 4 }}>
+                  <TintArrow dir={-1} onClick={() => stepTint(-1)} />
+                  <div title={tintBook?.title} style={{ width: 30, height: 44, borderRadius: 3, overflow: 'hidden', background: '#e5e5e5', boxShadow: '0 1px 3px rgba(0,0,0,0.25)' }}>
+                    {tintImg && <img src={tintImg.src} alt={tintBook ? `Color from ${tintBook.title}` : ''} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+                  </div>
+                  <TintArrow dir={1} onClick={() => stepTint(1)} />
+                </div>
+              )}
+            </div>
+            {photoOK && opts.bg === 'photo' && (
+              <div style={{ marginTop: 12 }}>
+                <Slider label="Zoom" value={opts.photoZoom} min={100} max={300} onChange={v => set('photoZoom', v)} />
+                <Slider label="Blur" value={opts.photoBlur} min={0} max={100} onChange={v => set('photoBlur', v)} />
+                <Slider label="Brightness" value={opts.photoLight} min={-100} max={100} onChange={v => set('photoLight', v)} />
+                <div style={{ fontSize: 12, color: '#999', marginTop: 6, lineHeight: 1.4 }}>Drag the preview to position it; double-tap to center. Tap Photo again to pick another. Your photo stays on this device.</div>
+              </div>
+            )}
+          </Section>
+
           {order.length > 1 && features.length > 0 && !featureSet && (
             <Section label="Carousel" hint={carouselOn ? `${slideCount} images` : undefined}>
               <Toggle label="Add a slide for each book" checked={carousel.on} onChange={v => { setCarousel({ on: v }); setSlide(0); }} />
@@ -964,57 +1015,6 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               <Toggle label="Show title and author" checked={opts.featureTitles} onChange={v => set('featureTitles', v)} />
             </Section>
           )}
-
-          <Section label="Background" hint={featureSet ? 'Every image' : carouselOn ? 'First image' : undefined}>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-              {([['paper', '#f3eee6', 'Paper'], ['white', '#ffffff', 'White'], ['dark', '#151515', 'Dark'], ['cover', 'conic-gradient(#d9a441, #b5523b, #3f6e8c, #6b8f5a, #d9a441)', featureSet ? 'Each cover' : 'Cover']] as [ShareBg, string, string][]).map(([v, color, label]) => (
-                <button key={v} onClick={() => set('bg', v)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit', textAlign: 'center' }}>
-                  <div style={{ width: 44, height: 44, borderRadius: 22, background: color, border: '1px solid #ddd', outline: opts.bg === v ? '2px solid #1a1a1a' : 'none', outlineOffset: 2 }} />
-                  <div style={{ fontSize: 11, color: opts.bg === v ? '#1a1a1a' : '#888', marginTop: 5 }}>{label}</div>
-                </button>
-              ))}
-              {/* Your own color: tapping the swatch opens the color picker. */}
-              <label style={{ cursor: 'pointer', textAlign: 'center', position: 'relative' }} onClick={() => set('bg', 'custom')}>
-                <div style={{ width: 44, height: 44, borderRadius: 22, background: opts.custom, border: '1px solid #ddd', outline: opts.bg === 'custom' ? '2px solid #1a1a1a' : 'none', outlineOffset: 2 }} />
-                <div style={{ fontSize: 11, color: opts.bg === 'custom' ? '#1a1a1a' : '#888', marginTop: 5 }}>Custom</div>
-                <input type="color" value={opts.custom} aria-label="Custom background color"
-                  onChange={e => { set('custom', e.target.value); set('bg', 'custom'); }}
-                  style={{ position: 'absolute', top: 0, left: 0, width: 44, height: 44, opacity: 0, cursor: 'pointer', border: 'none', padding: 0 }} />
-              </label>
-              {photoOK && (
-                // Your own photo: tapping opens the photo picker (or reuses the one you picked).
-                <label style={{ cursor: 'pointer', textAlign: 'center', position: 'relative' }}
-                  onClick={e => { if (hasSharePhoto() && opts.bg !== 'photo') { e.preventDefault(); set('bg', 'photo'); } }}>
-                  <div style={{ width: 44, height: 44, borderRadius: 22, border: '1px solid #ddd', outline: opts.bg === 'photo' ? '2px solid #1a1a1a' : 'none', outlineOffset: 2,
-                    background: '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#777" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10" r="1.8" /><path d="m4 18 5-5 4 4 3-3 4 4" /></svg>
-                  </div>
-                  <div style={{ fontSize: 11, color: opts.bg === 'photo' ? '#1a1a1a' : '#888', marginTop: 5 }}>Photo</div>
-                  <input type="file" accept="image/*" aria-label="Background photo"
-                    onChange={e => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }}
-                    style={{ position: 'absolute', top: 0, left: 0, width: 44, height: 44, opacity: 0, cursor: 'pointer', border: 'none', padding: 0, display: hasSharePhoto() && opts.bg !== 'photo' ? 'none' : 'block' }} />
-                </label>
-              )}
-              {opts.bg === 'cover' && order.length > 1 && !featureSet && (
-                // Pages through the chosen books to pick which cover sets the color.
-                <div className="share-tint-picker" style={{ display: 'flex', alignItems: 'center', height: 44, marginLeft: 4 }}>
-                  <TintArrow dir={-1} onClick={() => stepTint(-1)} />
-                  <div title={tintBook?.title} style={{ width: 30, height: 44, borderRadius: 3, overflow: 'hidden', background: '#e5e5e5', boxShadow: '0 1px 3px rgba(0,0,0,0.25)' }}>
-                    {tintImg && <img src={tintImg.src} alt={tintBook ? `Color from ${tintBook.title}` : ''} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
-                  </div>
-                  <TintArrow dir={1} onClick={() => stepTint(1)} />
-                </div>
-              )}
-            </div>
-            {photoOK && opts.bg === 'photo' && (
-              <div style={{ marginTop: 12 }}>
-                <Slider label="Zoom" value={opts.photoZoom} min={100} max={300} onChange={v => set('photoZoom', v)} />
-                <Slider label="Blur" value={opts.photoBlur} min={0} max={100} onChange={v => set('photoBlur', v)} />
-                <Slider label="Brightness" value={opts.photoLight} min={-100} max={100} onChange={v => set('photoLight', v)} />
-                <div style={{ fontSize: 12, color: '#999', marginTop: 6, lineHeight: 1.4 }}>Drag the preview to position it; double-tap to center. Tap Photo again to pick another. Your photo stays on this device.</div>
-              </div>
-            )}
-          </Section>
 
           <Section label="Footer">
             <Toggle label="Show footer" checked={opts.footerOn} onChange={v => set('footerOn', v)} />
