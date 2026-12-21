@@ -25,6 +25,7 @@ export interface ShareOptions {
   align: 'left' | 'center';   // feature layout
   featured: FeaturedText;     // feature layout: the text under the book
   quoteStyle: QuoteStyle;     // how a quote is set, on every feature slide
+  featureTitles: boolean;     // feature slides: the title and author under the book
   titles: boolean;            // grid layout
   ratings: boolean;           // star ratings, under the titles (grid and feature)
   pattern: boolean;           // feature layout: contour lines traced from the cover
@@ -68,7 +69,7 @@ export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hin
 
 export const DEFAULT_OPTIONS: ShareOptions = {
   size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'off', align: 'center',
-  featured: 'off', quoteStyle: 'mark', titles: false, ratings: true, pattern: true, heading: '', headingFont: 'serif',
+  featured: 'off', quoteStyle: 'mark', featureTitles: true, titles: false, ratings: true, pattern: true, heading: '', headingFont: 'serif',
   photoBlur: 40, photoLight: -20, photoKey: 0, photoX: 0.5, photoY: 0.5, photoZoom: 100, footerOn: true, footer: '',
 };
 
@@ -1619,40 +1620,45 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
   const measure = (tw: number, ts: number, ss: number, maxSynLines: number) => {
     const tsz = quote ? Math.round(ts * 0.5) : ts;
     { const df = display(o); setFont(ctx, Math.round(tsz * df.scale), df.family, df.weight); }
-    const title = clampLines(ctx, book.title, tw, quote ? 2 : 3);
+    const named = o.featureTitles !== false;
+    const title = named ? clampLines(ctx, book.title, tw, quote ? 2 : 3) : [];
     setFont(ctx, ss, SANS);
     const syn = synopsis ? clampLines(ctx, synopsis, tw, maxSynLines) : [];
     const q = quote ? quoteBlock(ctx, quote, o.quoteStyle, tw, ss, p, Math.max(1, maxSynLines)) : null;
-    const as = Math.round(ts * 0.42);
+    const as = named ? Math.round(ts * 0.42) : 0;
     const st = rated ? Math.round(ts * 0.42) : 0;
-    const qgap = q ? Math.round(ss * 1.4) : 0;
-    const h = (q ? q.h + qgap : 0) + title.length * tsz * 1.08 + 18 + as * 1.2 + (st ? 20 + st * 1.1 : 0) + (syn.length ? 44 + syn.length * ss * 1.5 : 0);
-    return { title, syn, q, qgap, ts: tsz, ss, as, st, h };
+    // Without the title and author, whatever comes next takes their place.
+    const qgap = q && (named || st || syn.length) ? Math.round(ss * 1.4) : 0;
+    const stGap = named ? 20 : 0, synGap = named || st ? 44 : 0;
+    const h = (q ? q.h + qgap : 0) + (named ? title.length * tsz * 1.08 + 18 + as * 1.2 : 0) + (st ? stGap + st * 1.1 : 0) + (syn.length ? synGap + syn.length * ss * 1.5 : 0);
+    return { title, syn, q, qgap, ts: tsz, ss, as, st, h, named, stGap, synGap };
   };
 
   const drawText = (t: ReturnType<typeof measure>, x: number, y: number, align: 'left' | 'center') => {
     if (t.q) { t.q.draw(x, y, align); y += t.q.h + t.qgap; }
     ctx.textAlign = align;
     ctx.fillStyle = p.text;
-    { const df = display(o); setFont(ctx, Math.round(t.ts * df.scale), df.family, df.weight); }
-    t.title.forEach((line, i) => ctx.fillText(line, x, y + t.ts * 0.85 + i * t.ts * 1.08));
-    y += t.title.length * t.ts * 1.08 + 18;
-    setFont(ctx, t.as, SANS, 500);
-    ctx.fillStyle = p.sub;
-    if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '1px';
-    ctx.fillText(byline.toUpperCase(), x, y + t.as * 0.9);
-    if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '0px';
-    y += t.as * 1.2;
+    if (t.named) {
+      { const df = display(o); setFont(ctx, Math.round(t.ts * df.scale), df.family, df.weight); }
+      t.title.forEach((line, i) => ctx.fillText(line, x, y + t.ts * 0.85 + i * t.ts * 1.08));
+      y += t.title.length * t.ts * 1.08 + 18;
+      setFont(ctx, t.as, SANS, 500);
+      ctx.fillStyle = p.sub;
+      if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '1px';
+      ctx.fillText(byline.toUpperCase(), x, y + t.as * 0.9);
+      if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '0px';
+      y += t.as * 1.2;
+    }
     if (t.st) {
       // The stars, under the byline.
-      y += 20;
+      y += t.stGap;
       const sw = starsWidth(t.st);
       ctx.fillStyle = p.text;
       drawStars(ctx, rated, align === 'center' ? x - sw / 2 : x, y, t.st);
       y += t.st * 1.1;
     }
     if (t.syn.length) {
-      y += 44;
+      y += t.synGap;
       setFont(ctx, t.ss, SANS);
       ctx.fillStyle = p.text;
       t.syn.forEach((line, i) => ctx.fillText(line, x, y + t.ss * 1.0 + i * t.ss * 1.5));

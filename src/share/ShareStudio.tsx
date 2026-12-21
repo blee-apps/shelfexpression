@@ -72,6 +72,7 @@ const loadOptions = (): ShareOptions => {
     if (!['off', 'synopsis', 'quote'].includes(o.featured)) o.featured = 'off';
     delete (o as any).synopsis;
     if (!['mark', 'dropcap', 'pull'].includes(o.quoteStyle)) o.quoteStyle = 'mark';
+    if (typeof o.featureTitles !== 'boolean') o.featureTitles = true;
     // Your photo isn't kept between visits.
     if (o.bg === 'photo' && !hasSharePhoto()) o.bg = 'paper';
     return o;
@@ -878,6 +879,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               <Segmented value={opts.featured}
                 onChange={v => { set('featured', v as FeaturedText); if (v === 'quote' && carouselOn && !featureSet && current === 0) setSlide(1); }}
                 items={[{ value: 'off', label: 'Off' }, { value: 'synopsis', label: 'Synopsis' }, { value: 'quote', label: 'Quote' }]} />
+              <Toggle label="Show title and author" checked={opts.featureTitles} onChange={v => set('featureTitles', v)} />
               {opts.featured === 'quote' && (
                 <>
                   <div style={{ marginTop: 10 }}>
