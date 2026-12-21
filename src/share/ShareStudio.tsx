@@ -958,6 +958,9 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                   ? { value: l, label: stackOK ? 'Stack' : `Stack (max ${STACK_MAX})`, disabled: !stackOK }
                   : { value: l, label: shelfLabel(l === 'shelf' ? 'vitsoe' : l) })} />
             )}
+            {layout === 'grid' && (
+              <Toggle label="Show titles and authors" checked={opts.titles} onChange={v => set('titles', v)} />
+            )}
             {layout === 'stack' && (
               <div style={{ marginTop: 8 }}>
                 <Segmented value={opts.stackPose} onChange={v => setMany({ stackPose: v as StackPose, stackTurn: 0, stackTilt: 0, stackZoom: 1 })}
@@ -994,10 +997,9 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               {videoOK && <Toggle label="Animation" checked={video} onChange={setVideo} />}
             </Section>
           )}
-          {layout === 'grid' && (
+          {layout === 'grid' && anyRated && (
             <Section label="Grid">
-              <Toggle label="Show titles and authors" checked={opts.titles} onChange={v => set('titles', v)} />
-              {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
+              <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />
             </Section>
           )}
           {layout === 'stack' && (
