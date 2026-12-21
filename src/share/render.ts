@@ -42,7 +42,7 @@ export interface ShareOptions {
   pattern: boolean;           // feature layout: contour lines traced from the cover
   heading: string;
   headingFont: 'serif' | 'sans';  // heading and feature titles
-  photoBlur: number;          // 0 to 100, for bg 'photo' (grid only)
+  photoBlur: number;          // 0 to 100, for bg 'photo' (grid and feature)
   photoLight: number;         // -100 (darker) to 100 (lighter)
   photoKey: number;           // changes when a new photo is picked
   photoX: number;             // where the photo sits: 0 = left edge, 1 = right edge
@@ -94,7 +94,7 @@ type Palette = { bg: string; text: string; sub: string; shadow: number; dark: bo
 const display = (o: ShareOptions) => o.headingFont === 'sans'
   ? { family: SANS, weight: 600, scale: 0.9 } : { family: SERIF, weight: 400, scale: 1 };
 
-// --- Your own photo as the background (Grid only) --------------------------
+// --- Your own photo as the background (Grid and Feature) --------------------------
 // Kept in memory only, never saved or published.
 
 let sharePhoto: HTMLImageElement | null = null;
@@ -230,7 +230,7 @@ const hexToRgb = (h: string): [number, number, number] | null => {
 };
 
 function palette(o: ShareOptions, tint: [number, number, number] | null, layout: ShareLayout): Palette {
-  if (o.bg === 'photo' && sharePhoto && layout === 'grid') {
+  if (o.bg === 'photo' && sharePhoto && (layout === 'grid' || layout === 'feature')) {
     const { w, h } = SIZES[o.size];
     const ph = processedPhoto(sharePhoto, w, h, o);
     const light = ph.lum > 0.55;
@@ -595,7 +595,7 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   if (p.photo) ctx.drawImage(p.photo, 0, 0);
   ctx.textBaseline = 'alphabetic';
   if (!books.length) return;
-  if (o.pattern && layout === 'feature' && books[0].img && !books[0].decor) drawContours(ctx, books[0].img, p, W, H);
+  if (o.pattern && !p.photo && layout === 'feature' && books[0].img && !books[0].decor) drawContours(ctx, books[0].img, p, W, H);
 
   const pad = 84;
   const story = o.size === 'story';
@@ -1835,6 +1835,8 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
   };
 
   const drawText = (t: ReturnType<typeof measure>, x: number, y: number, align: 'left' | 'center') => {
+    // Over your photo, a soft halo keeps the text readable on busy spots.
+    if (p.photo) { ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.7)'; ctx.shadowBlur = 16; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; }
     if (t.q) { t.q.draw(x, y, align); y += t.q.h + t.qgap; }
     ctx.textAlign = align;
     ctx.fillStyle = p.text;
@@ -1863,6 +1865,7 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
       ctx.fillStyle = p.text;
       t.syn.forEach((line, i) => ctx.fillText(line, x, y + t.ss * 1.0 + i * t.ss * 1.5));
     }
+    noInk(ctx);
   };
 
   // Cover on top, text below, at every size. Left or centered.
