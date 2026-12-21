@@ -5,6 +5,7 @@
 
 import { faceWearNow, drawEdgeWear, type FaceWear, type Wear } from '../wear';
 import { layoutBlurb, drawBlurb } from '../blurb';
+import { spineStyle, type SpineStyle } from '../spineStyle';
 import { drawBookGL, bookBounds, forgetTexture, type GLBookFaces } from './book3dgl';
 
 const SANS = '"Scoutie Sans Variable", "Helvetica Neue", Arial, sans-serif';
@@ -35,19 +36,6 @@ const inkFor = (rgb: string) => {
 
 
 const SERIF = '"DM Serif Text", Georgia, serif';
-
-// Spines are set in one of three styles, picked by the book itself (so a
-// book always looks the same), so a stack of spines doesn't look stamped out:
-// 'sans', the title and author run together in the middle; 'serif', the
-// title in the serif from the top and the author in small capitals at the
-// foot, as many publishers do; 'rules', the title in spaced capitals from
-// the top, and a thin rule before the author at the foot.
-type SpineStyle = 'sans' | 'serif' | 'rules';
-function spineStyle(title: string, author: string): SpineStyle {
-  let h = 2166136261;
-  for (const c of title + '|' + author) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return (['sans', 'serif', 'rules'] as const)[(h >>> 0) % 3];
-}
 
 function drawSpineText(s: CanvasRenderingContext2D, W: number, H: number, title: string, author: string, ink: string, style: SpineStyle) {
   s.save();

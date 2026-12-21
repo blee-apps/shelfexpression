@@ -1,3 +1,4 @@
+import { spineStyle } from './src/spineStyle';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
 import { X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating, linksOf, backTextOf, styledRuns } from './src/books';
@@ -425,6 +426,36 @@ const fitSpine = (title: string, author: string, depth: number, length: number):
   // 4. One line at the smallest size, trimmed.
   return { size: floor, lines: [title], author: false, clip: true };
 };
+// The serif and rules spine styles: the title from the top, the author in
+// small spaced capitals at the foot (in rules, after a thin rule). Shrinks
+// both to fit, then drops the author, then trims the title.
+const SPINE_SERIF = '"DM Serif Text", Georgia, serif';
+const SPINE_SANS = '"Scoutie Sans Variable", system-ui, sans-serif';
+const textWf = (text: string, size: number, font: string, spacing: number) => {
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return text.length * size * 0.6;
+  measureCtx.font = font.startsWith('"DM') ? `400 ${size}px ${font}` : `600 ${size}px ${font}`;
+  return measureCtx.measureText(text).width + text.length * size * spacing;
+};
+type EndsFit = { title: number; author: number; showAuthor: boolean; clip: boolean };
+const fitEnds = (style: 'serif' | 'rules', title: string, author: string, depth: number, length: number): EndsFit => {
+  const L = length * 0.88;
+  const t = style === 'rules' ? title.toUpperCase() : title;
+  const tFont = style === 'serif' ? SPINE_SERIF : SPINE_SANS, tSp = style === 'serif' ? 0 : 0.18;
+  const tBase = Math.max(6, Math.min(depth * (style === 'serif' ? 0.5 : 0.36), style === 'serif' ? 16 : 11));
+  const aBase = Math.max(5, Math.min(depth * 0.3, 9));
+  const floor = 5;
+  const tw = textWf(t, tBase, tFont, tSp);
+  const aw = author ? textWf(author.toUpperCase(), aBase, SPINE_SANS, 0.12) : 0;
+  const gap = length * 0.08 + (style === 'rules' ? depth * 0.5 : 0);
+  if (author) {
+    const k = Math.min(1, (L - gap) / (tw + aw));
+    if (tBase * k >= floor && aBase * k >= floor * 0.9) return { title: tBase * k, author: aBase * k, showAuthor: true, clip: false };
+  }
+  const k = Math.min(1, L / tw);
+  return { title: Math.max(floor, tBase * k), author: aBase, showAuthor: false, clip: tBase * k < floor };
+};
+
 const SpineText = ({ book, depth, ink }: { book: Book; depth: number; ink: string }) => {
   const ref = useRef<HTMLSpanElement>(null);
   const [length, setLength] = useState(0);
@@ -438,8 +469,31 @@ const SpineText = ({ book, depth, ink }: { book: Book; depth: number; ink: strin
     return () => ro.disconnect();
   }, []);
   useEffect(() => { document.fonts?.ready.then(() => setFontsReady(true)); }, []);
-  const fit = length ? fitSpine(book.title || '', book.author || '', depth, length) : null;
   void fontsReady;
+  const style = spineStyle(book.title || '', book.author || '');
+  if (style !== 'sans') {
+    const f = length ? fitEnds(style, book.title || '', book.author || '', depth, length) : null;
+    return (
+      <span ref={ref} style={{ writingMode: 'vertical-rl', color: ink, display: 'flex', alignItems: 'center',
+        justifyContent: 'space-between', height: `${length * 0.88}px`, visibility: f ? 'visible' : 'hidden' }}>
+        <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: f?.clip ? 'ellipsis' : undefined, minHeight: 0,
+          font: style === 'serif' ? `400 ${f?.title ?? 6}px/1.1 ${SPINE_SERIF}` : `600 ${f?.title ?? 6}px/1.1 ${SPINE_SANS}`,
+          letterSpacing: style === 'rules' ? '0.18em' : undefined, textTransform: style === 'rules' ? 'uppercase' : undefined }}>
+          {book.title}
+        </span>
+        {f?.showAuthor && (
+          <span style={{ display: 'flex', alignItems: 'center', flexShrink: 0, opacity: 0.8 }}>
+            {style === 'rules' && <span style={{ width: depth * 0.64, height: Math.max(0.5, depth * 0.04), background: 'currentColor',
+              opacity: 0.75, marginBottom: depth * 0.5 }} />}
+            <span style={{ whiteSpace: 'nowrap', font: `500 ${f.author}px/1 ${SPINE_SANS}`, letterSpacing: '0.12em', textTransform: 'uppercase' }}>
+              {book.author}
+            </span>
+          </span>
+        )}
+      </span>
+    );
+  }
+  const fit = length ? fitSpine(book.title || '', book.author || '', depth, length) : null;
   return (
     <span ref={ref} style={{ writingMode: 'vertical-rl', color: ink,
       font: `600 ${fit?.size ?? 6}px/1.1 "Scoutie Sans Variable", system-ui, sans-serif`, letterSpacing: '0.04em', textAlign: 'center',
