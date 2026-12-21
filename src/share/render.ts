@@ -14,7 +14,7 @@ export type ShareLayout = 'grid' | 'shelf' | 'billy' | 'athenaeum' | 'ledge' | '
 // Stack: a pile lying flat with the spines out, or held at an angle like a
 // handful of books, the first one's cover showing.
 export type StackPose = 'pile' | 'held';
-export const STACK_MAX = 5;
+export const STACK_MAX = 8;
 export type ShareBg = 'paper' | 'white' | 'dark' | 'cover' | 'custom' | 'photo';
 export type FeaturedText = 'off' | 'synopsis' | 'quote';
 // 'mark': a big hanging quote mark; 'dropcap': a chapter-opening drop cap;
@@ -1714,7 +1714,7 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
 
 
 // --- Stack ------------------------------------------------------------------
-// Up to five books in one 3D stack, with their titles and authors listed
+// Up to eight books in one 3D stack, with their titles and authors listed
 // under it (the covers are mostly hidden).
 
 // A steady little number from a book, for its own small quirks in the stack.
@@ -1763,20 +1763,22 @@ function stackItems(books: ShareBook[], pose: StackPose, wear: Wear): StackItem[
   return items;
 }
 
-// The titles in a run: Title – Author • Title – Author, titles in italics.
-type Run = { text: string; italic: boolean; sub: boolean };
+// The titles in a run: Title – Author • Title – Author, the titles in the
+// serif and the authors in the sans (as on the feature slides), so each
+// entry stands apart without italics.
+type Run = { text: string; sans: boolean; sub: boolean };
 function titleRuns(books: ShareBook[]): Run[][] {
   return books.map((b, i) => [
-    { text: b.title, italic: true, sub: false },
-    // The dash stays with the author (a no-break space after it).
-    ...(b.author ? [{ text: ` \u2013\u00a0${b.author}`, italic: false, sub: false }] : []),
-    ...(i < books.length - 1 ? [{ text: '  \u2022  ', italic: false, sub: true }] : []),
+    { text: b.title, sans: false, sub: false },
+    // The dash and the author's name stay together on one line.
+    ...(b.author ? [{ text: ` \u2013\u00a0${b.author.replace(/ /g, '\u00a0')}`, sans: true, sub: false }] : []),
+    ...(i < books.length - 1 ? [{ text: '  \u2022  ', sans: true, sub: true }] : []),
   ]);
 }
 // Lays the runs out in centered lines, breaking between words.
 function layoutRuns(ctx: CanvasRenderingContext2D, entries: Run[][], size: number, maxW: number) {
   type Piece = Run & { w: number };
-  const font = (r: Run) => { ctx.font = `${r.italic ? 'italic ' : ''}400 ${size}px ${SERIF}`; };
+  const font = (r: Run) => { ctx.font = r.sans ? `400 ${Math.round(size * 0.8)}px ${SANS}` : `400 ${size}px ${SERIF}`; };
   const words: Piece[] = [];
   for (const e of entries) for (const r of e) {
     // Keep a bullet with the entry before it; split the rest into words.
@@ -1806,7 +1808,7 @@ function drawStack(ctx: CanvasRenderingContext2D, all: ShareBook[], o: ShareOpti
   const left = o.align === 'left';
   const entries = o.stackTitles ? titleRuns(books) : [];
   let size = o.size === 'story' ? 36 : 30, L = layoutRuns(ctx, entries, size, box.w);
-  while (entries.length && L.lines.length > (o.size === 'story' ? 5 : 4) && size > 22) { size -= 2; L = layoutRuns(ctx, entries, size, box.w); }
+  while (entries.length && L.lines.length > (o.size === 'story' ? 6 : 4) && size > 22) { size -= 2; L = layoutRuns(ctx, entries, size, box.w); }
   const lh = size * 1.45;
   const textH = entries.length ? L.lines.length * lh : 0;
   const gap = entries.length ? (o.size === 'story' ? 90 : 64) : 0;
