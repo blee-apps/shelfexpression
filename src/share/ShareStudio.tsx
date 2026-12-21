@@ -12,7 +12,7 @@ import { renderShare, morphShare, coverColor, setSharePhoto, hasSharePhoto, panP
 import AddForShare, { isTemp } from './AddForShare';
 import QuoteScan from './QuoteScan';
 import { loadQuotes, saveQuotes, forgetQuotes } from './quotes';
-import { STACK_MAX, STACK_VIEW, type FeaturedText, type QuoteStyle, type StackPose } from './render';
+import { STACK_MAX, STACK_VIEW, FAN_MAX, type FeaturedText, type QuoteStyle, type StackPose, type FanPose } from './render';
 
 const MAX_ITEMS = 12;
 
@@ -74,6 +74,7 @@ const loadOptions = (): ShareOptions => {
     if (!['mark', 'dropcap', 'pull'].includes(o.quoteStyle)) o.quoteStyle = 'mark';
     if (typeof o.featureTitles !== 'boolean') o.featureTitles = true;
     if (o.stackPose !== 'pile' && o.stackPose !== 'held') o.stackPose = 'held';
+    if (o.fanPose !== 'hand' && o.fanPose !== 'center') o.fanPose = 'hand';
     if (typeof o.stackTitles !== 'boolean') o.stackTitles = true;
     if (typeof o.largeText !== 'boolean') o.largeText = false;
     delete o.stackTurn; delete o.stackTilt; delete o.stackZoom;
@@ -244,9 +245,13 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   // A stack takes up to five books; with more it shows as a Vitsoe shelf
   // until some come out (the option stays in the list, grayed out).
   const stackOK = features.length > 0 && features.length <= STACK_MAX;
+  const fanOK = features.length > 0 && features.length <= FAN_MAX;
   const layout: ShareLayout = single && opts.layout === 'grid' ? 'feature' : !single && opts.layout === 'feature' && !features.length ? 'grid'
-    : opts.layout === 'stack' && !stackOK ? (features.length ? 'shelf' : 'grid') : opts.layout;
+    : (opts.layout === 'stack' && !stackOK) || (opts.layout === 'fan' && !fanOK) ? (features.length ? 'shelf' : 'grid') : opts.layout;
   const featureSet = layout === 'feature' && !single;
+  // A stack and a fan are drawn alike: one 3D scene that turns as a whole.
+  const stacky = layout === 'stack' || layout === 'fan';
+  const scenePose: StackPose = layout === 'fan' ? opts.fanPose : opts.stackPose;
   // The shelf style picked last, so the Shelf tab comes back to it.
   const lastShelf = useRef<ShareLayout>(SHELF_LAYOUTS.includes(opts.layout) ? opts.layout : 'shelf');
   // Your own photo can sit behind a grid or a feature (every feature slide
@@ -290,11 +295,11 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   // shows. A double tap faces it forward again. Not while the twirl plays.
   const poseBook = videoOn ? undefined
     : featureSet ? features[current]
-    : carouselOn ? (current > 0 ? features[current - 1] : layout === 'stack' ? features[0] : undefined)
+    : carouselOn ? (current > 0 ? features[current - 1] : stacky ? features[0] : undefined)
     : layout === 'feature' && single && !isDecor(order[0]) ? order[0]
-    : layout === 'stack' ? features[0] : undefined;
+    : stacky ? features[0] : undefined;
   // The stack turns as one, further than a single book may.
-  const stackPosing = layout === 'stack' && current === 0 && !!poseBook;
+  const stackPosing = stacky && current === 0 && !!poseBook;
   const pinch = useRef<{ a: { id: number; x: number; y: number }; b: { id: number; x: number; y: number }; d0: number; z0: number; zoom: number; raf: number } | null>(null);
   const stackDrag = useRef<{ x: number; y: number; id: number; turn: number; tilt: number; raf: number; spot: StackSpot | null; last: { x: number; y: number; w: number; h: number } | null } | null>(null);
   // The book whose quote the Featured Text box edits: the one on the slide
@@ -391,8 +396,8 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       if (Math.abs(dx) + Math.abs(dy) > 2) poseTap.current = 0;
       const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
       // Kept within how far the stack may turn from where it starts.
-      const v = STACK_VIEW[opts.stackPose];
-      sd.turn = clamp(v.turn + sd.turn - dx * POSE_PER_PX, opts.stackPose === 'held' ? 90 : STACK_VIEW.turn) - v.turn;
+      const v = STACK_VIEW[scenePose];
+      sd.turn = clamp(v.turn + sd.turn - dx * POSE_PER_PX, scenePose === 'held' ? 90 : STACK_VIEW.turn) - v.turn;
       sd.tilt = clamp(v.tilt + sd.tilt + dy * POSE_PER_PX, STACK_VIEW.tilt) - v.tilt;
       if (sd.raf) return;
       sd.raf = requestAnimationFrame(() => {
@@ -541,7 +546,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       prev.opts.size !== next.size || prev.opts.layout !== next.layout || prev.opts.align !== next.align || prev.opts.titles !== next.titles
       || !same(prev.books, shareBooks));
     // While the twirl plays, it takes over the canvas, so no glide.
-    if (!moved || videoOn || prev?.opts.layout === 'stack' || next.layout === 'stack' || (prev && !posed(prev.books, shareBooks)) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (!moved || videoOn || prev?.opts.layout === 'stack' || next.layout === 'stack' || prev?.opts.layout === 'fan' || next.layout === 'fan' || (prev && !posed(prev.books, shareBooks)) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       canvas.style.aspectRatio = `${SIZES[next.size].w} / ${SIZES[next.size].h}`;
       renderShare(canvas, shareBooks, next, tint);
       saveBlob();
@@ -956,6 +961,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               <Select value={layout} onChange={v => { lastShelf.current = v as ShareLayout; set('layout', v as ShareLayout); setSlide(0); }}
                 items={SHELF_LAYOUTS.map(l => l === 'stack'
                   ? { value: l, label: stackOK ? 'Stack' : `Stack (max ${STACK_MAX})`, disabled: !stackOK }
+                  : l === 'fan' ? { value: l, label: fanOK ? 'Fan' : `Fan (max ${FAN_MAX})`, disabled: !fanOK }
                   : { value: l, label: shelfLabel(l === 'shelf' ? 'vitsoe' : l) })} />
             )}
             {layout === 'grid' && (
@@ -968,6 +974,13 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               <div style={{ marginTop: 8 }}>
                 <Segmented value={opts.stackPose} onChange={v => setMany({ stackPose: v as StackPose, stackTurn: 0, stackTilt: 0, stackZoom: 1 })}
                   items={[{ value: 'held', label: 'Held' }, { value: 'pile', label: 'Pile' }]} />
+                <Toggle label="List titles and authors" checked={opts.stackTitles} onChange={v => set('stackTitles', v)} />
+              </div>
+            )}
+            {layout === 'fan' && (
+              <div style={{ marginTop: 8 }}>
+                <Segmented value={opts.fanPose} onChange={v => setMany({ fanPose: v as FanPose, stackTurn: 0, stackTilt: 0, stackZoom: 1 })}
+                  items={[{ value: 'hand', label: 'Hand' }, { value: 'center', label: 'Center' }]} />
                 <Toggle label="List titles and authors" checked={opts.stackTitles} onChange={v => set('stackTitles', v)} />
               </div>
             )}
@@ -1217,7 +1230,7 @@ function TintArrow({ dir, onClick }: { dir: 1 | -1; onClick: () => void }) {
 }
 
 // Share layouts that are shelves, in picker order. 'shelf' is Vitsoe.
-const SHELF_LAYOUTS: ShareLayout[] = ['shelf', 'billy', 'athenaeum', 'ledge', 'stack'];
+const SHELF_LAYOUTS: ShareLayout[] = ['shelf', 'billy', 'athenaeum', 'ledge', 'stack', 'fan'];
 
 // A dropdown under the Shelf tab. A native select under the styling, so
 // phones show their own menu.
