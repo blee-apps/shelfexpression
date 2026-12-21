@@ -74,7 +74,7 @@ export const glAvailable = () => !!init();
 // up to about 64 MB (iPhones close a page that holds much more), and freed
 // oldest first.
 const TEX_BUDGET = 64 * 1024 * 1024, MAX_TEX = 1280;
-function texFor(s: State, src: TexImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number }, key: object) {
+function texFor(s: State, src: TexImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number }, key: object, maxTex = MAX_TEX) {
   const hit = s.tex.get(key);
   if (hit) { s.tex.delete(key); s.tex.set(key, hit); return hit.t; }
   const { gl } = s;
@@ -84,8 +84,8 @@ function texFor(s: State, src: TexImageSource & { width?: number; height?: numbe
   // about 1,000 pixels tall, and on an iPhone every extra megabyte of
   // graphics memory slows the drawing down.
   let up: TexImageSource = src, tmp: HTMLCanvasElement | null = null;
-  if (Math.max(w, h) > MAX_TEX) {
-    const k = MAX_TEX / Math.max(w, h);
+  if (Math.max(w, h) > maxTex) {
+    const k = maxTex / Math.max(w, h);
     tmp = document.createElement('canvas');
     tmp.width = Math.max(1, Math.round(w * k)); tmp.height = Math.max(1, Math.round(h * k));
     const x = tmp.getContext('2d')!; x.imageSmoothingQuality = 'high';
@@ -115,9 +115,13 @@ function texFor(s: State, src: TexImageSource & { width?: number; height?: numbe
 // Frees a face's texture straight away (its canvas is being let go).
 export function forgetTexture(key: object) {
   const s = st;
-  const v = s?.tex.get(key);
-  if (!s || !v) return;
-  s.gl.deleteTexture(v.t); s.texBytes -= v.bytes; s.tex.delete(key);
+  if (!s) return;
+  // Its smaller copy for stacks too.
+  const small = smallKeys.get(key);
+  for (const k of small ? [key, small] : [key]) {
+    const v = s.tex.get(k);
+    if (v) { s.gl.deleteTexture(v.t); s.texBytes -= v.bytes; s.tex.delete(k); }
+  }
 }
 
 // Rotation: turned `turn` degrees about the book's own vertical center line
@@ -238,6 +242,123 @@ export function drawBookGL(ctx: CanvasRenderingContext2D, faces: GLBookFaces, x:
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
     gl.bindTexture(gl.TEXTURE_2D, texFor(s, q.tex, q.tex as object));
     gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+  gl.disable(gl.SCISSOR_TEST);
+  ctx.save();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(s.canvas, 0, 0, vw, vh, vx, vy, vw, vh);
+  ctx.restore();
+  return true;
+}
+
+// --- A stack of books ----------------------------------------------------------
+// Several books in one scene, each placed by its own rotation and offset (in
+// the stack's space), then the whole stack turned, tipped and rolled (turned
+// in the picture's plane) as one.
+
+type M3 = number[][];
+const mul = (a: M3, b: M3): M3 => a.map(r => [0, 1, 2].map(j => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j]));
+const app = (m: M3, v: number[]) => [0, 1, 2].map(i => m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2]);
+
+// Turn and tip as for one book, then roll `roll` degrees (positive turns it
+// clockwise on the slide).
+export function viewMatrix(turn: number, tilt: number, roll: number): M3 {
+  const r = (roll * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  return mul([[c, -s, 0], [s, c, 0], [0, 0, 1]], bookMatrix(turn, tilt));
+}
+// A turn about the stack's upright axis (y), for a book set a little askew.
+export const yaw = (deg: number): M3 => {
+  const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return [[c, 0, s], [0, 1, 0], [-s, 0, c]];
+};
+
+// A stack's books are small on the slide, so their faces go to the graphics
+// card smaller too (a separate copy from a feature's full-size one): eight
+// books at full size overflowed the texture budget, and the stack slowed to a
+// crawl re-sending them every frame.
+const STACK_TEX = 560;
+const smallKeys = new WeakMap<object, object>();
+const smallKey = (o: object) => { let k = smallKeys.get(o); if (!k) smallKeys.set(o, k = {}); return k; };
+
+export type StackItem = { faces: GLBookFaces; w: number; h: number; d: number; R: M3; t: number[] };
+
+// Every corner of every book, in the stack's space.
+function corners(items: StackItem[]) {
+  const pts: number[][] = [];
+  for (const it of items) for (const x of [-it.w / 2, it.w / 2]) for (const y of [-it.h / 2, it.h / 2]) for (const z of [-it.d / 2, it.d / 2]) {
+    const p = app(it.R, [x, y, z]);
+    pts.push([p[0] + it.t[0], p[1] + it.t[1], p[2] + it.t[2]]);
+  }
+  return pts;
+}
+
+// Where the stack lands, drawn about (cx, cy): its box and its outline.
+export function stackBounds(items: StackItem[], cx: number, cy: number, V: M3, D: number) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const pts: [number, number][] = [];
+  for (const q of corners(items)) {
+    const p = app(V, q);
+    const s = D / (D - p[2]);
+    const X = cx + p[0] * s, Y = cy + p[1] * s;
+    x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
+    pts.push([X, Y]);
+  }
+  return { x0, x1, y0, y1, outline: hull(pts) };
+}
+
+// Draws the stack about (cx, cy) onto ctx. False if WebGL isn't there.
+export function drawStackGL(ctx: CanvasRenderingContext2D, items: StackItem[], cx: number, cy: number, V: M3, D: number): boolean {
+  const s = init();
+  if (!s || !items.length) return false;
+  const { gl } = s;
+  const bb = stackBounds(items, cx, cy, V, D);
+  const vx = Math.floor(bb.x0) - 2, vy = Math.floor(bb.y0) - 2;
+  const vw = Math.ceil(bb.x1) + 2 - vx, vh = Math.ceil(bb.y1) + 2 - vy;
+  if (vw <= 0 || vh <= 0 || vw > 8192 || vh > 8192) return false;
+  if (s.canvas.width < vw || s.canvas.height < vh) {
+    s.canvas.width = Math.max(s.canvas.width, vw); s.canvas.height = Math.max(s.canvas.height, vh);
+  }
+  const H = s.canvas.height;
+  gl.viewport(0, H - vh, vw, vh);
+  gl.enable(gl.SCISSOR_TEST); gl.scissor(0, H - vh, vw, vh);
+  gl.clearColor(0, 0, 0, 0); gl.clearDepth(1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CW);
+  gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(s.prog);
+  gl.uniformMatrix3fv(s.loc.R, false, [V[0][0], V[1][0], V[2][0], V[0][1], V[1][1], V[2][1], V[0][2], V[1][2], V[2][2]]);
+  gl.uniform1f(s.loc.D, D); gl.uniform2f(s.loc.C, cx, cy); gl.uniform4f(s.loc.View, vx, vy, vw, vh);
+  gl.uniform1i(s.loc.Tex, 0); gl.activeTexture(gl.TEXTURE0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, s.buf);
+  gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+  gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 32, 12);
+  gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 32, 20);
+  type V3 = [number, number, number];
+  for (const it of items) {
+    const hw = it.w / 2, hh = it.h / 2, hd = it.d / 2, f = it.faces;
+    const e = Math.min(0.6, hd * 0.3);
+    const quads: { tl: V3; tr: V3; bl: V3; n: V3; tex: TexImageSource }[] = [
+      { tl: [-hw, -hh, hd - e], tr: [hw, -hh, hd - e], bl: [-hw, hh, hd - e], n: [0, 0, 1], tex: paper() },
+      { tl: [hw, -hh, -hd + e], tr: [-hw, -hh, -hd + e], bl: [hw, hh, -hd + e], n: [0, 0, -1], tex: paper() },
+      { tl: [-hw, -hh, hd], tr: [hw, -hh, hd], bl: [-hw, hh, hd], n: [0, 0, 1], tex: f.front },
+      { tl: [hw, -hh, -hd], tr: [-hw, -hh, -hd], bl: [hw, hh, -hd], n: [0, 0, -1], tex: f.back },
+      { tl: [-hw, -hh, -hd], tr: [-hw, -hh, hd], bl: [-hw, hh, -hd], n: [-1, 0, 0], tex: f.spine },
+      { tl: [hw, -hh, hd], tr: [hw, -hh, -hd], bl: [hw, hh, hd], n: [1, 0, 0], tex: f.fore },
+      { tl: [-hw, -hh, -hd], tr: [hw, -hh, -hd], bl: [-hw, -hh, hd], n: [0, -1, 0], tex: f.top },
+      { tl: [-hw, hh, hd], tr: [hw, hh, hd], bl: [-hw, hh, -hd], n: [0, 1, 0], tex: f.bottom },
+    ];
+    const W = (p: V3) => { const q = app(it.R, p); return [q[0] + it.t[0], q[1] + it.t[1], q[2] + it.t[2]]; };
+    for (const q of quads) {
+      const br: V3 = [q.tr[0] + q.bl[0] - q.tl[0], q.tr[1] + q.bl[1] - q.tl[1], q.tr[2] + q.bl[2] - q.tl[2]];
+      const n = app(it.R, q.n);
+      const v = (p: V3, u: number, t: number) => [...W(p), u, t, ...n];
+      const data = new Float32Array([...v(q.tl, 0, 0), ...v(q.tr, 1, 0), ...v(br, 1, 1), ...v(q.tl, 0, 0), ...v(br, 1, 1), ...v(q.bl, 0, 1)]);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
+      gl.bindTexture(gl.TEXTURE_2D, texFor(s, q.tex, smallKey(q.tex as object), STACK_TEX));
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
   }
   gl.disable(gl.SCISSOR_TEST);
   ctx.save();

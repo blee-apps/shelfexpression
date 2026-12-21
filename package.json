@@ -1,7 +1,7 @@
 {
   "name": "bookshelf",
   "private": true,
-  "version": "4.8.2",
+  "version": "4.9.0",
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
@@ -18,7 +18,8 @@
     "lucide-react": "^0.344.0",
     "mediabunny": "^1.66.8",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",

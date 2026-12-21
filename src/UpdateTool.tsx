@@ -8,6 +8,7 @@ import { DECOR_CATALOGUE, decorById, decorDefOf, customDecor, CUSTOM_DECOR, CUST
 import { prepareDecorImage, loadPhoto, loadFrame, drawFramed, framedDecor, FramePlace } from './decorUpload';
 import { panFill } from './photoFill';
 import ShareStudio, { clearShareExtras } from './share/ShareStudio';
+import { forgetQuotes } from './share/quotes';
 import StaticSitePanel from './StaticSitePanel';
 import SiteDetailsPanel from './SiteDetailsPanel';
 import UpdatePanel from './UpdatePanel';
@@ -415,6 +416,9 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     confirm(`Remove \u201c${title}\u201d from the shelf?`);
 
   const removeBook = (index: number) => {
+    // Its Share Studio quote goes with it.
+    const gone = slots[index];
+    if (gone) forgetQuotes([gone.id]);
     setSlots(prev => compact(prev.map((b, i) => i === index ? null : b)));
     showToast(`Removed slot #${index + 1}.`);
   };
