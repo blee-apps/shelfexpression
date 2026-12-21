@@ -958,10 +958,17 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                   ? { value: l, label: stackOK ? 'Stack' : `Stack (max ${STACK_MAX})`, disabled: !stackOK }
                   : { value: l, label: shelfLabel(l === 'shelf' ? 'vitsoe' : l) })} />
             )}
+            {layout === 'grid' && (
+              <>
+                <Toggle label="Show titles and authors" checked={opts.titles} onChange={v => set('titles', v)} />
+                {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
+              </>
+            )}
             {layout === 'stack' && (
               <div style={{ marginTop: 8 }}>
                 <Segmented value={opts.stackPose} onChange={v => setMany({ stackPose: v as StackPose, stackTurn: 0, stackTilt: 0, stackZoom: 1 })}
                   items={[{ value: 'held', label: 'Held' }, { value: 'pile', label: 'Pile' }]} />
+                <Toggle label="List titles and authors" checked={opts.stackTitles} onChange={v => set('stackTitles', v)} />
               </div>
             )}
             {(single || featureSet) && (
@@ -992,17 +999,6 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
               {opts.bg !== 'photo' && <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />}
               {videoOK && <Toggle label="Animation" checked={video} onChange={setVideo} />}
-            </Section>
-          )}
-          {layout === 'grid' && (
-            <Section label="Grid">
-              <Toggle label="Show titles and authors" checked={opts.titles} onChange={v => set('titles', v)} />
-              {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
-            </Section>
-          )}
-          {layout === 'stack' && (
-            <Section label="Stack">
-              <Toggle label="List titles and authors" checked={opts.stackTitles} onChange={v => set('stackTitles', v)} />
             </Section>
           )}
 
@@ -1045,7 +1041,9 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                   <div style={{ fontSize: 12, color: '#999', margin: '8px 0 10px', lineHeight: 1.4 }}>
                     After this image, each book gets its own feature. Decorations stay in the first one.
                   </div>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 8 }}>Feature background</div>
+                  <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
+                    items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
+                  <div style={{ fontSize: 12, fontWeight: 600, color: '#555', margin: '14px 0 8px' }}>Feature background</div>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     {([['cover', 'conic-gradient(#d9a441, #b5523b, #3f6e8c, #6b8f5a, #d9a441)', 'Each cover'], ['paper', '#f3eee6', 'Paper'], ['white', '#ffffff', 'White'], ['dark', '#151515', 'Dark']] as [FeatureBg, string, string][]).map(([v, color, label]) => (
                       <button key={v} onClick={() => setCarousel({ bg: v })} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit', textAlign: 'center' }}>
@@ -1064,13 +1062,9 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                     <PhotoSwatch on={carousel.bg === 'photo'} size={40} onPick={() => setCarousel({ bg: 'photo' })} onFile={f => pickPhoto(f, true)} />
                   </div>
                   {carousel.bg === 'photo' && hasSharePhoto() && photoControls}
-                  {videoOK && <Toggle label="Animation" checked={video} onChange={setVideo} />}
                   {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
                   {carousel.bg !== 'photo' && <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />}
-                  <div style={{ marginTop: 10 }}>
-                    <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
-                      items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
-                  </div>
+                  {videoOK && <Toggle label="Animation" checked={video} onChange={setVideo} />}
                 </>
               )}
             </Section>
