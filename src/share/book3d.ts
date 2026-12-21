@@ -33,6 +33,85 @@ const inkFor = (rgb: string) => {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? 'rgba(20,20,20,0.85)' : 'rgba(255,255,255,0.9)';
 };
 
+
+const SERIF = '"DM Serif Text", Georgia, serif';
+
+// Spines are set in one of three styles, picked by the book itself (so a
+// book always looks the same), so a stack of spines doesn't look stamped out:
+// 'sans', the title and author run together in the middle; 'serif', the
+// title in the serif from the top and the author in small capitals at the
+// foot, as many publishers do; 'rules', the title in spaced capitals between
+// two thin rules, the author at the foot.
+type SpineStyle = 'sans' | 'serif' | 'rules';
+function spineStyle(title: string, author: string): SpineStyle {
+  let h = 2166136261;
+  for (const c of title + '|' + author) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return (['sans', 'serif', 'rules'] as const)[(h >>> 0) % 3];
+}
+
+function drawSpineText(s: CanvasRenderingContext2D, W: number, H: number, title: string, author: string, ink: string, style: SpineStyle) {
+  s.save();
+  // Along the spine, reading top to bottom: x runs down its length, y across.
+  s.translate(W / 2, H / 2); s.rotate(Math.PI / 2);
+  s.textBaseline = 'middle';
+  s.fillStyle = ink;
+  const S = 2;
+  const space = (px: number) => { if ('letterSpacing' in s) (s as any).letterSpacing = `${px}px`; };
+  if (style === 'sans') {
+    const L = H * 0.86;
+    let size = Math.min(W * 0.42, 28 * S);
+    s.font = `600 ${size}px ${SANS}`;
+    const gap = size * 0.9;
+    const tw = s.measureText(title).width;
+    s.font = `400 ${size}px ${SANS}`;
+    const aw = author ? s.measureText(author).width : 0;
+    const total = tw + (author ? gap + aw : 0);
+    if (total > L) size *= L / total;
+    const k = size / Math.min(W * 0.42, 28 * S);
+    const x0 = -(tw + (author ? gap + aw : 0)) * k / 2;
+    s.font = `600 ${size}px ${SANS}`; s.fillText(title, x0, 0);
+    if (author) { s.globalAlpha = 0.75; s.font = `400 ${size}px ${SANS}`; s.fillText(author, x0 + (tw + gap) * k, 0); }
+    s.restore();
+    return;
+  }
+  // The author at the foot, in small spaced capitals.
+  const end = H / 2 - H * 0.05;
+  let as = Math.min(W * 0.3, 18 * S);
+  const auth = author.toUpperCase();
+  s.font = `500 ${as}px ${SANS}`; space(as * 0.12);
+  let aw = auth ? s.measureText(auth).width : 0;
+  const maxA = H * 0.34;
+  if (aw > maxA) { as *= maxA / aw; s.font = `500 ${as}px ${SANS}`; space(as * 0.12); aw = s.measureText(auth).width; }
+  if (auth) { s.globalAlpha = 0.8; s.textAlign = 'right'; s.fillText(auth, end, 0); s.globalAlpha = 1; }
+  space(0);
+  const start = -H / 2 + H * 0.06, room = end - (auth ? aw + H * 0.06 : 0) - start;
+  if (style === 'serif') {
+    // The title from the top, in the serif.
+    let ts = Math.min(W * 0.5, 32 * S);
+    s.font = `400 ${ts}px ${SERIF}`;
+    const tw = s.measureText(title).width;
+    if (tw > room) { ts *= room / tw; s.font = `400 ${ts}px ${SERIF}`; }
+    s.textAlign = 'left';
+    s.fillText(title, start, ts * 0.04);
+  } else {
+    // Spaced capitals centered between two thin rules.
+    const t = title.toUpperCase();
+    let ts = Math.min(W * 0.36, 22 * S);
+    const fit = () => { s.font = `600 ${ts}px ${SANS}`; space(ts * 0.18); return s.measureText(t).width; };
+    let tw = fit();
+    const inner = room - H * 0.08;
+    if (tw > inner) { ts *= inner / tw; tw = fit(); }
+    const mid = start + room / 2;
+    s.textAlign = 'center';
+    s.fillText(t, mid, 0);
+    space(0);
+    const r = Math.max(1, W * 0.04), half = W * 0.32;
+    s.globalAlpha = 0.6;
+    for (const x of [mid - tw / 2 - H * 0.03, mid + tw / 2 + H * 0.03]) s.fillRect(x - r / 2, -half, r, half * 2);
+  }
+  s.restore();
+}
+
 function makeFaces(img: HTMLImageElement, title: string, author: string, w: number, h: number, d: number, wear?: FaceWear | null, synopsis = '', wearOf?: Wear): Faces {
   const color = spineColor(img);
   const S = 2; // draw faces at twice size so strips stay sharp
@@ -41,24 +120,7 @@ function makeFaces(img: HTMLImageElement, title: string, author: string, w: numb
   spine.width = Math.max(4, Math.round(d * S)); spine.height = Math.round(h * S);
   const s = spine.getContext('2d')!;
   s.fillStyle = color; s.fillRect(0, 0, spine.width, spine.height);
-  s.save();
-  s.translate(spine.width / 2, spine.height / 2); s.rotate(Math.PI / 2);
-  const L = spine.height * 0.86;
-  let size = Math.min(spine.width * 0.42, 28 * S);
-  s.font = `600 ${size}px ${SANS}`;
-  const gap = size * 0.9;
-  const tw = s.measureText(title).width;
-  s.font = `400 ${size}px ${SANS}`;
-  const aw = author ? s.measureText(author).width : 0;
-  const total = tw + (author ? gap + aw : 0);
-  if (total > L) size *= L / total;
-  const k = size / Math.min(spine.width * 0.42, 28 * S);
-  s.textBaseline = 'middle';
-  s.fillStyle = inkFor(color);
-  let x0 = -(tw + (author ? gap + aw : 0)) * k / 2;
-  s.font = `600 ${size}px ${SANS}`; s.fillText(title, x0, 0);
-  if (author) { s.globalAlpha = 0.75; s.font = `400 ${size}px ${SANS}`; s.fillText(author, x0 + (tw + gap) * k, 0); }
-  s.restore();
+  drawSpineText(s, spine.width, spine.height, title, author, inkFor(color), spineStyle(title, author));
   // Spine wear: creases down its length, scuffed ends (as on the site).
   if (wear?.spine) { s.globalAlpha = wear.strength; s.drawImage(wear.spine, 0, 0, spine.width, spine.height); s.globalAlpha = 1; }
   // Back: a darker shade of the spine, with a small white barcode panel.
