@@ -6,7 +6,7 @@ import { zipSync } from 'fflate';
 import { isDecor, normRating, WEAR, shelfLabel, backTextOf, type Book } from '../books';
 import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
 import { decorDefOf } from '../decor';
-import { renderFeatureBase, featureRects } from './render';
+import { renderFeatureBase, featureRects, renderStackBase, drawStackAt, stackView, type StackSpot } from './render';
 import { drawBook3D, TWIRL, bookArea } from './book3d';
 import { renderShare, morphShare, coverColor, setSharePhoto, hasSharePhoto, panPhoto, SIZES, DEFAULT_OPTIONS, ShareOptions, ShareBook, ShareLayout, ShareBg, ShareSize } from './render';
 import AddForShare, { isTemp } from './AddForShare';
@@ -287,7 +287,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     : layout === 'stack' ? features[0] : undefined;
   // The stack turns as one, further than a single book may.
   const stackPosing = layout === 'stack' && current === 0 && !!poseBook;
-  const stackDrag = useRef<{ x: number; y: number; id: number; turn: number; tilt: number; raf: number } | null>(null);
+  const stackDrag = useRef<{ x: number; y: number; id: number; turn: number; tilt: number; raf: number; spot: StackSpot | null; last: { x: number; y: number; w: number; h: number } | null } | null>(null);
   // The book whose quote the Featured Text box edits: the one on the slide
   // in view (none on a carousel's first image).
   const quoteBook = featureSet ? features[current]
@@ -323,7 +323,11 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     if (stackPosing) {
       if (now - poseTap.current < 320) { poseTap.current = 0; setOpts(prev => ({ ...prev, stackTurn: 0, stackTilt: 0 })); return true; }
       poseTap.current = now;
-      stackDrag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, turn: opts.stackTurn ?? 0, tilt: opts.stackTilt ?? 0, raf: 0 };
+      // The slide is drawn once without the stack; each frame only redraws
+      // the stack over it.
+      const base = baseCanvas();
+      const spot = renderStackBase(base, shareBooks, { ...opts, layout, footer }, opts.bg === 'cover' ? coverColor(tintImg) : null);
+      stackDrag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, turn: opts.stackTurn ?? 0, tilt: opts.stackTilt ?? 0, raf: 0, spot, last: null };
       e.currentTarget.setPointerCapture(e.pointerId);
       return true;
     }
@@ -360,7 +364,18 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
         sd.raf = 0;
         const c = canvasRef.current;
         if (!c || stackDrag.current !== sd) return;
-        renderShare(c, shareBooks, { ...opts, layout, footer, stackTurn: sd.turn, stackTilt: sd.tilt }, opts.bg === 'cover' ? coverColor(tintImg) : null);
+        const base = baseRef.current;
+        if (!sd.spot || !base || base.width !== c.width || base.height !== c.height) {
+          renderShare(c, shareBooks, { ...opts, layout, footer, stackTurn: sd.turn, stackTilt: sd.tilt }, opts.bg === 'cover' ? coverColor(tintImg) : null);
+          return;
+        }
+        const ctx = c.getContext('2d')!;
+        // Puts back the slide where the stack was last frame, then draws it anew.
+        const r = sd.last ?? { x: 0, y: 0, w: c.width, h: c.height };
+        const x0 = Math.max(0, Math.floor(r.x)), y0 = Math.max(0, Math.floor(r.y));
+        const x1 = Math.min(c.width, Math.ceil(r.x + r.w)), y1 = Math.min(c.height, Math.ceil(r.y + r.h));
+        if (x1 > x0 && y1 > y0) ctx.drawImage(base, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+        sd.last = drawStackAt(ctx, sd.spot, stackView(sd.spot.pose, sd.turn, sd.tilt));
       });
       return;
     }
@@ -893,11 +908,18 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                   ? { value: l, label: stackOK ? 'Stack' : `Stack (max ${STACK_MAX})`, disabled: !stackOK }
                   : { value: l, label: shelfLabel(l === 'shelf' ? 'vitsoe' : l) })} />
             )}
-            <div style={{ fontSize: 12, color: '#999', marginTop: 6, lineHeight: 1.4 }}>
-              {single ? 'Feature shows one book with its details.'
-                : featureSet ? `Each book gets its own slide, ${slideCount} in all.${features.length < order.length ? ' Decorations are left out.' : ''}`
-                : 'Feature gives each book a slide of its own.'}
-            </div>
+            {layout === 'stack' && (
+              <div style={{ marginTop: 8 }}>
+                <Segmented value={opts.stackPose} onChange={v => setMany({ stackPose: v as StackPose, stackTurn: 0, stackTilt: 0 })}
+                  items={[{ value: 'held', label: 'Held' }, { value: 'pile', label: 'Pile' }]} />
+              </div>
+            )}
+            {(single || featureSet) && (
+              <div style={{ fontSize: 12, color: '#999', marginTop: 6, lineHeight: 1.4 }}>
+                {single ? 'Feature shows one book with its details.'
+                  : `Each book gets its own slide, ${slideCount} in all.${features.length < order.length ? ' Decorations are left out.' : ''}`}
+              </div>
+            )}
           </Section>
 
           <Section label="Wear">
@@ -930,8 +952,6 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
           )}
           {layout === 'stack' && (
             <Section label="Stack">
-              <Segmented value={opts.stackPose} onChange={v => setMany({ stackPose: v as StackPose, stackTurn: 0, stackTilt: 0 })}
-                items={[{ value: 'held', label: 'Held' }, { value: 'pile', label: 'Pile' }]} />
               <Toggle label="List titles and authors" checked={opts.stackTitles} onChange={v => set('stackTitles', v)} />
             </Section>
           )}

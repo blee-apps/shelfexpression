@@ -1760,6 +1760,15 @@ function stackItems(books: ShareBook[], pose: StackPose, wear: Wear): StackItem[
     let y = 0;
     for (let i = items.length - 1; i >= 0; i--) { items[i].t[1] = y - items[i].d / 2; y -= items[i].d + U * 0.002; }
   }
+  // Centered on the middle of the whole stack, so it turns about itself.
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const it of items) for (const x of [-it.w / 2, it.w / 2]) for (const y of [-it.h / 2, it.h / 2]) for (const z of [-it.d / 2, it.d / 2]) {
+    for (let a = 0; a < 3; a++) {
+      const v = it.R[a][0] * x + it.R[a][1] * y + it.R[a][2] * z + it.t[a];
+      lo[a] = Math.min(lo[a], v); hi[a] = Math.max(hi[a], v);
+    }
+  }
+  for (const it of items) it.t = it.t.map((v, a) => v - (lo[a] + hi[a]) / 2);
   return items;
 }
 
@@ -1801,8 +1810,10 @@ function drawStack(ctx: CanvasRenderingContext2D, all: ShareBook[], o: ShareOpti
   if (!books.length) return;
   const pose = o.stackPose === 'pile' ? 'pile' : 'held';
   const base = STACK_VIEW[pose];
-  const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
-  const V = viewMatrix(clamp(base.turn + (o.stackTurn ?? 0), STACK_VIEW.turn), clamp(base.tilt + (o.stackTilt ?? 0), STACK_VIEW.tilt), base.roll);
+  // Sized and placed as the pose starts, so turning it never moves the text
+  // or resizes the stack; it turns about where it sits.
+  const V0 = viewMatrix(base.turn, base.tilt, base.roll);
+  const V = stackView(pose, o.stackTurn ?? 0, o.stackTilt ?? 0);
 
   // The list under it, sized down until it fits in a few lines.
   const left = o.align === 'left';
@@ -1816,7 +1827,7 @@ function drawStack(ctx: CanvasRenderingContext2D, all: ShareBook[], o: ShareOpti
   // Sized to fill what's left, measured at book height 1000.
   const items = stackItems(books, pose, o.wear);
   const D = 1000 * 3.2;
-  const b0 = stackBounds(items, 0, 0, V, D);
+  const b0 = stackBounds(items, 0, 0, V0, D);
   const availH = box.h - textH - gap, availW = box.w * (o.size === 'square' ? 0.8 : 0.92);
   const k = Math.min(availW / (b0.x1 - b0.x0), availH * 0.94 / (b0.y1 - b0.y0), 1.3);
   const sc = (it: StackItem): StackItem => ({ ...it, w: it.w * k, h: it.h * k, d: it.d * k, t: it.t.map(v => v * k) });
@@ -1825,30 +1836,22 @@ function drawStack(ctx: CanvasRenderingContext2D, all: ShareBook[], o: ShareOpti
   const top = box.y + (box.h - blockH) / 2;
   const cx = W / 2 - ((b0.x0 + b0.x1) / 2) * k;
   const cy = top - b0.y0 * k;
-  const bb = stackBounds(scaled, cx, cy, V, D * k);
-
-  // A soft shadow under the whole stack.
-  ctx.save();
-  ctx.shadowColor = `rgba(0,0,0,${p.shadow})`;
-  ctx.shadowBlur = Math.max(14, (bb.x1 - bb.x0) * 0.05);
-  ctx.shadowOffsetY = Math.max(6, (bb.y1 - bb.y0) * 0.025);
-  ctx.shadowOffsetX = 10000;
-  ctx.fillStyle = '#000';
-  const mx = (bb.x0 + bb.x1) / 2, my = (bb.y0 + bb.y1) / 2;
-  ctx.beginPath();
-  bb.outline.forEach(([px, py], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, mx + (px - mx) * 0.985 - 10000, my + (py - my) * 0.985));
-  ctx.closePath(); ctx.fill();
-  ctx.restore();
-  if (!drawStackGL(ctx, scaled, cx, cy, V, D * k)) {
-    // No 3D here: the covers fanned flat instead.
-    const n = books.length, ch = (b0.y1 - b0.y0) * k * 0.8;
-    books.slice().reverse().forEach((b, j) => {
-      const i = n - 1 - j, cw = ch * imgRatio(b);
-      drawCover(ctx, b.img, W / 2 - cw / 2 - i * ch * 0.06, top + i * ch * 0.04, cw, ch, p);
-    });
+  const spot: StackSpot = { items: scaled, cx, cy, D: D * k, shadow: p.shadow, pose };
+  if (stackHide) stackSpot = spot;
+  else {
+    const bb = drawStackAt(ctx, spot, V);
+    if (!bb) {
+      // No 3D here: the covers fanned flat instead.
+      const n = books.length, ch = (b0.y1 - b0.y0) * k * 0.8;
+      books.slice().reverse().forEach((b, j) => {
+        const i = n - 1 - j, cw = ch * imgRatio(b);
+        drawCover(ctx, b.img, W / 2 - cw / 2 - i * ch * 0.06, top + i * ch * 0.04, cw, ch, p);
+      });
+    }
   }
-  featureRects.set(ctx.canvas, { x: bb.x0, y: bb.y0, w: bb.x1 - bb.x0, h: bb.y1 - bb.y0, shadow: p.shadow });
-
+  { const bb = stackBounds(scaled, cx, cy, V, D * k); featureRects.set(ctx.canvas, { x: bb.x0, y: bb.y0, w: bb.x1 - bb.x0, h: bb.y1 - bb.y0, shadow: p.shadow }); }
+  drawList();
+  function drawList() {
   if (entries.length) {
     let y = top + (b0.y1 - b0.y0) * k + gap;
     for (const line of L.lines) {
@@ -1864,6 +1867,47 @@ function drawStack(ctx: CanvasRenderingContext2D, all: ShareBook[], o: ShareOpti
       y += lh;
     }
   }
+  }
+}
+
+// The stack's view: its pose's start, plus how you've turned and tipped it.
+export function stackView(pose: StackPose, turn: number, tilt: number) {
+  const base = STACK_VIEW[pose];
+  const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+  return viewMatrix(clamp(base.turn + turn, STACK_VIEW.turn), clamp(base.tilt + tilt, STACK_VIEW.tilt), base.roll);
+}
+
+// Where a stack sits on its slide, for redrawing only the stack while you
+// turn it (the rest of the slide is drawn once, without it).
+export type StackSpot = { items: StackItem[]; cx: number; cy: number; D: number; shadow: number; pose: StackPose };
+let stackHide = false;
+let stackSpot: StackSpot | null = null;
+export function renderStackBase(canvas: HTMLCanvasElement, books: ShareBook[], o: ShareOptions, tint: [number, number, number] | null): StackSpot | null {
+  stackHide = true; stackSpot = null;
+  try { renderShare(canvas, books, { ...o, layout: 'stack' }, tint); }
+  finally { stackHide = false; }
+  return stackSpot;
+}
+
+// Draws the stack and its shadow; returns where it landed (with room for the
+// shadow), or null without 3D.
+export function drawStackAt(ctx: CanvasRenderingContext2D, sp: StackSpot, V: number[][]) {
+  const bb = stackBounds(sp.items, sp.cx, sp.cy, V, sp.D);
+  ctx.save();
+  ctx.shadowColor = `rgba(0,0,0,${sp.shadow})`;
+  const blur = Math.max(14, (bb.x1 - bb.x0) * 0.05), off = Math.max(6, (bb.y1 - bb.y0) * 0.025);
+  ctx.shadowBlur = blur;
+  ctx.shadowOffsetY = off;
+  ctx.shadowOffsetX = 10000;
+  ctx.fillStyle = '#000';
+  const mx = (bb.x0 + bb.x1) / 2, my = (bb.y0 + bb.y1) / 2;
+  ctx.beginPath();
+  bb.outline.forEach(([px, py], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, mx + (px - mx) * 0.985 - 10000, my + (py - my) * 0.985));
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  if (!drawStackGL(ctx, sp.items, sp.cx, sp.cy, V, sp.D)) return null;
+  const m = blur * 2 + off;
+  return { x: bb.x0 - m, y: bb.y0 - m, w: bb.x1 - bb.x0 + m * 2, h: bb.y1 - bb.y0 + m * 2 };
 }
 
 // --- Layout morph -------------------------------------------------------------

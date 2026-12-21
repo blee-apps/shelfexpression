@@ -74,7 +74,7 @@ export const glAvailable = () => !!init();
 // up to about 64 MB (iPhones close a page that holds much more), and freed
 // oldest first.
 const TEX_BUDGET = 64 * 1024 * 1024, MAX_TEX = 1280;
-function texFor(s: State, src: TexImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number }, key: object) {
+function texFor(s: State, src: TexImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number }, key: object, maxTex = MAX_TEX) {
   const hit = s.tex.get(key);
   if (hit) { s.tex.delete(key); s.tex.set(key, hit); return hit.t; }
   const { gl } = s;
@@ -84,8 +84,8 @@ function texFor(s: State, src: TexImageSource & { width?: number; height?: numbe
   // about 1,000 pixels tall, and on an iPhone every extra megabyte of
   // graphics memory slows the drawing down.
   let up: TexImageSource = src, tmp: HTMLCanvasElement | null = null;
-  if (Math.max(w, h) > MAX_TEX) {
-    const k = MAX_TEX / Math.max(w, h);
+  if (Math.max(w, h) > maxTex) {
+    const k = maxTex / Math.max(w, h);
     tmp = document.createElement('canvas');
     tmp.width = Math.max(1, Math.round(w * k)); tmp.height = Math.max(1, Math.round(h * k));
     const x = tmp.getContext('2d')!; x.imageSmoothingQuality = 'high';
@@ -115,9 +115,13 @@ function texFor(s: State, src: TexImageSource & { width?: number; height?: numbe
 // Frees a face's texture straight away (its canvas is being let go).
 export function forgetTexture(key: object) {
   const s = st;
-  const v = s?.tex.get(key);
-  if (!s || !v) return;
-  s.gl.deleteTexture(v.t); s.texBytes -= v.bytes; s.tex.delete(key);
+  if (!s) return;
+  // Its smaller copy for stacks too.
+  const small = smallKeys.get(key);
+  for (const k of small ? [key, small] : [key]) {
+    const v = s.tex.get(k);
+    if (v) { s.gl.deleteTexture(v.t); s.texBytes -= v.bytes; s.tex.delete(k); }
+  }
 }
 
 // Rotation: turned `turn` degrees about the book's own vertical center line
@@ -268,6 +272,14 @@ export const yaw = (deg: number): M3 => {
   return [[c, 0, s], [0, 1, 0], [-s, 0, c]];
 };
 
+// A stack's books are small on the slide, so their faces go to the graphics
+// card smaller too (a separate copy from a feature's full-size one): eight
+// books at full size overflowed the texture budget, and the stack slowed to a
+// crawl re-sending them every frame.
+const STACK_TEX = 560;
+const smallKeys = new WeakMap<object, object>();
+const smallKey = (o: object) => { let k = smallKeys.get(o); if (!k) smallKeys.set(o, k = {}); return k; };
+
 export type StackItem = { faces: GLBookFaces; w: number; h: number; d: number; R: M3; t: number[] };
 
 // Every corner of every book, in the stack's space.
@@ -344,7 +356,7 @@ export function drawStackGL(ctx: CanvasRenderingContext2D, items: StackItem[], c
       const v = (p: V3, u: number, t: number) => [...W(p), u, t, ...n];
       const data = new Float32Array([...v(q.tl, 0, 0), ...v(q.tr, 1, 0), ...v(br, 1, 1), ...v(q.tl, 0, 0), ...v(br, 1, 1), ...v(q.bl, 0, 1)]);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
-      gl.bindTexture(gl.TEXTURE_2D, texFor(s, q.tex, q.tex as object));
+      gl.bindTexture(gl.TEXTURE_2D, texFor(s, q.tex, smallKey(q.tex as object), STACK_TEX));
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
   }
