@@ -11,11 +11,17 @@ import { fillPhoto, panFill } from '../photoFill';
 
 export type ShareSize = 'story' | 'post' | 'square';
 // 'shelf' is the Vitsoe 606 (its saved name from before Billy).
-export type ShareLayout = 'grid' | 'shelf' | 'billy' | 'athenaeum' | 'ledge' | 'feature' | 'stack';
+export type ShareLayout = 'grid' | 'shelf' | 'billy' | 'athenaeum' | 'ledge' | 'feature' | 'stack' | 'fan';
 // Stack: a pile lying flat with the spines out, or held at an angle like a
 // handful of books, the first one's cover showing.
-export type StackPose = 'pile' | 'held';
+export type StackPose = 'pile' | 'held' | FanPose;
 export const STACK_MAX = 8;
+// Fan: up to five books spread like a hand of cards, covers out, their
+// bottom edges on an arc. Hand puts the first book on top at the right, the
+// rest tucked behind it to the left; Center puts it in the middle, on top.
+export type FanPose = 'hand' | 'center';
+export const FAN_MAX = 5;
+export const isFanPose = (p: StackPose): p is FanPose => p === 'hand' || p === 'center';
 export type ShareBg = 'paper' | 'white' | 'dark' | 'cover' | 'custom' | 'photo';
 export type FeaturedText = 'off' | 'synopsis' | 'quote';
 // 'mark': a big hanging quote mark; 'dropcap': a chapter-opening drop cap;
@@ -33,6 +39,7 @@ export interface ShareOptions {
   quoteStyle: QuoteStyle;     // how a quote is set, on every feature slide
   featureTitles: boolean;     // feature slides: the title and author under the book
   stackPose: StackPose;       // stack layout
+  fanPose: FanPose;           // fan layout
   stackTitles: boolean;       // stack layout: the titles and authors listed under it
   stackTurn?: number;         // stack layout: how you've turned it (this visit only)
   stackTilt?: number;
@@ -81,7 +88,7 @@ export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hin
 
 export const DEFAULT_OPTIONS: ShareOptions = {
   size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'off', align: 'center',
-  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', stackTitles: true, titles: false, ratings: true, pattern: true, heading: '', headingFont: 'serif', largeText: false,
+  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', fanPose: 'hand', stackTitles: true, titles: false, ratings: true, pattern: true, heading: '', headingFont: 'serif', largeText: false,
   photoBlur: 40, photoLight: -20, photoKey: 0, photoX: 0.5, photoY: 0.5, photoZoom: 100, footerOn: true, footer: '',
 };
 
@@ -661,6 +668,7 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   if (full) { drawFullShelf(ctx, books, p, box, W, H, layout, headEnd, footStart, pad); ctx.drawImage(layer!, 0, 0); }
   else if (layout === 'feature') drawFeature(ctx, books[0], o, p, tbox, W);
   else if (layout === 'stack') drawStack(ctx, books, o, p, tbox, W);
+  else if (layout === 'fan') drawStack(ctx, books, { ...o, stackPose: o.fanPose === 'center' ? 'center' : 'hand' }, p, tbox, W);
   // A square grid of three or four books, with titles, sets the titles beside
   // the covers, two by two, so the covers can be taller.
   else if (o.size === 'square' && o.titles && books.length >= 3 && books.length <= 4 && books.some(b => !b.decor)) drawGridSide(ctx, books, o, p, tbox);
@@ -1928,6 +1936,9 @@ const quirk = (b: ShareBook, salt: number) => {
 export const STACK_VIEW = {
   pile: { turn: 10, tilt: 16, roll: 0 },
   held: { turn: -38, tilt: -14, roll: -18 },
+  // A fan faces you, turned and tipped just enough to show it's books.
+  hand: { turn: -12, tilt: -10, roll: 0 },
+  center: { turn: 0, tilt: -12, roll: 0 },
   turn: 75, tilt: 60,
 };
 // Held may turn all the way round to its spines (and on to the fore edges),
@@ -1958,7 +1969,9 @@ function stackItems(books: ShareBook[], pose: StackPose, wear: Wear): StackItem[
     const w = h * Math.max(0.55, Math.min(0.8, imgRatio(b)));
     const d = Math.max(U * 0.045, w * depthRatio(b.pages));
     const faces = glFacesFor(b.img!, w, h, d, { title: b.title, author: b.author, synopsis: backTextOf(b), wear });
-    if (pose === 'pile') {
+    if (isFanPose(pose)) {
+      items.push({ faces, w, h, d, R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], t: [0, 0, 0] });
+    } else if (pose === 'pile') {
       // Lying flat, cover up, spine toward you; the first book on top.
       // Local x (spine to fore edge) runs away from you, the top of the book
       // to the left, so the spine reads left to right.
@@ -1972,6 +1985,7 @@ function stackItems(books: ShareBook[], pose: StackPose, wear: Wear): StackItem[
       acc += d + U * 0.004;
     }
   });
+  if (isFanPose(pose)) fanOut(items, pose, U);
   if (pose === 'pile') {
     // Stacked up from the bottom (the last book).
     let y = 0;
@@ -1987,6 +2001,35 @@ function stackItems(books: ShareBook[], pose: StackPose, wear: Wear): StackItem[
   }
   for (const it of items) it.t = it.t.map((v, a) => v - (lo[a] + hi[a]) / 2);
   return items;
+}
+
+// Spreads the books like a hand of cards: each turned in the picture's plane
+// about a point below them, its bottom edge on an arc, each one a book's
+// thickness in front of the one it covers (so they never cut into each other).
+function fanOut(items: StackItem[], pose: FanPose, U: number) {
+  const n = items.length;
+  if (!n) return;
+  // Angles (degrees, clockwise) and layer (0 = on top) for each book, in order.
+  // Center spreads more gently: smaller angles about a pivot further down,
+  // so the bottom edges make a softer arc.
+  const step = pose === 'center' ? Math.min(10, 40 / Math.max(1, n - 1)) : Math.min(16, 64 / Math.max(1, n - 1));
+  const slots: { a: number; layer: number }[] = items.map((_, i) => pose === 'hand'
+    // The first on top at the right, the rest fanning back to the left.
+    ? { a: ((n - 1) / 2 - i) * step, layer: i }
+    // The first in the middle; the rest alternate left and right behind it.
+    : { a: (i === 0 ? 0 : (i % 2 ? -1 : 1) * Math.ceil(i / 2)) * step, layer: i === 0 ? 0 : Math.ceil(i / 2) });
+  const r = U * (pose === 'center' ? 0.75 : 0.3);   // the gap from the pivot to the bottom edges
+  let z = 0;
+  const depthAt: number[] = [];
+  const order = [...slots.keys()].sort((x, y) => slots[x].layer - slots[y].layer || x - y);
+  for (const i of order) { depthAt[i] = z - items[i].d / 2; z -= items[i].d + U * 0.003; }
+  items.forEach((it, i) => {
+    const a = (slots[i].a * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    it.R = [[c, -s, 0], [s, c, 0], [0, 0, 1]];
+    // Book center: from the pivot (0, 0), up the turned axis past the gap.
+    const L = r + it.h / 2;
+    it.t = [s * L, -c * L, depthAt[i]];
+  });
 }
 
 // The titles in a run: Title – Author • Title – Author, the titles in the
@@ -2023,9 +2066,10 @@ function layoutRuns(ctx: CanvasRenderingContext2D, entries: Run[][], size: numbe
 }
 
 function drawStack(ctx: CanvasRenderingContext2D, all: ShareBook[], o: ShareOptions, p: Palette, box: Box, W: number) {
-  const books = all.filter(b => !b.decor && b.img).slice(0, STACK_MAX);
+  const fan = isFanPose(o.stackPose);
+  const books = all.filter(b => !b.decor && b.img).slice(0, fan ? FAN_MAX : STACK_MAX);
   if (!books.length) return;
-  const pose = o.stackPose === 'pile' ? 'pile' : 'held';
+  const pose: StackPose = fan ? o.stackPose : o.stackPose === 'pile' ? 'pile' : 'held';
   const base = STACK_VIEW[pose];
   // Sized and placed as the pose starts, so turning it never moves the text
   // or resizes the stack; it turns about where it sits.
@@ -2110,7 +2154,7 @@ let stackHide = false;
 let stackSpot: StackSpot | null = null;
 export function renderStackBase(canvas: HTMLCanvasElement, books: ShareBook[], o: ShareOptions, tint: [number, number, number] | null): StackSpot | null {
   stackHide = true; stackSpot = null;
-  try { renderShare(canvas, books, { ...o, layout: 'stack' }, tint); }
+  try { renderShare(canvas, books, { ...o, layout: o.layout === 'fan' ? 'fan' : 'stack' }, tint); }
   finally { stackHide = false; }
   return stackSpot;
 }
