@@ -40,8 +40,8 @@ const SERIF = '"DM Serif Text", Georgia, serif';
 // book always looks the same), so a stack of spines doesn't look stamped out:
 // 'sans', the title and author run together in the middle; 'serif', the
 // title in the serif from the top and the author in small capitals at the
-// foot, as many publishers do; 'rules', the title in spaced capitals between
-// two thin rules, the author at the foot.
+// foot, as many publishers do; 'rules', the title in spaced capitals from
+// the top, and a thin rule before the author at the foot.
 type SpineStyle = 'sans' | 'serif' | 'rules';
 function spineStyle(title: string, author: string): SpineStyle {
   let h = 2166136261;
@@ -94,20 +94,21 @@ function drawSpineText(s: CanvasRenderingContext2D, W: number, H: number, title:
     s.textAlign = 'left';
     s.fillText(title, start, ts * 0.04);
   } else {
-    // Spaced capitals centered between two thin rules.
+    // Spaced capitals from the top; one thin rule before the author.
     const t = title.toUpperCase();
     let ts = Math.min(W * 0.36, 22 * S);
     const fit = () => { s.font = `600 ${ts}px ${SANS}`; space(ts * 0.18); return s.measureText(t).width; };
     let tw = fit();
-    const inner = room - H * 0.08;
+    const inner = room - H * 0.04;
     if (tw > inner) { ts *= inner / tw; tw = fit(); }
-    const mid = start + room / 2;
-    s.textAlign = 'center';
-    s.fillText(t, mid, 0);
+    s.textAlign = 'left';
+    s.fillText(t, start, 0);
     space(0);
-    const r = Math.max(1, W * 0.04), half = W * 0.32;
-    s.globalAlpha = 0.6;
-    for (const x of [mid - tw / 2 - H * 0.03, mid + tw / 2 + H * 0.03]) s.fillRect(x - r / 2, -half, r, half * 2);
+    if (auth) {
+      const r = Math.max(1, W * 0.04), half = W * 0.32;
+      s.globalAlpha = 0.6;
+      s.fillRect(end - aw - H * 0.03 - r / 2, -half, r, half * 2);
+    }
   }
   s.restore();
 }
