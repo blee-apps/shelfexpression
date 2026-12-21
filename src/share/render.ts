@@ -11,6 +11,10 @@ export type ShareSize = 'story' | 'post' | 'square';
 // 'shelf' is the Vitsoe 606 (its saved name from before Billy).
 export type ShareLayout = 'grid' | 'shelf' | 'billy' | 'athenaeum' | 'ledge' | 'feature';
 export type ShareBg = 'paper' | 'white' | 'dark' | 'cover' | 'custom' | 'photo';
+export type FeaturedText = 'off' | 'synopsis' | 'quote';
+// 'mark': a big hanging quote mark; 'dropcap': a chapter-opening drop cap;
+// 'pull': a magazine pull quote between heavy rules.
+export type QuoteStyle = 'mark' | 'dropcap' | 'pull';
 
 export interface ShareOptions {
   size: ShareSize;
@@ -19,7 +23,8 @@ export interface ShareOptions {
   custom: string;             // the color for bg 'custom'
   wear: Wear;                 // worn covers (drawn into the images beforehand)
   align: 'left' | 'center';   // feature layout
-  synopsis: boolean;          // feature layout
+  featured: FeaturedText;     // feature layout: the text under the book
+  quoteStyle: QuoteStyle;     // how a quote is set, on every feature slide
   titles: boolean;            // grid layout
   ratings: boolean;           // star ratings, under the titles (grid and feature)
   pattern: boolean;           // feature layout: contour lines traced from the cover
@@ -41,6 +46,7 @@ export interface ShareBook {
   year?: number;
   synopsis?: string;
   blurb?: boolean;            // false: no synopsis on the turning book's back
+  quote?: string;             // a line or two from the book, for Featured Text: Quote
   rating?: number;            // 0.5 to 5, in half stars
   pages?: number;             // page count, for the hint of depth on shelves
   img: HTMLImageElement | null;
@@ -62,7 +68,7 @@ export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hin
 
 export const DEFAULT_OPTIONS: ShareOptions = {
   size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'off', align: 'center',
-  synopsis: false, titles: false, ratings: true, pattern: true, heading: '', headingFont: 'serif',
+  featured: 'off', quoteStyle: 'mark', titles: false, ratings: true, pattern: true, heading: '', headingFont: 'serif',
   photoBlur: 40, photoLight: -20, photoKey: 0, photoX: 0.5, photoY: 0.5, photoZoom: 100, footerOn: true, footer: '',
 };
 
@@ -1477,26 +1483,155 @@ function drawAthenaeum(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   });
 }
 
+// --- Quotes -------------------------------------------------------------------
+// A quote set in one of three styles. Measured first (its height), then drawn.
+
+type QuoteBlock = { h: number; draw: (x: number, y: number, align: 'left' | 'center') => void };
+
+const serif = (ctx: CanvasRenderingContext2D, size: number, italic = false) => {
+  ctx.font = `${italic ? 'italic ' : ''}400 ${size}px ${SERIF}`;
+};
+const spacing = (ctx: CanvasRenderingContext2D, px: number) => {
+  if ('letterSpacing' in ctx) (ctx as any).letterSpacing = `${px}px`;
+};
+
+// Wraps words into lines whose widths and fonts can differ line by line (a
+// drop cap narrows the first lines; the first line is in small capitals).
+// Cuts to `max` lines with an ellipsis.
+function wrapLines(ctx: CanvasRenderingContext2D, text: string, widthAt: (i: number) => number, fontAt: (i: number) => void,
+  shape: (i: number, s: string) => string, max: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = '';
+  const fits = (i: number, s: string) => { fontAt(i); return ctx.measureText(shape(i, s)).width <= widthAt(i); };
+  for (let w = 0; w < words.length; w++) {
+    const test = line ? line + ' ' + words[w] : words[w];
+    if (line && !fits(lines.length, test)) { lines.push(line); line = words[w]; }
+    else line = test;
+    if (lines.length === max) {
+      // Out of room: the last line ends with an ellipsis.
+      let last = lines[max - 1] + ' ' + words.slice(w).join(' ');
+      while (last.length > 1 && !fits(max - 1, last + '\u2026')) last = last.slice(0, -1);
+      lines[max - 1] = last.trimEnd() + '\u2026';
+      return lines;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function quoteBlock(ctx: CanvasRenderingContext2D, text: string, style: QuoteStyle, tw: number, qs: number, p: Palette, max: number): QuoteBlock {
+  if (style === 'pull') {
+    // Upright, larger and tighter, in quote marks, between two heavy rules.
+    const size = Math.round(qs * 1.15), lh = size * 1.14, rule = Math.max(4, Math.round(qs * 0.1)), gap = Math.round(qs * 0.75);
+    serif(ctx, size);
+    const lines = wrapLines(ctx, `\u201c${text}\u201d`, () => tw, () => serif(ctx, size), (_i, s) => s, max);
+    const h = rule + gap + lines.length * lh + gap * 0.8 + rule;
+    return { h, draw: (x, y, align) => {
+      ctx.fillStyle = p.text;
+      const rx = align === 'center' ? x - tw / 2 : x;
+      ctx.fillRect(rx, y, tw, rule);
+      serif(ctx, size);
+      ctx.textAlign = align;
+      lines.forEach((l, i) => ctx.fillText(l, x, y + rule + gap + size * 0.8 + i * lh));
+      ctx.fillRect(rx, y + h - rule, tw, rule);
+    } };
+  }
+  if (style === 'dropcap') {
+    // The first letter drops through the first lines; the rest of the first
+    // line is in small capitals. Set ragged right, even when centered.
+    const lh = qs * 1.32;
+    let body = text.replace(/^[\u201c\u2018"'(\s]+/, '');
+    const cap = body.slice(0, 1).toUpperCase();
+    body = body.slice(1);
+    const sc = Math.round(qs * 0.8);
+    const lay = (span: number) => {
+      // Tall enough to reach from the first line's cap height to the last
+      // spanned line's baseline.
+      const capSize = Math.round(((span - 1) * lh + qs * 0.7) / 0.7);
+      serif(ctx, capSize);
+      const capW = ctx.measureText(cap).width + qs * 0.3;
+      const fontAt = (i: number) => { if (i === 0) { serif(ctx, sc); spacing(ctx, sc * 0.08); } else { serif(ctx, qs); spacing(ctx, 0); } };
+      const lines = wrapLines(ctx, body, i => i < span ? tw - capW : tw, fontAt, (i, s) => i === 0 ? s.toUpperCase() : s, max);
+      spacing(ctx, 0);
+      return { capSize, capW, lines };
+    };
+    let span = 3, L = lay(3);
+    if (L.lines.length < 3) { span = 2; L = lay(2); }
+    // Too short to carry a drop cap: set plainly instead.
+    if (L.lines.length < 2) {
+      serif(ctx, qs);
+      const lines = wrapLines(ctx, text, () => tw, () => serif(ctx, qs), (_i, s) => s, max);
+      const h = qs * 0.95 + (lines.length - 1) * lh + qs * 0.3;
+      return { h, draw: (x, y, align) => {
+        ctx.fillStyle = p.text; ctx.textAlign = align; serif(ctx, qs);
+        lines.forEach((l, i) => ctx.fillText(l, x, y + qs * 0.95 + i * lh));
+      } };
+    }
+    const n = Math.max(L.lines.length, span);
+    const h = qs * 0.95 + (n - 1) * lh + qs * 0.3;
+    return { h, draw: (x, y, align) => {
+      const left = align === 'center' ? x - tw / 2 : x;
+      const base = y + qs * 0.95;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = p.text;
+      serif(ctx, L.capSize);
+      ctx.fillText(cap, left, base + (span - 1) * lh);
+      L.lines.forEach((l, i) => {
+        if (i === 0) { serif(ctx, sc); spacing(ctx, sc * 0.08); } else { serif(ctx, qs); spacing(ctx, 0); }
+        ctx.fillText(i === 0 ? l.toUpperCase() : l, left + (i < span ? L.capW : 0), base + i * lh);
+      });
+      spacing(ctx, 0);
+    } };
+  }
+  // 'mark': italic, under a big pale quote mark that hangs off its top.
+  const lh = qs * 1.3, M = Math.round(qs * 3.4);
+  serif(ctx, qs, true);
+  const lines = wrapLines(ctx, text, () => tw, () => serif(ctx, qs, true), (_i, s) => s, max);
+  const top = M * 0.42;
+  const h = top + qs * 0.95 + (lines.length - 1) * lh + qs * 0.3;
+  return { h, draw: (x, y, align) => {
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = p.text;
+    serif(ctx, M);
+    ctx.textAlign = align;
+    ctx.fillText('\u201c', align === 'center' ? x : x - M * 0.06, y + M * 0.7);
+    ctx.restore();
+    ctx.fillStyle = p.text;
+    ctx.textAlign = align;
+    serif(ctx, qs, true);
+    lines.forEach((l, i) => ctx.fillText(l, x, y + top + qs * 0.95 + i * lh));
+  } };
+}
+
 function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOptions, p: Palette, box: Box, W: number) {
   const ar = imgRatio(book);
   const left = o.align === 'left';
   const byline = [book.author, book.year ? String(book.year) : ''].filter(Boolean).join('  \u00b7  ');
-  const synopsis = o.synopsis ? plainText(book.synopsis).trim() : '';
+  const synopsis = o.featured === 'synopsis' ? plainText(book.synopsis).trim() : '';
+  const quote = o.featured === 'quote' && !book.decor ? (book.quote ?? '').replace(/\s+/g, ' ').trim() : '';
   const rated = o.ratings && !book.decor && book.rating ? book.rating : 0;
+  const tw = left ? box.w : box.w * 0.88;
 
-  // Measures the text block for a given width and sizes.
+  // Measures the text block for a given width and sizes. With a quote, the
+  // quote leads and the title steps down to sit with the author under it.
   const measure = (tw: number, ts: number, ss: number, maxSynLines: number) => {
-    { const df = display(o); setFont(ctx, Math.round(ts * df.scale), df.family, df.weight); }
-    const title = clampLines(ctx, book.title, tw, 3);
+    const tsz = quote ? Math.round(ts * 0.5) : ts;
+    { const df = display(o); setFont(ctx, Math.round(tsz * df.scale), df.family, df.weight); }
+    const title = clampLines(ctx, book.title, tw, quote ? 2 : 3);
     setFont(ctx, ss, SANS);
     const syn = synopsis ? clampLines(ctx, synopsis, tw, maxSynLines) : [];
+    const q = quote ? quoteBlock(ctx, quote, o.quoteStyle, tw, ss, p, Math.max(1, maxSynLines)) : null;
     const as = Math.round(ts * 0.42);
     const st = rated ? Math.round(ts * 0.42) : 0;
-    const h = title.length * ts * 1.08 + 18 + as * 1.2 + (st ? 20 + st * 1.1 : 0) + (syn.length ? 44 + syn.length * ss * 1.5 : 0);
-    return { title, syn, ts, ss, as, st, h };
+    const qgap = q ? Math.round(ss * 1.4) : 0;
+    const h = (q ? q.h + qgap : 0) + title.length * tsz * 1.08 + 18 + as * 1.2 + (st ? 20 + st * 1.1 : 0) + (syn.length ? 44 + syn.length * ss * 1.5 : 0);
+    return { title, syn, q, qgap, ts: tsz, ss, as, st, h };
   };
 
   const drawText = (t: ReturnType<typeof measure>, x: number, y: number, align: 'left' | 'center') => {
+    if (t.q) { t.q.draw(x, y, align); y += t.q.h + t.qgap; }
     ctx.textAlign = align;
     ctx.fillStyle = p.text;
     { const df = display(o); setFont(ctx, Math.round(t.ts * df.scale), df.family, df.weight); }
@@ -1525,18 +1660,21 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
   };
 
   // Cover on top, text below, at every size. Left or centered.
-  const tw = left ? box.w : box.w * 0.88;
-  const steps = o.size === 'story' ? [[76, 34], [66, 31], [58, 28], [50, 26]] : [[60, 28], [52, 26], [46, 24], [40, 22]];
-  const minCoverH = box.h * (synopsis ? 0.42 : 0.55);
+  // A quote's sizes run larger than a synopsis's: it's set in the serif, as
+  // the slide's main text.
+  const steps = quote
+    ? (o.size === 'story' ? [[76, 54], [76, 48], [66, 43], [60, 38], [56, 34], [50, 30]] : [[60, 44], [60, 40], [52, 36], [46, 32], [42, 29], [40, 26]])
+    : o.size === 'story' ? [[76, 34], [66, 31], [58, 28], [50, 26]] : [[60, 28], [52, 26], [46, 24], [40, 22]];
+  const minCoverH = box.h * (synopsis || quote ? 0.42 : 0.55);
   let t = measure(tw, steps[0][0], steps[0][1], 40);
   for (const [ts, ss] of steps) {
     t = measure(tw, ts, ss, 40);
     if (box.h - t.h - 64 >= minCoverH) break;
   }
-  if (box.h - t.h - 64 < minCoverH && t.syn.length) {
+  if (box.h - t.h - 64 < minCoverH && (t.syn.length || t.q)) {
     const [ts, ss] = steps[steps.length - 1];
-    const room = box.h - 64 - minCoverH - (measure(tw, ts, ss, 0).h);
-    t = measure(tw, ts, ss, Math.max(0, Math.floor((room - 44) / (ss * 1.5))));
+    const lh = quote ? ss * 1.3 : ss * 1.5;
+    for (let n = 40; n >= 1; n--) { t = measure(tw, ts, ss, n); if (box.h - t.h - 64 >= minCoverH || n === 1) break; if (!quote) { const room = box.h - 64 - minCoverH - measure(tw, ts, ss, 0).h; t = measure(tw, ts, ss, Math.max(0, Math.floor((room - 44) / lh))); break; } }
   }
   let coverH = Math.min(box.h - t.h - 64, (o.size === 'story' ? box.w * 0.78 : box.w * 0.62) / ar);
   let cw = coverH * ar;

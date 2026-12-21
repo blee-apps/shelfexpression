@@ -1,7 +1,7 @@
 // Full-screen share studio: a live preview of the share image, with options
 // for size, layout, background and text, and a button to share or save it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { X, Share2, Download, GripVertical, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { X, Share2, Download, GripVertical, ChevronLeft, ChevronRight, Plus, Camera, Image as ImageIcon } from 'lucide-react';
 import { zipSync } from 'fflate';
 import { isDecor, normRating, WEAR, shelfLabel, backTextOf, type Book } from '../books';
 import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
@@ -10,6 +10,9 @@ import { renderFeatureBase, featureRects } from './render';
 import { drawBook3D, TWIRL, bookArea } from './book3d';
 import { renderShare, morphShare, coverColor, setSharePhoto, hasSharePhoto, panPhoto, SIZES, DEFAULT_OPTIONS, ShareOptions, ShareBook, ShareLayout, ShareBg, ShareSize } from './render';
 import AddForShare, { isTemp } from './AddForShare';
+import QuoteScan from './QuoteScan';
+import { loadQuotes, saveQuotes, forgetQuotes } from './quotes';
+import type { FeaturedText, QuoteStyle } from './render';
 
 const MAX_ITEMS = 12;
 
@@ -20,16 +23,17 @@ let sessionExtras: Book[] = [];
 // never sees them; they last as long as the extras do.
 const sessionEdits = new Map<string, Book>();
 // Leaving Share Studio altogether lets them go.
-export const clearShareExtras = () => { sessionExtras = []; sessionEdits.clear(); };
+// Quotes for books added just for sharing go with them.
+export const clearShareExtras = () => { forgetQuotes(sessionExtras.map(b => b.id)); sessionExtras = []; sessionEdits.clear(); };
 
 // Carousel: after the main image, one feature slide for each book.
 // Every feature slide shares one background: each book's own cover color,
 // Paper, White, Dark, or a color you pick.
 type FeatureBg = 'cover' | 'paper' | 'white' | 'dark' | 'custom';
-type Carousel = { on: boolean; bg: FeatureBg; custom: string; synopsis: boolean };
+type Carousel = { on: boolean; bg: FeatureBg; custom: string; synopsis?: boolean };
 const CAROUSEL_KEY = 'bookshelf.shareCarousel';
 const loadCarousel = (): Carousel => {
-  const d: Carousel = { on: false, bg: 'cover', custom: '#3d4a5c', synopsis: true };
+  const d: Carousel = { on: false, bg: 'cover', custom: '#3d4a5c' };
   try {
     const c = { ...d, ...JSON.parse(localStorage.getItem(CAROUSEL_KEY) || '{}') };
     if (!['cover', 'paper', 'white', 'dark', 'custom'].includes(c.bg)) c.bg = 'cover';
@@ -58,6 +62,16 @@ const loadOptions = (): ShareOptions => {
   try {
     const o = { ...base, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) || '{}'), heading: '' };
     if (!isWear(o.wear)) o.wear = WEAR;
+    // Featured Text took over from the two Show synopsis switches (the
+    // feature's and the carousel's).
+    const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) || '{}');
+    if (!('featured' in saved) && 'synopsis' in saved) {
+      const syn = saved.layout === 'feature' ? saved.synopsis : loadCarousel().synopsis ?? true;
+      o.featured = syn ? 'synopsis' : 'off';
+    }
+    if (!['off', 'synopsis', 'quote'].includes(o.featured)) o.featured = 'off';
+    delete (o as any).synopsis;
+    if (!['mark', 'dropcap', 'pull'].includes(o.quoteStyle)) o.quoteStyle = 'mark';
     // Your photo isn't kept between visits.
     if (o.bg === 'photo' && !hasSharePhoto()) o.bg = 'paper';
     return o;
@@ -99,6 +113,16 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const [videoStep, setVideoStep] = useState<[number, number] | null>(null);
   const [outputs, setOutputs] = useState<{ file: File; url: string }[] | null>(null);
   const [opts, setOpts] = useState<ShareOptions>(loadOptions);
+  // Quotes by book id, kept on this device until cleared.
+  const [quotes, setQuotes] = useState<Record<string, string>>(loadQuotes);
+  const setQuote = (id: string, text: string) => setQuotes(prev => {
+    const next = { ...prev, [id]: text };
+    if (!text) delete next[id];
+    saveQuotes(next);
+    return next;
+  });
+  // A photo of a page, being cropped and read for a quote.
+  const [scan, setScan] = useState<{ file: File; book: string } | null>(null);
   const [imgs, setImgs] = useState<Map<string, HTMLImageElement | null>>(new Map());
   const [busy, setBusy] = useState(true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -157,7 +181,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   // Fonts used on the image.
   useEffect(() => {
     Promise.race([
-      Promise.all(['72px "DM Serif Text"', '400 30px "Scoutie Sans Variable"', '500 30px "Scoutie Sans Variable"', '600 30px "Scoutie Sans Variable"', '600 60px "Scoutie Sans Variable"', 'italic 400 30px "Scoutie Sans Variable"'].map(f => document.fonts.load(f))),
+      Promise.all(['72px "DM Serif Text"', 'italic 72px "DM Serif Text"', '400 30px "Scoutie Sans Variable"', '500 30px "Scoutie Sans Variable"', '600 30px "Scoutie Sans Variable"', '600 60px "Scoutie Sans Variable"', 'italic 400 30px "Scoutie Sans Variable"'].map(f => document.fonts.load(f))),
       new Promise(r => setTimeout(r, 2500)),
     ]).finally(() => setFontsReady(true));
   }, []);
@@ -198,7 +222,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
 
   const shareBooks: ShareBook[] = order.map(b => ({
     title: b.title, author: b.author, year: b.year, synopsis: b.synopsis, blurb: b.blurb, rating: normRating(b.rating), pages: b.pages, img: coverOf(b),
-    decor: decorHeight(b), pose: poses.get(b.id),
+    decor: decorHeight(b), pose: poses.get(b.id), quote: quotes[b.id],
   }));
   // The ratings switch only shows when some book has a rating.
   const anyRated = order.some(b => !isDecor(b) && normRating(b.rating));
@@ -252,6 +276,11 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     : featureSet ? features[current]
     : carouselOn ? (current > 0 ? features[current - 1] : undefined)
     : layout === 'feature' && single && !isDecor(order[0]) ? order[0] : undefined;
+  // The book whose quote the Featured Text box edits: the one on the slide
+  // in view (none on a carousel's first image).
+  const quoteBook = featureSet ? features[current]
+    : carouselOn ? (current > 0 ? features[current - 1] : undefined)
+    : layout === 'feature' && single && order[0] && !isDecor(order[0]) ? order[0] : undefined;
   const POSE_TURN = 50, POSE_TILT = 35, POSE_PER_PX = 0.45;
   // While dragging, the slide is drawn once without its book and each frame
   // only redraws the book over it (as the twirl does); the pose is saved
@@ -389,7 +418,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       return;
     }
     const prev = lastDrawn.current;
-    const same = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => x.img === b[i].img && x.title === b[i].title && x.author === b[i].author && x.year === b[i].year && x.synopsis === b[i].synopsis && x.blurb === b[i].blurb && x.rating === b[i].rating && x.pages === b[i].pages);
+    const same = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => x.img === b[i].img && x.title === b[i].title && x.author === b[i].author && x.year === b[i].year && x.synopsis === b[i].synopsis && x.blurb === b[i].blurb && x.rating === b[i].rating && x.pages === b[i].pages && x.quote === b[i].quote);
     // Nothing that shows has changed (a re-render): leave the canvas, and any
     // glide in progress, alone.
     const posed = (a: ShareBook[], b: ShareBook[]) => a.length === b.length && a.every((x, i) => (x.pose?.turn ?? 0) === (b[i].pose?.turn ?? 0) && (x.pose?.tilt ?? 0) === (b[i].pose?.tilt ?? 0));
@@ -412,11 +441,11 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     blobRef.current = null;
     stopMorph.current = morphShare(canvas, prev!.books, prev!.opts, shareBooks, next, tint, 480, () => { stopMorph.current = null; saveBlob(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy, fontsReady, order, opts, footer, imgs, worn, tintImg, current, carouselOn, carousel, poses, videoOn]);
+  }, [busy, fontsReady, order, opts, footer, imgs, worn, tintImg, current, carouselOn, carousel, poses, videoOn, quotes]);
   useEffect(() => () => stopMorph.current?.(), []);
 
   // A made video goes stale when anything on the slide changes.
-  useEffect(() => { setVideoFiles(null); }, [videoOn, order, opts, footer, imgs, worn, tintImg, poses, carousel]);
+  useEffect(() => { setVideoFiles(null); }, [videoOn, order, opts, footer, imgs, worn, tintImg, poses, carousel, quotes]);
   // The preview plays the twirl while Video is on: the slide is drawn once
   // without its book, then each frame draws only the turning book over it.
   useEffect(() => {
@@ -462,7 +491,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     stopTwirl.current = stop;
     return () => { stop(); if (stopTwirl.current === stop) stopTwirl.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videoOn, making, busy, fontsReady, order, opts, footer, imgs, worn, tintImg, poses, current, carouselOn, carousel]);
+  }, [videoOn, making, busy, fontsReady, order, opts, footer, imgs, worn, tintImg, poses, current, carouselOn, carousel, quotes]);
 
   // Makes the MP4 on this device. Sharing needs a fresh tap (the share sheet
   // won't open long after one), so the button then becomes Share video.
@@ -549,7 +578,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     const tint = fb === 'cover' ? coverColor(sb.img) : null;
     return {
       books: [sb],
-      opts: { ...main, layout: 'feature', heading: '', synopsis: carousel.synopsis, bg: fb, custom: carousel.custom },
+      opts: { ...main, layout: 'feature', heading: '', bg: fb, custom: carousel.custom },
       tint,
     };
   }
@@ -676,6 +705,8 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     const gone = order.find(b => b.id === id);
     if (gone?.coverUrl?.startsWith('blob:')) URL.revokeObjectURL(gone.coverUrl);
     sessionEdits.delete(id);
+    // A book added just for sharing is gone for good, and its quote with it.
+    if (isTemp(gone)) { forgetQuotes([id]); setQuotes(loadQuotes()); }
     setOrder(prev => prev.filter(b => b.id !== id));
   };
   // An edit changes the book in place (same id, same spot) for this image
@@ -830,7 +861,6 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
             <Section label="Feature">
               <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
                 items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
-              <Toggle label="Show synopsis" checked={opts.synopsis} onChange={v => set('synopsis', v)} />
               {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
               <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />
               {videoOK && <Toggle label="Animation" checked={video} onChange={setVideo} />}
@@ -840,6 +870,50 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
             <Section label="Grid">
               <Toggle label="Show titles and authors" checked={opts.titles} onChange={v => set('titles', v)} />
               {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
+            </Section>
+          )}
+
+          {(layout === 'feature' || carouselOn) && (
+            <Section label="Featured Text">
+              <Segmented value={opts.featured}
+                onChange={v => { set('featured', v as FeaturedText); if (v === 'quote' && carouselOn && !featureSet && current === 0) setSlide(1); }}
+                items={[{ value: 'off', label: 'Off' }, { value: 'synopsis', label: 'Synopsis' }, { value: 'quote', label: 'Quote' }]} />
+              {opts.featured === 'quote' && (
+                <>
+                  <div style={{ marginTop: 10 }}>
+                    <Segmented value={opts.quoteStyle} onChange={v => set('quoteStyle', v as QuoteStyle)}
+                      items={[{ value: 'mark', label: 'Quote mark' }, { value: 'dropcap', label: 'Drop cap' }, { value: 'pull', label: 'Pull quote' }]} />
+                  </div>
+                  {quoteBook ? (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, margin: '14px 0 6px' }}>
+                        <span style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{quoteBook.title}</span>
+                        {slideCount > 1 && <span style={{ fontSize: 12, color: '#aaa', flexShrink: 0 }}>{featureSet ? current + 1 : current} of {features.length}</span>}
+                      </div>
+                      <textarea key={quoteBook.id} value={quotes[quoteBook.id] ?? ''} onChange={e => setQuote(quoteBook.id, e.target.value)}
+                        rows={4} placeholder="A line or two from the book" style={{ ...input, resize: 'vertical', lineHeight: 1.45 }} />
+                      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                        <label style={{ ...btn(true), position: 'relative' }}>
+                          <Camera size={14} /> Camera
+                          <input type="file" accept="image/*" capture="environment" aria-label="Take a photo of the page"
+                            onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setScan({ file: f, book: quoteBook.id }); }}
+                            style={{ position: 'absolute', inset: 0, opacity: 0, width: '100%', cursor: 'pointer' }} />
+                        </label>
+                        <label style={{ ...btn(true), position: 'relative' }}>
+                          <ImageIcon size={14} /> Photo
+                          <input type="file" accept="image/*" aria-label="Pick a photo or screenshot of the page"
+                            onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setScan({ file: f, book: quoteBook.id }); }}
+                            style={{ position: 'absolute', inset: 0, opacity: 0, width: '100%', cursor: 'pointer' }} />
+                        </label>
+                        <div style={{ flex: 1 }} />
+                        {quotes[quoteBook.id] && <button onClick={() => setQuote(quoteBook.id, '')} style={btn(true)}>Clear</button>}
+                      </div>
+                    </>
+                  ) : (
+                    <div style={{ fontSize: 12, color: '#999', marginTop: 10, lineHeight: 1.4 }}>Swipe to a book to add its quote.</div>
+                  )}
+                </>
+              )}
             </Section>
           )}
 
@@ -919,7 +993,6 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                         style={{ position: 'absolute', top: 0, left: 0, width: 40, height: 40, opacity: 0, cursor: 'pointer', border: 'none', padding: 0 }} />
                     </label>
                   </div>
-                  <Toggle label="Show synopsis" checked={carousel.synopsis} onChange={v => setCarousel({ synopsis: v })} />
                   {videoOK && <Toggle label="Animation" checked={video} onChange={setVideo} />}
                   {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
                   <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />
@@ -982,6 +1055,8 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
         </div>
       )}
 
+      {scan && <QuoteScan file={scan.file} toast={toast}
+        onUse={text => { setQuote(scan.book, text); setScan(null); }} onClose={() => setScan(null)} />}
       {adding && <AddForShare gbKey={gbKey} summarize={summarize} onAdd={addItem} onClose={() => setAdding(false)} toast={toast} />}
       {editing && <AddForShare gbKey={gbKey} summarize={summarize} editBook={editing} currentCover={imgs.get(editing.id)?.src} onAdd={addItem} onSave={saveEdit} onDelete={removeBook} onClose={() => setEditing(null)} toast={toast} />}
 
@@ -992,7 +1067,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
           .share-preview { position: static !important; flex: none !important; height: auto !important; align-self: stretch !important; padding: 12px; }
           .share-preview canvas { max-height: 42vh !important; }
           .share-controls { max-width: none !important; flex: 1 1 auto !important; min-height: 0; overflow-y: auto; padding: 12px 12px max(16px, env(safe-area-inset-bottom)) !important; gap: 12px !important; }
-          .share-studio input, .share-studio select, .share-add input, .share-add textarea:not(.cover-title-input):not(.cover-author-input) { font-size: 16px !important; }
+          .share-studio input, .share-studio select, .share-studio textarea, .share-add input, .share-add textarea:not(.cover-title-input):not(.cover-author-input) { font-size: 16px !important; }
           .share-slides { margin-top: 6px !important; }
           .share-outputs-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 10px !important; }
         }
