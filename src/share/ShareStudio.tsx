@@ -858,6 +858,15 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
             <Segmented value={opts.wear} onChange={v => set('wear', v as Wear)} items={WEAR_OPTIONS} />
           </Section>
 
+          <Section label="Heading" hint={featureSet ? 'Optional, on the first image' : 'Optional'}>
+            <input value={opts.heading} onChange={e => setOpts(o => ({ ...o, heading: e.target.value }))}
+              placeholder="e.g. My favorite books of 2026" style={input} />
+            <div style={{ marginTop: 10 }}>
+              <Segmented value={opts.headingFont} onChange={v => set('headingFont', v as 'serif' | 'sans')}
+                items={[{ value: 'serif', label: 'Serif' }, { value: 'sans', label: 'Sans' }]} />
+            </div>
+          </Section>
+
           {layout === 'feature' && (
             <Section label="Feature">
               <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
@@ -874,12 +883,48 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
             </Section>
           )}
 
+          {order.length > 1 && features.length > 0 && !featureSet && (
+            <Section label="Carousel" hint={carouselOn ? `${slideCount} images` : undefined}>
+              <Toggle label="Add a slide for each book" checked={carousel.on} onChange={v => { setCarousel({ on: v }); setSlide(0); }} />
+              {carouselOn && (
+                <>
+                  <div style={{ fontSize: 12, color: '#999', margin: '8px 0 10px', lineHeight: 1.4 }}>
+                    After this image, each book gets its own feature. Decorations stay in the first one.
+                  </div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 8 }}>Feature background</div>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    {([['cover', 'conic-gradient(#d9a441, #b5523b, #3f6e8c, #6b8f5a, #d9a441)', 'Each cover'], ['paper', '#f3eee6', 'Paper'], ['white', '#ffffff', 'White'], ['dark', '#151515', 'Dark']] as [FeatureBg, string, string][]).map(([v, color, label]) => (
+                      <button key={v} onClick={() => setCarousel({ bg: v })} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit', textAlign: 'center' }}>
+                        <div style={{ width: 40, height: 40, borderRadius: 20, background: color, border: '1px solid #ddd', outline: carousel.bg === v ? '2px solid #1a1a1a' : 'none', outlineOffset: 2 }} />
+                        <div style={{ fontSize: 11, color: carousel.bg === v ? '#1a1a1a' : '#888', marginTop: 5 }}>{label}</div>
+                      </button>
+                    ))}
+                    {/* Your own color: tapping the swatch opens the color picker. */}
+                    <label style={{ cursor: 'pointer', textAlign: 'center', position: 'relative' }} onClick={() => setCarousel({ bg: 'custom' })}>
+                      <div style={{ width: 40, height: 40, borderRadius: 20, background: carousel.custom, border: '1px solid #ddd', outline: carousel.bg === 'custom' ? '2px solid #1a1a1a' : 'none', outlineOffset: 2 }} />
+                      <div style={{ fontSize: 11, color: carousel.bg === 'custom' ? '#1a1a1a' : '#888', marginTop: 5 }}>Custom</div>
+                      <input type="color" value={carousel.custom} aria-label="Custom feature background color"
+                        onChange={e => setCarousel({ bg: 'custom', custom: e.target.value })}
+                        style={{ position: 'absolute', top: 0, left: 0, width: 40, height: 40, opacity: 0, cursor: 'pointer', border: 'none', padding: 0 }} />
+                    </label>
+                  </div>
+                  {videoOK && <Toggle label="Animation" checked={video} onChange={setVideo} />}
+                  {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
+                  <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />
+                  <div style={{ marginTop: 10 }}>
+                    <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
+                      items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
+                  </div>
+                </>
+              )}
+            </Section>
+          )}
+
           {(layout === 'feature' || carouselOn) && (
             <Section label="Featured Text">
               <Segmented value={opts.featured}
                 onChange={v => { set('featured', v as FeaturedText); if (v === 'quote' && carouselOn && !featureSet && current === 0) setSlide(1); }}
                 items={[{ value: 'off', label: 'Off' }, { value: 'synopsis', label: 'Synopsis' }, { value: 'quote', label: 'Quote' }]} />
-              <Toggle label="Show title and author" checked={opts.featureTitles} onChange={v => set('featureTitles', v)} />
               {opts.featured === 'quote' && (
                 <>
                   <div style={{ marginTop: 10 }}>
@@ -916,6 +961,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                   )}
                 </>
               )}
+              <Toggle label="Show title and author" checked={opts.featureTitles} onChange={v => set('featureTitles', v)} />
             </Section>
           )}
 
@@ -968,52 +1014,6 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                 <div style={{ fontSize: 12, color: '#999', marginTop: 6, lineHeight: 1.4 }}>Drag the preview to position it; double-tap to center. Tap Photo again to pick another. Your photo stays on this device.</div>
               </div>
             )}
-          </Section>
-
-          {order.length > 1 && features.length > 0 && !featureSet && (
-            <Section label="Carousel" hint={carouselOn ? `${slideCount} images` : undefined}>
-              <Toggle label="Add a slide for each book" checked={carousel.on} onChange={v => { setCarousel({ on: v }); setSlide(0); }} />
-              {carouselOn && (
-                <>
-                  <div style={{ fontSize: 12, color: '#999', margin: '8px 0 10px', lineHeight: 1.4 }}>
-                    After this image, each book gets its own feature. Decorations stay in the first one.
-                  </div>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 8 }}>Feature background</div>
-                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                    {([['cover', 'conic-gradient(#d9a441, #b5523b, #3f6e8c, #6b8f5a, #d9a441)', 'Each cover'], ['paper', '#f3eee6', 'Paper'], ['white', '#ffffff', 'White'], ['dark', '#151515', 'Dark']] as [FeatureBg, string, string][]).map(([v, color, label]) => (
-                      <button key={v} onClick={() => setCarousel({ bg: v })} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit', textAlign: 'center' }}>
-                        <div style={{ width: 40, height: 40, borderRadius: 20, background: color, border: '1px solid #ddd', outline: carousel.bg === v ? '2px solid #1a1a1a' : 'none', outlineOffset: 2 }} />
-                        <div style={{ fontSize: 11, color: carousel.bg === v ? '#1a1a1a' : '#888', marginTop: 5 }}>{label}</div>
-                      </button>
-                    ))}
-                    {/* Your own color: tapping the swatch opens the color picker. */}
-                    <label style={{ cursor: 'pointer', textAlign: 'center', position: 'relative' }} onClick={() => setCarousel({ bg: 'custom' })}>
-                      <div style={{ width: 40, height: 40, borderRadius: 20, background: carousel.custom, border: '1px solid #ddd', outline: carousel.bg === 'custom' ? '2px solid #1a1a1a' : 'none', outlineOffset: 2 }} />
-                      <div style={{ fontSize: 11, color: carousel.bg === 'custom' ? '#1a1a1a' : '#888', marginTop: 5 }}>Custom</div>
-                      <input type="color" value={carousel.custom} aria-label="Custom feature background color"
-                        onChange={e => setCarousel({ bg: 'custom', custom: e.target.value })}
-                        style={{ position: 'absolute', top: 0, left: 0, width: 40, height: 40, opacity: 0, cursor: 'pointer', border: 'none', padding: 0 }} />
-                    </label>
-                  </div>
-                  {videoOK && <Toggle label="Animation" checked={video} onChange={setVideo} />}
-                  {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
-                  <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />
-                  <div style={{ marginTop: 10 }}>
-                    <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
-                      items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
-                  </div>
-                </>
-              )}
-            </Section>
-          )}
-
-          <Section label="Heading" hint={featureSet ? 'Optional, on the first image' : 'Optional'}>
-            <input value={opts.heading} onChange={e => setOpts(o => ({ ...o, heading: e.target.value }))}
-              placeholder="e.g. My favorite books of 2026" style={input} />
-            <div style={{ marginTop: 10 }}>
-              <Segmented value={opts.headingFont} onChange={v => set('headingFont', v as 'serif' | 'sans')}
-                items={[{ value: 'serif', label: 'Serif' }, { value: 'sans', label: 'Sans' }]} />
-            </div>
           </Section>
 
           <Section label="Footer">
