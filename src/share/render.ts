@@ -1,7 +1,7 @@
 import { BOOK_ASPECT } from '../decor';
 import { plainText, backTextOf } from '../books';
 import { drawBook3D, glFacesFor, depthRatio } from './book3d';
-import { drawStackGL, stackBounds, viewMatrix, yaw, type StackItem } from './book3dgl';
+import { drawStackGL, stackBounds, viewMatrix, type StackItem } from './book3dgl';
 // Draws the share images: Instagram-ready pictures of books you pick.
 // Everything is drawn on a canvas at full size (1080 px wide).
 
@@ -1746,14 +1746,12 @@ function stackItems(books: ShareBook[], pose: StackPose, wear: Wear): StackItem[
       // Local x (spine to fore edge) runs away from you, the top of the book
       // to the left, so the spine reads left to right.
       const P = [[0, 1, 0], [0, 0, -1], [-1, 0, 0]];
-      const Y = yaw(quirk(b, 2) * 3);
-      const R = Y.map(r => [0, 1, 2].map(j => r[0] * P[0][j] + r[1] * P[1][j] + r[2] * P[2][j]));
-      items.push({ faces, w, h, d, R, t: [quirk(b, 3) * U * 0.05, 0, -w / 2 + quirk(b, 4) * U * 0.025] });
+      // Spines flush along the front; each book centered along its length.
+      items.push({ faces, w, h, d, R: P, t: [0, 0, -w / 2] });
     } else {
-      // Standing in a row front to back, the first book in front, each one
-      // behind showing a little more at the spine and the bottom.
-      items.push({ faces, w, h, d, R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-        t: [w / 2 - i * U * 0.018, -h / 2 + i * U * 0.014, -acc - d / 2] });
+      // Standing in a row front to back, the first book in front: spines
+      // flush on the left, each book centered top to bottom.
+      items.push({ faces, w, h, d, R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], t: [w / 2, 0, -acc - d / 2] });
       acc += d + U * 0.004;
     }
   });
