@@ -95,13 +95,13 @@ export default function QuoteScan({ file, onUse, onClose, toast }: Props) {
   const handle = (mode: string, style: React.CSSProperties) => (
     <div onPointerDown={down(mode)} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
       style={{ position: 'absolute', width: 34, height: 34, margin: -17, touchAction: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', ...style }}>
-      <div style={{ width: 16, height: 16, borderRadius: 8, background: '#fff', boxShadow: '0 1px 4px rgba(0,0,0,0.5)' }} />
+      <div style={{ width: 16, height: 16, borderRadius: 8, background: 'var(--ui-surface)', boxShadow: '0 1px 4px rgba(0,0,0,0.5)' }} />
     </div>
   );
 
   return (
-    <div className="share-scan" style={{ position: 'fixed', inset: 0, zIndex: 10003, background: '#efefef', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', paddingTop: 'max(10px, env(safe-area-inset-top))', background: '#fff', borderBottom: '1px solid #e5e5e5' }}>
+    <div className="share-scan" style={{ position: 'fixed', inset: 0, zIndex: 10003, background: 'var(--ui-bg)', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', paddingTop: 'max(10px, env(safe-area-inset-top))', background: 'var(--ui-surface)', borderBottom: '1px solid var(--ui-border)' }}>
         <button onClick={stage === 'pick' ? () => setStage('crop') : onClose} style={btn(true)} aria-label={stage === 'pick' ? 'Back to cropping' : 'Cancel'}><ChevronLeft size={16} /></button>
         <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{stage === 'pick' ? 'Pick sentences' : 'Crop to the passage'}</span>
         <div style={{ flex: 1 }} />
@@ -132,14 +132,14 @@ export default function QuoteScan({ file, onUse, onClose, toast }: Props) {
         </div>
       ) : (
         <div style={{ flex: 1, overflowY: 'auto', padding: 16, paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
-          <div style={{ maxWidth: 640, margin: '0 auto', background: '#fff', borderRadius: 12, padding: '18px 20px' }}>
-            <div style={{ fontSize: 12, color: '#999', marginBottom: 12 }}>Tap the first and last sentence.</div>
-            <p style={{ margin: 0, fontFamily: '"DM Serif Text", Georgia, serif', fontSize: 19, lineHeight: 1.7, color: '#1a1a1a' }}>
+          <div style={{ maxWidth: 640, margin: '0 auto', background: 'var(--ui-surface)', borderRadius: 12, padding: '18px 20px' }}>
+            <div style={{ fontSize: 12, color: 'var(--ui-muted)', marginBottom: 12 }}>Tap the first and last sentence.</div>
+            <p style={{ margin: 0, fontFamily: '"DM Serif Text", Georgia, serif', fontSize: 19, lineHeight: 1.7, color: 'var(--ui-text)' }}>
               {parts.map((t, i) => {
                 const on = !!sel && i >= sel[0] && i <= sel[1];
                 return (
                   <span key={i} onClick={() => tap(i)} style={{ cursor: 'pointer', borderRadius: 4, padding: '2px 1px', WebkitBoxDecorationBreak: 'clone', boxDecorationBreak: 'clone',
-                    background: on ? '#1a1a1a' : 'transparent', color: on ? '#fff' : '#1a1a1a' }}>{t}{' '}</span>
+                    background: on ? 'var(--ui-ink)' : 'transparent', color: on ? 'var(--ui-on-ink)' : 'var(--ui-text)' }}>{t}{' '}</span>
                 );
               })}
             </p>
@@ -153,5 +153,5 @@ export default function QuoteScan({ file, onUse, onClose, toast }: Props) {
 const btn = (secondary: boolean): React.CSSProperties => ({
   display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', minHeight: 34, borderRadius: 8,
   border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
-  background: secondary ? '#f0f0f0' : '#1a1a1a', color: secondary ? '#1a1a1a' : '#fff',
+  background: secondary ? 'var(--ui-fill)' : 'var(--ui-ink)', color: secondary ? 'var(--ui-text)' : 'var(--ui-on-ink)',
 });

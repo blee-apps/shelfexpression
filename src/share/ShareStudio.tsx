@@ -491,7 +491,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       <Slider label="Zoom" value={opts.photoZoom} min={100} max={300} onChange={v => set('photoZoom', v)} />
       <Slider label="Blur" value={opts.photoBlur} min={0} max={100} onChange={v => set('photoBlur', v)} />
       <Slider label="Brightness" value={opts.photoLight} min={-100} max={100} onChange={v => set('photoLight', v)} />
-      <div style={{ fontSize: 12, color: '#999', marginTop: 6, lineHeight: 1.4 }}>Drag the preview to position it; double-tap to center. Tap Photo again to pick another. Your photo stays on this device.</div>
+      <div style={{ fontSize: 12, color: 'var(--ui-muted)', marginTop: 6, lineHeight: 1.4 }}>Drag the preview to position it; double-tap to center. Tap Photo again to pick another. Your photo stays on this device.</div>
     </div>
   );
 
@@ -848,13 +848,13 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
 
   return (
     <div className="share-studio" style={{
-      position: 'fixed', inset: 0, zIndex: 10001, background: '#efefef', display: 'flex', flexDirection: 'column',
-      fontFamily: '"Scoutie Sans Variable", system-ui, sans-serif', color: '#1a1a1a',
+      position: 'fixed', inset: 0, zIndex: 10001, background: 'var(--ui-bg)', display: 'flex', flexDirection: 'column',
+      fontFamily: '"Scoutie Sans Variable", system-ui, sans-serif', color: 'var(--ui-text)',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', paddingTop: 'max(10px, env(safe-area-inset-top))', background: '#fff', borderBottom: '1px solid #e5e5e5' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', paddingTop: 'max(10px, env(safe-area-inset-top))', background: 'var(--ui-surface)', borderBottom: '1px solid var(--ui-border)' }}>
         <button onClick={close} style={btn(true)} aria-label="Back to picking books"><ChevronLeft size={16} /></button>
         <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>Share Studio</span>
-        <span style={{ fontSize: '0.75rem', color: '#999' }}>{order.length} {order.length === 1 ? 'book' : 'books'}</span>
+        <span style={{ fontSize: '0.75rem', color: 'var(--ui-muted)' }}>{order.length} {order.length === 1 ? 'book' : 'books'}</span>
         <div style={{ flex: 1 }} />
         {canShareFiles && !carouselOn && !videoOn && <button onClick={download} style={btn(true)} title="Download"><Download size={15} /></button>}
         {videoOn && (
@@ -881,19 +881,19 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
           <div style={{ position: 'relative', lineHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
             <canvas ref={canvasRef} width={size.w} height={size.h}
               onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={onCanvasUp} onPointerCancel={onCanvasCancel}
-              style={{ display: 'block', maxWidth: '100%', maxHeight: 'min(74vh, 900px)', width: 'auto', height: 'auto', aspectRatio: `${size.w} / ${size.h}`, borderRadius: 6, boxShadow: '0 8px 30px rgba(0,0,0,0.12)', background: '#fff',
+              style={{ display: 'block', maxWidth: '100%', maxHeight: 'min(74vh, 900px)', width: 'auto', height: 'auto', aspectRatio: `${size.w} / ${size.h}`, borderRadius: 6, boxShadow: '0 8px 30px rgba(0,0,0,0.12)', background: 'var(--ui-surface)',
                 ...(photoOn ? { cursor: drag.current ? 'grabbing' : 'grab', touchAction: 'none' } : swipeOn || poseBook ? { cursor: 'grab', touchAction: 'pan-y' } : {}) }} />
-            {busy && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: '#999', lineHeight: 1.4 }}>Loading covers…</div>}
+            {busy && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: 'var(--ui-muted)', lineHeight: 1.4 }}>Loading covers…</div>}
             {!busy && !order.length && <button onClick={() => setAdding(true)} aria-label="Add a book" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', lineHeight: 0 }}>
-              <span style={{ fontSize: 13, color: '#999', lineHeight: 1.4 }}>Add a book to begin</span>
-              <Plus size={20} style={{ color: '#999' }} />
+              <span style={{ fontSize: 13, color: 'var(--ui-muted)', lineHeight: 1.4 }}>Add a book to begin</span>
+              <Plus size={20} style={{ color: 'var(--ui-muted)' }} />
             </button>}
             {slideCount > 1 && (
               <div className="share-slides" style={{ alignSelf: 'stretch', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 10, lineHeight: 1 }}>
                 <button onClick={() => setSlide((current - 1 + slideCount) % slideCount)} style={navBtn} aria-label="Previous slide"><ChevronLeft size={16} /></button>
                 {Array.from({ length: slideCount }, (_, i) => (
                   <button key={i} onClick={() => setSlide(i)} aria-label={`Slide ${i + 1}`} style={{ width: 22, height: 32, border: 'none', background: 'none', padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <span style={{ width: 7, height: 7, borderRadius: 4, background: i === current ? '#1a1a1a' : '#c4c4c4' }} />
+                    <span style={{ width: 7, height: 7, borderRadius: 4, background: i === current ? 'var(--ui-ink)' : 'var(--ui-dot)' }} />
                   </button>
                 ))}
                 <button onClick={() => setSlide((current + 1) % slideCount)} style={navBtn} aria-label="Next slide"><ChevronRight size={16} /></button>
@@ -911,14 +911,14 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                 <div key={b.id} data-strip={i}
                   onPointerDown={onStripDown(i)} onPointerMove={onStripMove} onPointerUp={onStripUp(i)} onPointerCancel={onStripCancel}
                   style={{ position: 'relative', flexShrink: 0, width: 54, touchAction: 'none', cursor: order.length > 1 ? 'grab' : 'default', userSelect: 'none',
-                    ...(isTemp(b) ? { outline: '1.5px dashed #8a8a8a', outlineOffset: 3, borderRadius: 3 } : {}) }}>
+                    ...(isTemp(b) ? { outline: '1.5px dashed var(--ui-muted)', outlineOffset: 3, borderRadius: 3 } : {}) }}>
                   {isDecor(b) ? (
                     // A decoration at its size next to a paperback, standing on the bottom.
-                    <div style={{ width: 54, height: 80, borderRadius: 3, overflow: 'hidden', background: '#f6f5f2', boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                    <div style={{ width: 54, height: 80, borderRadius: 3, overflow: 'hidden', background: 'var(--ui-fill2)', boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
                       {imgs.get(b.id) && <img src={imgs.get(b.id)!.src} alt="" draggable={false} style={{ height: `${(decorHeight(b) ?? 0.5) * 100}%`, maxWidth: '100%', objectFit: 'contain', objectPosition: 'bottom', display: 'block', pointerEvents: 'none' }} />}
                     </div>
                   ) : (
-                    <div style={{ width: 54, height: 80, borderRadius: 3, overflow: 'hidden', background: '#ddd', boxShadow: '0 1px 3px rgba(0,0,0,0.15)' }}>
+                    <div style={{ width: 54, height: 80, borderRadius: 3, overflow: 'hidden', background: 'var(--ui-ph)', boxShadow: '0 1px 3px rgba(0,0,0,0.15)' }}>
                       {imgs.get(b.id) && <img src={imgs.get(b.id)!.src} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }} />}
                     </div>
                   )}
@@ -927,7 +927,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                       Decorations have nothing to edit, so they keep the X. */}
                   {isDecor(b) && (
                     <button onPointerDown={e => e.stopPropagation()} onClick={() => removeBook(b.id)} aria-label={`Remove ${b.title}`}
-                      style={{ position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, border: 'none', background: '#1a1a1a', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, cursor: 'pointer' }}>
+                      style={{ position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, border: 'none', background: 'var(--ui-ink)', color: 'var(--ui-on-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, cursor: 'pointer' }}>
                       <X size={12} />
                     </button>
                   )}
@@ -936,7 +936,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               ))}
               {order.length < MAX_ITEMS && (
                 <button onClick={() => setAdding(true)} aria-label="Add just for sharing" title="Add just for sharing"
-                  style={{ flexShrink: 0, width: 54, height: 80, borderRadius: 3, border: '1.5px dashed #bbb', background: '#fafafa', color: '#777', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontFamily: 'inherit', fontSize: 10, fontWeight: 600, padding: 0 }}>
+                  style={{ flexShrink: 0, width: 54, height: 80, borderRadius: 3, border: '1.5px dashed var(--ui-border)', background: 'var(--ui-fill2)', color: 'var(--ui-muted)', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontFamily: 'inherit', fontSize: 10, fontWeight: 600, padding: 0 }}>
                   <Plus size={18} />Add
                 </button>
               )}
@@ -985,7 +985,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               </div>
             )}
             {(single || featureSet) && (
-              <div style={{ fontSize: 12, color: '#999', marginTop: 6, lineHeight: 1.4 }}>
+              <div style={{ fontSize: 12, color: 'var(--ui-muted)', marginTop: 6, lineHeight: 1.4 }}>
                 {single ? 'Feature shows one book with its details.'
                   : `Each book gets its own slide, ${slideCount} in all.${features.length < order.length ? ' Decorations are left out.' : ''}`}
               </div>
@@ -1019,14 +1019,14 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
             <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', flexWrap: 'wrap' }}>
               {([['paper', '#f3eee6', 'Paper'], ['white', '#ffffff', 'White'], ['dark', '#151515', 'Dark'], ['cover', 'conic-gradient(#d9a441, #b5523b, #3f6e8c, #6b8f5a, #d9a441)', featureSet ? 'Each cover' : 'Cover']] as [ShareBg, string, string][]).map(([v, color, label]) => (
                 <button key={v} onClick={() => set('bg', v)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit', textAlign: 'center' }}>
-                  <div style={{ width: 44, height: 44, borderRadius: 22, background: color, border: '1px solid #ddd', outline: opts.bg === v ? '2px solid #1a1a1a' : 'none', outlineOffset: 2 }} />
-                  <div style={{ fontSize: 11, color: opts.bg === v ? '#1a1a1a' : '#888', marginTop: 5 }}>{label}</div>
+                  <div style={{ width: 44, height: 44, borderRadius: 22, background: color, border: '1px solid var(--ui-border)', outline: opts.bg === v ? '2px solid var(--ui-ink)' : 'none', outlineOffset: 2 }} />
+                  <div style={{ fontSize: 11, color: opts.bg === v ? 'var(--ui-text)' : 'var(--ui-muted)', marginTop: 5 }}>{label}</div>
                 </button>
               ))}
               {/* Your own color: tapping the swatch opens the color picker. */}
               <label style={{ cursor: 'pointer', textAlign: 'center', position: 'relative' }} onClick={() => set('bg', 'custom')}>
-                <div style={{ width: 44, height: 44, borderRadius: 22, background: opts.custom, border: '1px solid #ddd', outline: opts.bg === 'custom' ? '2px solid #1a1a1a' : 'none', outlineOffset: 2 }} />
-                <div style={{ fontSize: 11, color: opts.bg === 'custom' ? '#1a1a1a' : '#888', marginTop: 5 }}>Custom</div>
+                <div style={{ width: 44, height: 44, borderRadius: 22, background: opts.custom, border: '1px solid var(--ui-border)', outline: opts.bg === 'custom' ? '2px solid var(--ui-ink)' : 'none', outlineOffset: 2 }} />
+                <div style={{ fontSize: 11, color: opts.bg === 'custom' ? 'var(--ui-text)' : 'var(--ui-muted)', marginTop: 5 }}>Custom</div>
                 <input type="color" value={opts.custom} aria-label="Custom background color"
                   onChange={e => { set('custom', e.target.value); set('bg', 'custom'); }}
                   style={{ position: 'absolute', top: 0, left: 0, width: 44, height: 44, opacity: 0, cursor: 'pointer', border: 'none', padding: 0 }} />
@@ -1036,7 +1036,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                 // Pages through the chosen books to pick which cover sets the color.
                 <div className="share-tint-picker" style={{ display: 'flex', alignItems: 'center', height: 44, marginLeft: 4 }}>
                   <TintArrow dir={-1} onClick={() => stepTint(-1)} />
-                  <div title={tintBook?.title} style={{ width: 30, height: 44, borderRadius: 3, overflow: 'hidden', background: '#e5e5e5', boxShadow: '0 1px 3px rgba(0,0,0,0.25)' }}>
+                  <div title={tintBook?.title} style={{ width: 30, height: 44, borderRadius: 3, overflow: 'hidden', background: 'var(--ui-ph)', boxShadow: '0 1px 3px rgba(0,0,0,0.25)' }}>
                     {tintImg && <img src={tintImg.src} alt={tintBook ? `Color from ${tintBook.title}` : ''} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
                   </div>
                   <TintArrow dir={1} onClick={() => stepTint(1)} />
@@ -1051,23 +1051,23 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               <Toggle label="Add a slide for each book" checked={carousel.on} onChange={v => { setCarousel({ on: v }); setSlide(0); }} />
               {carouselOn && (
                 <>
-                  <div style={{ fontSize: 12, color: '#999', margin: '8px 0 10px', lineHeight: 1.4 }}>
+                  <div style={{ fontSize: 12, color: 'var(--ui-muted)', margin: '8px 0 10px', lineHeight: 1.4 }}>
                     After this image, each book gets its own feature. Decorations stay in the first one.
                   </div>
                   <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
                     items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
-                  <div style={{ fontSize: 12, fontWeight: 600, color: '#555', margin: '14px 0 8px' }}>Feature background</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ui-text2)', margin: '14px 0 8px' }}>Feature background</div>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     {([['cover', 'conic-gradient(#d9a441, #b5523b, #3f6e8c, #6b8f5a, #d9a441)', 'Each cover'], ['paper', '#f3eee6', 'Paper'], ['white', '#ffffff', 'White'], ['dark', '#151515', 'Dark']] as [FeatureBg, string, string][]).map(([v, color, label]) => (
                       <button key={v} onClick={() => setCarousel({ bg: v })} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit', textAlign: 'center' }}>
-                        <div style={{ width: 40, height: 40, borderRadius: 20, background: color, border: '1px solid #ddd', outline: carousel.bg === v ? '2px solid #1a1a1a' : 'none', outlineOffset: 2 }} />
-                        <div style={{ fontSize: 11, color: carousel.bg === v ? '#1a1a1a' : '#888', marginTop: 5 }}>{label}</div>
+                        <div style={{ width: 40, height: 40, borderRadius: 20, background: color, border: '1px solid var(--ui-border)', outline: carousel.bg === v ? '2px solid var(--ui-ink)' : 'none', outlineOffset: 2 }} />
+                        <div style={{ fontSize: 11, color: carousel.bg === v ? 'var(--ui-text)' : 'var(--ui-muted)', marginTop: 5 }}>{label}</div>
                       </button>
                     ))}
                     {/* Your own color: tapping the swatch opens the color picker. */}
                     <label style={{ cursor: 'pointer', textAlign: 'center', position: 'relative' }} onClick={() => setCarousel({ bg: 'custom' })}>
-                      <div style={{ width: 40, height: 40, borderRadius: 20, background: carousel.custom, border: '1px solid #ddd', outline: carousel.bg === 'custom' ? '2px solid #1a1a1a' : 'none', outlineOffset: 2 }} />
-                      <div style={{ fontSize: 11, color: carousel.bg === 'custom' ? '#1a1a1a' : '#888', marginTop: 5 }}>Custom</div>
+                      <div style={{ width: 40, height: 40, borderRadius: 20, background: carousel.custom, border: '1px solid var(--ui-border)', outline: carousel.bg === 'custom' ? '2px solid var(--ui-ink)' : 'none', outlineOffset: 2 }} />
+                      <div style={{ fontSize: 11, color: carousel.bg === 'custom' ? 'var(--ui-text)' : 'var(--ui-muted)', marginTop: 5 }}>Custom</div>
                       <input type="color" value={carousel.custom} aria-label="Custom feature background color"
                         onChange={e => setCarousel({ bg: 'custom', custom: e.target.value })}
                         style={{ position: 'absolute', top: 0, left: 0, width: 40, height: 40, opacity: 0, cursor: 'pointer', border: 'none', padding: 0 }} />
@@ -1098,7 +1098,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                     <>
                       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, margin: '14px 0 6px' }}>
                         <span style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{quoteBook.title}</span>
-                        {slideCount > 1 && <span style={{ fontSize: 12, color: '#aaa', flexShrink: 0 }}>{featureSet ? current + 1 : current} of {features.length}</span>}
+                        {slideCount > 1 && <span style={{ fontSize: 12, color: 'var(--ui-faint)', flexShrink: 0 }}>{featureSet ? current + 1 : current} of {features.length}</span>}
                       </div>
                       <textarea key={quoteBook.id} value={quotes[quoteBook.id] ?? ''} onChange={e => setQuote(quoteBook.id, e.target.value)}
                         rows={4} placeholder="A line or two from the book" style={{ ...input, resize: 'vertical', lineHeight: 1.45 }} />
@@ -1120,7 +1120,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                       </div>
                     </>
                   ) : (
-                    <div style={{ fontSize: 12, color: '#999', marginTop: 10, lineHeight: 1.4 }}>Swipe to a book to add its quote.</div>
+                    <div style={{ fontSize: 12, color: 'var(--ui-muted)', marginTop: 10, lineHeight: 1.4 }}>Swipe to a book to add its quote.</div>
                   )}
                 </>
               )}
@@ -1133,7 +1133,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
             {opts.footerOn && (
               <>
                 <input value={footer} onChange={e => onFooterChange(e.target.value)} placeholder="Your site or @handle" style={{ ...input, marginTop: 8 }} />
-                <div style={{ fontSize: 12, color: '#999', marginTop: 6, lineHeight: 1.4 }}>Remembered for next time, and saved with your books when you publish.</div>
+                <div style={{ fontSize: 12, color: 'var(--ui-muted)', marginTop: 6, lineHeight: 1.4 }}>Remembered for next time, and saved with your books when you publish.</div>
               </>
             )}
           </Section>
@@ -1141,25 +1141,25 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       </div>
 
       {outputs && (
-        <div className="share-outputs" style={{ position: 'fixed', inset: 0, zIndex: 10002, background: '#efefef', display: 'flex', flexDirection: 'column' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', paddingTop: 'max(10px, env(safe-area-inset-top))', background: '#fff', borderBottom: '1px solid #e5e5e5' }}>
+        <div className="share-outputs" style={{ position: 'fixed', inset: 0, zIndex: 10002, background: 'var(--ui-bg)', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', paddingTop: 'max(10px, env(safe-area-inset-top))', background: 'var(--ui-surface)', borderBottom: '1px solid var(--ui-border)' }}>
             <button onClick={closeOutputs} style={btn(true)} aria-label="Back to editing"><ChevronLeft size={16} /></button>
             <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{outputs.length} {outputs.some(o => o.file.type.startsWith('video/')) ? 'slides' : 'images'}</span>
             <div style={{ flex: 1 }} />
             <button onClick={zipAll} style={btn(false)}><Download size={14} /> Download as .zip</button>
           </div>
           <div style={{ flex: 1, overflowY: 'auto', padding: 16, paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
-            <div style={{ fontSize: 13, color: '#888', textAlign: 'center', marginBottom: 14, lineHeight: 1.4 }}>
+            <div style={{ fontSize: 13, color: 'var(--ui-muted)', textAlign: 'center', marginBottom: 14, lineHeight: 1.4 }}>
               In carousel order. {canShareFiles ? `Save opens the share sheet, where you can tap ${outputs.some(o => o.file.type.startsWith('video/')) ? 'Save' : 'Save Image'}.` : 'Save downloads it.'} Or get them all as one zip.
             </div>
             <div className="share-outputs-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16, maxWidth: 1100, margin: '0 auto' }}>
               {outputs.map((o, i) => (
-                <div key={o.url} style={{ background: '#fff', borderRadius: 12, padding: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div key={o.url} style={{ background: 'var(--ui-surface)', borderRadius: 12, padding: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {o.file.type.startsWith('video/')
                     ? <video src={o.url} muted playsInline loop autoPlay style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 6, boxShadow: '0 2px 10px rgba(0,0,0,0.08)' }} />
                     : <img src={o.url} alt={`Image ${i + 1}`} style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 6, boxShadow: '0 2px 10px rgba(0,0,0,0.08)' }} />}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: 13, color: '#888' }}>{i + 1} of {outputs.length}</span>
+                    <span style={{ fontSize: 13, color: 'var(--ui-muted)' }}>{i + 1} of {outputs.length}</span>
                     <button onClick={() => saveOne(o.file)} style={btn(false)}><Download size={14} /> Save</button>
                   </div>
                 </div>
@@ -1191,27 +1191,27 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
 }
 
 const input: React.CSSProperties = {
-  width: '100%', boxSizing: 'border-box', padding: '9px 11px', border: '1px solid #ddd', borderRadius: 8,
-  fontSize: 14, fontFamily: 'inherit', background: '#fff',
+  width: '100%', boxSizing: 'border-box', padding: '9px 11px', border: '1px solid var(--ui-border)', borderRadius: 8,
+  fontSize: 14, fontFamily: 'inherit', background: 'var(--ui-surface)',
 };
 
 const navBtn: React.CSSProperties = {
   width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'none',
-  borderRadius: 8, cursor: 'pointer', padding: 0, color: '#555',
+  borderRadius: 8, cursor: 'pointer', padding: 0, color: 'var(--ui-text2)',
 };
 
 const btn = (secondary: boolean): React.CSSProperties => ({
   display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', minHeight: 34, borderRadius: 8,
   border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
-  background: secondary ? '#f0f0f0' : '#1a1a1a', color: secondary ? '#1a1a1a' : '#fff',
+  background: secondary ? 'var(--ui-fill)' : 'var(--ui-ink)', color: secondary ? 'var(--ui-text)' : 'var(--ui-on-ink)',
 });
 
 function Section({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div style={{ background: '#fff', borderRadius: 12, padding: 14 }}>
+    <div style={{ background: 'var(--ui-surface)', borderRadius: 12, padding: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: '#555', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{label}</span>
-        {hint && <span style={{ fontSize: 12, color: '#aaa' }}>{hint}</span>}
+        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ui-text2)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{label}</span>
+        {hint && <span style={{ fontSize: 12, color: 'var(--ui-faint)' }}>{hint}</span>}
       </div>
       {children}
     </div>
@@ -1221,7 +1221,7 @@ function Section({ label, hint, children }: { label: string; hint?: string; chil
 function TintArrow({ dir, onClick }: { dir: 1 | -1; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} aria-label={dir < 0 ? 'Previous cover' : 'Next cover'}
-      style={{ width: 32, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#555' }}>
+      style={{ width: 32, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--ui-text2)' }}>
       <svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d={dir < 0 ? 'M7 1 1 7l6 6' : 'M2 1l6 6-6 6'} />
       </svg>
@@ -1238,25 +1238,25 @@ function Select({ value, onChange, items }: { value: string; onChange: (v: strin
   return (
     <div style={{ position: 'relative', marginTop: 8 }}>
       <select value={value} onChange={e => onChange(e.target.value)} aria-label="Shelf"
-        style={{ appearance: 'none', WebkitAppearance: 'none', width: '100%', border: 'none', borderRadius: 9, background: '#f0f0f0', color: '#1a1a1a', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, padding: '9px 34px 9px 12px', minHeight: 40, cursor: 'pointer' }}>
+        style={{ appearance: 'none', WebkitAppearance: 'none', width: '100%', border: 'none', borderRadius: 9, background: 'var(--ui-fill)', color: 'var(--ui-text)', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, padding: '9px 34px 9px 12px', minHeight: 40, cursor: 'pointer' }}>
         {items.map(it => <option key={it.value} value={it.value} disabled={it.disabled}>{it.label}</option>)}
       </select>
-      <svg aria-hidden="true" width="12" height="7" viewBox="0 0 12 7" style={{ position: 'absolute', right: 14, top: '50%', marginTop: -3.5, pointerEvents: 'none' }}><path d="M1 1l5 5 5-5" fill="none" stroke="#777" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      <svg aria-hidden="true" width="12" height="7" viewBox="0 0 12 7" style={{ position: 'absolute', right: 14, top: '50%', marginTop: -3.5, pointerEvents: 'none' }}><path d="M1 1l5 5 5-5" fill="none" stroke="currentColor" style={{ color: 'var(--ui-muted)' }} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </div>
   );
 }
 
 function Segmented({ value, onChange, items }: { value: string; onChange: (v: string) => void; items: { value: string; label: string; sub?: string; disabled?: boolean }[] }) {
   return (
-    <div style={{ display: 'flex', background: '#f0f0f0', borderRadius: 9, padding: 3, gap: 3 }}>
+    <div style={{ display: 'flex', background: 'var(--ui-fill)', borderRadius: 9, padding: 3, gap: 3 }}>
       {items.map(it => (
         <button key={it.value} disabled={it.disabled} onClick={() => onChange(it.value)} style={{
           flex: 1, border: 'none', borderRadius: 7, padding: '7px 4px', minHeight: 36, cursor: it.disabled ? 'default' : 'pointer',
           fontFamily: 'inherit', fontSize: 13, fontWeight: 600, lineHeight: 1.2,
-          background: value === it.value ? '#fff' : 'transparent', color: it.disabled ? '#bbb' : '#1a1a1a',
+          background: value === it.value ? 'var(--ui-seg-on)' : 'transparent', color: it.disabled ? 'var(--ui-faint)' : 'var(--ui-text)',
           boxShadow: value === it.value ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
         }}>
-          {it.label}{it.sub && <span style={{ display: 'block', fontSize: 10, fontWeight: 500, color: '#999' }}>{it.sub}</span>}
+          {it.label}{it.sub && <span style={{ display: 'block', fontSize: 10, fontWeight: 500, color: 'var(--ui-muted)' }}>{it.sub}</span>}
         </button>
       ))}
     </div>
@@ -1268,7 +1268,7 @@ function Slider({ label, value, min, max, onChange }: { label: string; value: nu
     <label style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 14, minHeight: 36 }}>
       <span style={{ width: 82, flexShrink: 0 }}>{label}</span>
       <input type="range" min={min} max={max} value={value} onChange={e => onChange(Number(e.target.value))}
-        style={{ flex: 1, minHeight: 28, accentColor: '#1a1a1a' }} />
+        style={{ flex: 1, minHeight: 28, accentColor: 'var(--ui-text)' }} />
     </label>
   );
 }
@@ -1280,11 +1280,11 @@ function PhotoSwatch({ on, size, onPick, onFile }: { on: boolean; size: number; 
   return (
     <label style={{ cursor: 'pointer', textAlign: 'center', position: 'relative' }}
       onClick={e => { if (have && !on) { e.preventDefault(); onPick(); } }}>
-      <div style={{ width: size, height: size, borderRadius: size / 2, border: '1px solid #ddd', outline: on ? '2px solid #1a1a1a' : 'none', outlineOffset: 2,
-        background: '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#777" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10" r="1.8" /><path d="m4 18 5-5 4 4 3-3 4 4" /></svg>
+      <div style={{ width: size, height: size, borderRadius: size / 2, border: '1px solid var(--ui-border)', outline: on ? '2px solid var(--ui-ink)' : 'none', outlineOffset: 2,
+        background: 'var(--ui-fill)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" style={{ color: 'var(--ui-muted)' }} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10" r="1.8" /><path d="m4 18 5-5 4 4 3-3 4 4" /></svg>
       </div>
-      <div style={{ fontSize: 11, color: on ? '#1a1a1a' : '#888', marginTop: 5 }}>Photo</div>
+      <div style={{ fontSize: 11, color: on ? 'var(--ui-text)' : 'var(--ui-muted)', marginTop: 5 }}>Photo</div>
       <input type="file" accept="image/*" aria-label="Background photo"
         onChange={e => { onFile(e.target.files?.[0]); e.target.value = ''; }}
         style={{ position: 'absolute', top: 0, left: 0, width: size, height: size, opacity: 0, cursor: 'pointer', border: 'none', padding: 0, display: have && !on ? 'none' : 'block' }} />
@@ -1297,8 +1297,8 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
     <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 10, fontSize: 14, cursor: 'pointer' }}>
       {label}
       <span onClick={e => { e.preventDefault(); onChange(!checked); }} role="switch" aria-checked={checked}
-        style={{ width: 44, height: 26, borderRadius: 13, background: checked ? '#1a1a1a' : '#d5d5d5', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
-        <span style={{ position: 'absolute', top: 3, left: checked ? 21 : 3, width: 20, height: 20, borderRadius: 10, background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 2px rgba(0,0,0,0.2)' }} />
+        style={{ width: 44, height: 26, borderRadius: 13, background: checked ? 'var(--ui-toggle-on)' : 'var(--ui-toggle-off)', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
+        <span style={{ position: 'absolute', top: 3, left: checked ? 21 : 3, width: 20, height: 20, borderRadius: 10, background: checked ? 'var(--ui-knob-on)' : 'var(--ui-knob-off)', transition: 'left 0.2s', boxShadow: '0 1px 2px rgba(0,0,0,0.2)' }} />
       </span>
     </label>
   );

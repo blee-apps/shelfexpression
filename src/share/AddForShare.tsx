@@ -329,17 +329,17 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
   const coverShown = uploaded || covers[coverAt]?.url;
 
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 10002, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+    <div className="ui-scope" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 10002, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
       {/* 94vh, not 88vh: with the keyboard up the cover form needs 444px
           of body height and 88vh only gave 425px at a 550px viewport, so
           the Search button's bottom was cut off. 94vh also covers taller
           keyboards (down to ~534px viewport). Only binds when the sheet
           is height-constrained; keyboard-down it changes nothing. */}
       <div className="share-add" onClick={e => e.stopPropagation()} style={{
-        background: '#fff', borderRadius: 14, width: '100%', maxWidth: 460, maxHeight: '94vh', display: 'flex', flexDirection: 'column', overflow: 'hidden',
+        background: 'var(--ui-surface)', borderRadius: 14, width: '100%', maxWidth: 460, maxHeight: '94vh', display: 'flex', flexDirection: 'column', overflow: 'hidden',
         boxShadow: '0 20px 60px rgba(0,0,0,0.25)',
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 14px', borderBottom: '1px solid #eee' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 14px', borderBottom: '1px solid var(--ui-line)' }}>
           {(picked || custom || searched) && (
             <button onClick={() => { if (picked || custom) { setPicked(null); setCustom(null); } else setSearched(false); }} style={iconBtn} aria-label="Back"><ChevronLeft size={16} /></button>
           )}
@@ -350,11 +350,11 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
         </div>
 
         {!isEdit && !picked && !custom && (
-          <div style={{ display: 'flex', background: '#f0f0f0', borderRadius: 9, padding: 3, gap: 3, margin: '12px 14px 0' }}>
+          <div style={{ display: 'flex', background: 'var(--ui-fill)', borderRadius: 9, padding: 3, gap: 3, margin: '12px 14px 0' }}>
             {(['book', 'decor'] as const).map(t => (
               <button key={t} onClick={() => setTab(t)} style={{
                 flex: 1, border: 'none', borderRadius: 7, padding: '7px 4px', minHeight: 34, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600,
-                background: tab === t ? '#fff' : 'transparent', color: '#1a1a1a', boxShadow: tab === t ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
+                background: tab === t ? 'var(--ui-seg-on)' : 'transparent', color: 'var(--ui-text)', boxShadow: tab === t ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
               }}>{t === 'book' ? 'Book' : 'Decoration'}</button>
             ))}
           </div>
@@ -425,18 +425,18 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
                   <button type="submit" disabled={searching} style={primary}><Search size={14} /> Search</button>
                 </div>
               </form>
-              {status && <div style={{ fontSize: 13, color: '#888' }}>{status}</div>}
+              {status && <div style={{ fontSize: 13, color: 'var(--ui-muted)' }}>{status}</div>}
               {results.map(r => (
                 <button key={r.key} onClick={() => pick(r)} style={{
-                  display: 'flex', gap: 10, alignItems: 'center', textAlign: 'left', padding: 8, border: '1px solid #eee', borderRadius: 10,
-                  background: '#fff', cursor: 'pointer', fontFamily: 'inherit',
+                  display: 'flex', gap: 10, alignItems: 'center', textAlign: 'left', padding: 8, border: '1px solid var(--ui-line)', borderRadius: 10,
+                  background: 'var(--ui-surface)', cursor: 'pointer', fontFamily: 'inherit',
                 }}>
-                  <div style={{ width: 38, height: 56, borderRadius: 3, overflow: 'hidden', background: '#eee', flexShrink: 0 }}>
+                  <div style={{ width: 38, height: 56, borderRadius: 3, overflow: 'hidden', background: 'var(--ui-fill)', flexShrink: 0 }}>
                     {(r.thumb || r.covers[0]) && <CoverThumb key={r.thumb || r.covers[0].url} src={r.thumb || r.covers[0].url} />}
                   </div>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, fontSize: 14, color: '#1a1a1a' }}>{r.title}</div>
-                    <div style={{ fontSize: 12, color: '#888' }}>{r.author}{r.year ? ` \u00b7 ${r.year}` : ''}</div>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--ui-text)' }}>{r.title}</div>
+                    <div style={{ fontSize: 12, color: 'var(--ui-muted)' }}>{r.author}{r.year ? ` \u00b7 ${r.year}` : ''}</div>
                   </div>
                 </button>
               ))}
@@ -450,10 +450,10 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
                 <div style={{ display: 'flex', alignItems: 'center' }}>
                   {!uploaded && covers.length > 1 && <button onClick={() => setCoverAt((coverAt - 1 + covers.length) % covers.length)} style={iconBtn} aria-label="Previous cover"><ChevronLeft size={16} /></button>}
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                    <div style={{ width: 84, height: 126, borderRadius: 4, overflow: 'hidden', background: '#eee', boxShadow: '0 2px 8px rgba(0,0,0,0.15)' }}>
+                    <div style={{ width: 84, height: 126, borderRadius: 4, overflow: 'hidden', background: 'var(--ui-fill)', boxShadow: '0 2px 8px rgba(0,0,0,0.15)' }}>
                       {coverShown && <CoverThumb key={coverShown} src={coverShown} />}
                     </div>
-                    <span className="cover-count" style={{ fontSize: 11, color: '#999', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                    <span className="cover-count" style={{ fontSize: 11, color: 'var(--ui-muted)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                       {uploaded ? 'Your upload' : covers.length ? (covers[coverAt]?.label === 'Current cover' ? 'Current cover' : `${coverAt + 1} of ${covers.length}`) : 'No covers'}
                     </span>
                   </div>
@@ -461,7 +461,7 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
                 </div>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontWeight: 600, fontSize: 15 }}>{picked.title}</div>
-                  <div style={{ fontSize: 13, color: '#888', marginTop: 2 }}>{picked.author}</div>
+                  <div style={{ fontSize: 13, color: 'var(--ui-muted)', marginTop: 2 }}>{picked.author}</div>
                   <input value={year} onChange={e => setYear(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} placeholder="Year" inputMode="numeric" style={{ ...input, width: 90, marginTop: 8 }} />
                   <input value={pages} onChange={e => setPages(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))} placeholder="Pages" inputMode="numeric" aria-label="Pages" style={{ ...input, width: 90, marginTop: 8, marginLeft: 8 }} />
                   <button onClick={() => coverFile.current?.click()} style={{ ...secondary, marginTop: 8 }}><Upload size={13} /> Upload a cover</button>
@@ -469,18 +469,18 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 12, fontWeight: 600, color: '#888', marginBottom: 4 }}>Your rating <span style={{ fontWeight: 400, color: '#aaa' }}>(optional)</span></div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ui-muted)', marginBottom: 4 }}>Your rating <span style={{ fontWeight: 400, color: 'var(--ui-faint)' }}>(optional)</span></div>
                 <StarPicker value={rating} onChange={setRating} size={26} />
               </div>
               {/* Synopsis: an accordion, sharing the one-open-at-a-time rule
                   with the AI panel below so the modal stays short on phones. */}
-              <div style={{ border: '1px solid #eee', borderRadius: 10, overflow: 'hidden' }}>
+              <div style={{ border: '1px solid var(--ui-line)', borderRadius: 10, overflow: 'hidden' }}>
                 <button
                   onClick={() => { cancelCopySwitch(); setPastePulse(false); setOpenPanel(openPanel === 'synopsis' ? null : 'synopsis'); }}
                   aria-expanded={openPanel === 'synopsis'}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '9px 11px', border: 'none', background: '#fafafa', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: '#1a1a1a', textAlign: 'left' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '9px 11px', border: 'none', background: 'var(--ui-fill2)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: 'var(--ui-text)', textAlign: 'left' }}
                 >
-                  <ChevronDown size={15} style={{ flexShrink: 0, color: '#888', transform: openPanel === 'synopsis' ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
+                  <ChevronDown size={15} style={{ flexShrink: 0, color: 'var(--ui-muted)', transform: openPanel === 'synopsis' ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
                   Synopsis
                 </button>
                 {openPanel === 'synopsis' && (
@@ -495,21 +495,21 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
               </div>
               {/* AI summary hint: collapsed by default. The prompt is text to
                   copy into an external AI tool — the app has no AI summary. */}
-              <div style={{ border: '1px solid #eee', borderRadius: 10, overflow: 'hidden' }}>
+              <div style={{ border: '1px solid var(--ui-line)', borderRadius: 10, overflow: 'hidden' }}>
                 <button
                   onClick={() => { cancelCopySwitch(); setPastePulse(false); setOpenPanel(openPanel === 'hint' ? null : 'hint'); }}
                   aria-expanded={openPanel === 'hint'}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '9px 11px', border: 'none', background: '#fafafa', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: '#1a1a1a', textAlign: 'left' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '9px 11px', border: 'none', background: 'var(--ui-fill2)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: 'var(--ui-text)', textAlign: 'left' }}
                 >
-                  <ChevronDown size={15} style={{ flexShrink: 0, color: '#888', transform: openPanel === 'hint' ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
+                  <ChevronDown size={15} style={{ flexShrink: 0, color: 'var(--ui-muted)', transform: openPanel === 'hint' ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
                   Summarize with an AI tool
                 </button>
                 {openPanel === 'hint' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '0 11px 11px' }}>
-                    <div style={{ fontSize: 13, color: '#555', lineHeight: 1.45 }}>
+                    <div style={{ fontSize: 13, color: 'var(--ui-text2)', lineHeight: 1.45 }}>
                       You may want to use an AI tool with this prompt to summarize the retrieved synopsis.
                     </div>
-                    <textarea readOnly value={promptText} rows={6} aria-label="AI summary prompt and synopsis" style={{ ...input, resize: 'none', lineHeight: 1.45, color: '#555', background: '#fafafa' }} />
+                    <textarea readOnly value={promptText} rows={6} aria-label="AI summary prompt and synopsis" style={{ ...input, resize: 'none', lineHeight: 1.45, color: 'var(--ui-text2)', background: 'var(--ui-fill2)' }} />
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                       {summarize && <button onClick={shorten} disabled={shortening || !synopsis.trim()} style={{ ...secondary, marginRight: 6 }}><Sparkles size={13} /> {shortening ? 'Shortening\u2026' : 'Shorten here'}</button>}
                       <button onClick={copyPrompt} style={secondary} title="Copy the prompt"><Copy size={13} /> Copy</button>
@@ -542,11 +542,11 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
             <>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
                 {DECOR_CATALOGUE.map(d => (
-                  <button key={d.id} onClick={() => addDecor(d.id)} style={{ border: '1px solid #eee', borderRadius: 10, background: '#f6f5f2', padding: 8, cursor: 'pointer', fontFamily: 'inherit' }}>
+                  <button key={d.id} onClick={() => addDecor(d.id)} style={{ border: '1px solid var(--ui-line)', borderRadius: 10, background: 'var(--ui-fill2)', padding: 8, cursor: 'pointer', fontFamily: 'inherit' }}>
                     <div style={{ height: 70, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
                       <img src={d.src} alt="" style={{ maxHeight: `${Math.max(30, d.height * 100)}%`, maxWidth: '100%', objectFit: 'contain' }} />
                     </div>
-                    <div style={{ fontSize: 12, marginTop: 6, color: '#1a1a1a' }}>{d.label}</div>
+                    <div style={{ fontSize: 12, marginTop: 6, color: 'var(--ui-text)' }}>{d.label}</div>
                   </button>
                 ))}
               </div>
@@ -558,8 +558,8 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
           {tab === 'decor' && custom && (
             <>
               {/* Its size next to a paperback. */}
-              <div style={{ height: 180, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: 14, background: '#f6f5f2', borderRadius: 10, padding: '12px 12px 0' }}>
-                <div style={{ height: 160, width: 160 * BOOK_ASPECT, borderRadius: 3, background: '#ddd', boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: '#999' }}>Paperback</div>
+              <div style={{ height: 180, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: 14, background: 'var(--ui-fill2)', borderRadius: 10, padding: '12px 12px 0' }}>
+                <div style={{ height: 160, width: 160 * BOOK_ASPECT, borderRadius: 3, background: 'var(--ui-ph)', boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--ui-muted)' }}>Paperback</div>
                 <img src={custom.preview} alt="" style={{ height: 160 * custom.height, width: 'auto', display: 'block' }} />
               </div>
               <label style={{ fontSize: 13 }}>Size
@@ -576,22 +576,22 @@ export default function AddForShare({ gbKey, summarize, currentCover, onAdd, onS
 }
 
 const input: React.CSSProperties = {
-  width: '100%', boxSizing: 'border-box', padding: '9px 11px', border: '1px solid #ddd', borderRadius: 8,
-  fontSize: 14, fontFamily: 'inherit', background: '#fff',
+  width: '100%', boxSizing: 'border-box', padding: '9px 11px', border: '1px solid var(--ui-border)', borderRadius: 8,
+  fontSize: 14, fontFamily: 'inherit', background: 'var(--ui-surface)',
 };
 const primary: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 12px', minHeight: 38, borderRadius: 8, border: 'none',
-  cursor: 'pointer', fontSize: 13, fontWeight: 600, fontFamily: 'inherit', background: '#1a1a1a', color: '#fff',
+  cursor: 'pointer', fontSize: 13, fontWeight: 600, fontFamily: 'inherit', background: 'var(--ui-ink)', color: 'var(--ui-on-ink)',
 };
-const secondary: React.CSSProperties = { ...primary, background: '#f0f0f0', color: '#1a1a1a', minHeight: 32, padding: '6px 10px' };
+const secondary: React.CSSProperties = { ...primary, background: 'var(--ui-fill)', color: 'var(--ui-text)', minHeight: 32, padding: '6px 10px' };
 // Delete, edit mode only: pale red at rest, solid red once armed.
 const deleteBtn: React.CSSProperties = {
-  ...primary, background: '#fdecec', color: '#c8102e', minHeight: 42, padding: '8px 14px', whiteSpace: 'nowrap',
+  ...primary, background: 'var(--ui-danger-bg)', color: 'var(--ui-danger)', minHeight: 42, padding: '8px 14px', whiteSpace: 'nowrap',
 };
 const deleteBtnArmed: React.CSSProperties = { ...deleteBtn, background: '#c8102e', color: '#fff' };
 const iconBtn: React.CSSProperties = {
-  width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: '#f0f0f0',
-  borderRadius: 8, cursor: 'pointer', padding: 0, color: '#1a1a1a', flexShrink: 0,
+  width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'var(--ui-fill)',
+  borderRadius: 8, cursor: 'pointer', padding: 0, color: 'var(--ui-text)', flexShrink: 0,
 };
 
 // A cover thumbnail that shows a spinner on a blank background until its
@@ -609,7 +609,7 @@ function CoverThumb({ src }: { src: string }) {
       )}
       {state !== 'failed' && <img src={src} alt="" onLoad={() => setState('done')} onError={() => setState('failed')}
         style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', opacity: state === 'done' ? 1 : 0 }} />}
-      <style>{`.cover-thumb-spinner { width: 14px; height: 14px; border: 2px solid #bbb; border-right-color: transparent; border-radius: 50%; animation: cover-thumb-spin 0.7s linear infinite; }
+      <style>{`.cover-thumb-spinner { width: 14px; height: 14px; border: 2px solid var(--ui-faint); border-right-color: transparent; border-radius: 50%; animation: cover-thumb-spin 0.7s linear infinite; }
 @keyframes cover-thumb-spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );

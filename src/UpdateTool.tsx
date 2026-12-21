@@ -1210,9 +1210,9 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
   }, [selectedModel]);
 
   return (
-    <div style={{
+    <div className="ui-scope" style={{
       position: 'fixed', inset: 0, zIndex: 9999,
-      background: '#FDFDFD', color: '#1a1a1a',
+      background: 'var(--ui-page)', color: 'var(--ui-text)',
       fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "Scoutie Sans Variable", sans-serif',
       display: 'flex', flexDirection: 'column', overflow: 'hidden',
     }}>
@@ -1220,10 +1220,10 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
       {!shareMode && <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         flexWrap: 'wrap', gap: 8,
-        padding: '12px 20px', borderBottom: '1px solid #eee', flexShrink: 0,
+        padding: '12px 20px', borderBottom: '1px solid var(--ui-line)', flexShrink: 0,
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, whiteSpace: 'nowrap' }}>
-          <span style={{ fontSize: '0.65rem', fontWeight: 600, color: '#bbb', background: '#f5f5f5', padding: '2px 8px', borderRadius: 4, letterSpacing: '0.05em' }}>
+          <span style={{ fontSize: '0.65rem', fontWeight: 600, color: 'var(--ui-faint)', background: 'var(--ui-fill)', padding: '2px 8px', borderRadius: 4, letterSpacing: '0.05em' }}>
             ADMIN
           </span>
           <h1 style={{ fontSize: '1.1rem', fontWeight: 600 }}>Bookshelf Editor</h1>
@@ -1247,10 +1247,10 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
 
       {/* GUEST MODE */}
       {guest && !shareMode && (
-        <div style={{ padding: '10px 20px', borderBottom: '1px solid #eee', flexShrink: 0, background: '#fafafa', fontSize: '0.8rem', color: '#555', lineHeight: 1.45 }}>
+        <div style={{ padding: '10px 20px', borderBottom: '1px solid var(--ui-line)', flexShrink: 0, background: 'var(--ui-fill2)', fontSize: '0.8rem', color: 'var(--ui-text2)', lineHeight: 1.45 }}>
           {IS_STATIC_SITE
-            ? <><b style={{ color: '#1a1a1a' }}>Static site.</b> Edit your books, then use Export site to download the updated site and upload it again.</>
-            : <><b style={{ color: '#1a1a1a' }}>Guest mode.</b> Look around, make share images, or create a static site. Nothing is published.</>}
+            ? <><b style={{ color: 'var(--ui-text)' }}>Static site.</b> Edit your books, then use Export site to download the updated site and upload it again.</>
+            : <><b style={{ color: 'var(--ui-text)' }}>Guest mode.</b> Look around, make share images, or create a static site. Nothing is published.</>}
         </div>
       )}
 
@@ -1258,11 +1258,11 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
       {!import.meta.env.DEV && !guest && !shareMode && (
         <div style={{
           display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
-          padding: '8px 20px', borderBottom: '1px solid #eee', flexShrink: 0, background: '#fafafa',
+          padding: '8px 20px', borderBottom: '1px solid var(--ui-line)', flexShrink: 0, background: 'var(--ui-fill2)',
         }}>
           <select value={publishToTest ? 'test' : 'live'} disabled={publishing}
             onChange={e => { const t = e.target.value === 'test'; setPublishToTest(t); localStorage.setItem('bookshelf.publishTarget', t ? 'test' : 'live'); }}
-            style={{ fontSize: '16px', padding: '4px 6px', borderRadius: 5, border: '1px solid #ddd', background: '#fff', color: '#1a1a1a', maxWidth: '100%' }}>
+            style={{ fontSize: '16px', padding: '4px 6px', borderRadius: 5, border: '1px solid var(--ui-border)', background: 'var(--ui-surface)', color: 'var(--ui-text)', maxWidth: '100%' }}>
             <option value="test">Test preview ({SITE.github.testBranch})</option>
             <option value="live">Live site ({SITE.github.branch})</option>
           </select>
@@ -1270,7 +1270,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
             style={{ ...btnStyle({ small: true }), ...(publishing || !hasChanges ? { opacity: 0.45, cursor: publishing ? 'wait' : 'default' } : {}) }}>
             {publishing ? 'Publishing…' : 'Publish'}
           </button>
-          <span style={{ fontSize: '0.75rem', color: publishStatus?.error ? '#b42318' : '#888', flex: '1 1 200px', lineHeight: 1.4 }}>
+          <span style={{ fontSize: '0.75rem', color: publishStatus?.error ? 'var(--ui-danger)' : 'var(--ui-muted)', flex: '1 1 200px', lineHeight: 1.4 }}>
             {publishStatus
               ? <>{publishStatus.text}{publishStatus.result && <> <a href={publishStatus.result.url} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>View commit</a></>}</>
               : hasChanges ? 'Unpublished changes, saved on this device.' : 'No changes to publish.'}
@@ -1280,7 +1280,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
               </span>
             )}
             {deploy && publishStatus?.result && (
-              <span style={{ display: 'block', color: deploy.state === 'failed' ? '#b42318' : deploy.state === 'ready' ? '#1e7a3c' : '#888' }}>
+              <span style={{ display: 'block', color: deploy.state === 'failed' ? 'var(--ui-danger)' : deploy.state === 'ready' ? 'var(--ui-ok)' : 'var(--ui-muted)' }}>
                 {(deploy.state === 'waiting' || (deploy.state === 'no-access' && publishStatus.result.branch === SITE.github.branch)) && <><span className="admin-spinner" style={{ width: 9, height: 9, marginRight: 5, verticalAlign: -1 }} />Waiting for the build…</>}
                 {deploy.state === 'building' && <><span className="admin-spinner" style={{ width: 9, height: 9, marginRight: 5, verticalAlign: -1 }} />Building…</>}
                 {deploy.state === 'ready' && (publishStatus.result.branch === SITE.github.branch
@@ -1298,7 +1298,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
       {draftOffer && !shareMode && (
         <div style={{
           display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
-          padding: '10px 20px', borderBottom: '1px solid #f0e0b0', flexShrink: 0, background: '#fff8e6',
+          padding: '10px 20px', borderBottom: '1px solid var(--ui-warn-line)', flexShrink: 0, background: 'var(--ui-warn-bg)',
         }}>
           <span style={{ fontSize: '0.8rem', flex: '1 1 200px', lineHeight: 1.4 }}>
             You have unpublished changes from {new Date(draftOffer.savedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.
@@ -1312,12 +1312,12 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
       {shareMode && (
         <div style={{
           display: 'flex', alignItems: 'center', gap: 10,
-          padding: '10px 16px', paddingTop: 'max(10px, env(safe-area-inset-top))', borderBottom: '1px solid #eee', flexShrink: 0,
+          padding: '10px 16px', paddingTop: 'max(10px, env(safe-area-inset-top))', borderBottom: '1px solid var(--ui-line)', flexShrink: 0,
         }}>
           <button onClick={() => { setShareMode(false); setSelectedForShare(new Set()); clearShareExtras(); }} style={btnStyle({ secondary: true, small: true })} aria-label="Close Share Studio"><X size={14} /></button>
           <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, lineHeight: 1.2 }}>
             <h1 style={{ fontSize: '1.05rem', fontWeight: 600, whiteSpace: 'nowrap' }}>Share Studio</h1>
-            <span style={{ fontSize: '0.75rem', color: '#888', whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: '0.75rem', color: 'var(--ui-muted)', whiteSpace: 'nowrap' }}>
               {selectedForShare.size ? `${selectedForShare.size} of 12 picked` : 'Pick books, or add others next'}
             </span>
           </div>
@@ -1346,38 +1346,38 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         {!shareMode && (
           <div className="admin-cards" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 12, marginBottom: 16 }}>
             {!isUpstream && updates && updates.length > 0 && (
-              <div className="admin-update-card" style={{ ...cardStyle, background: '#f2f7f3' }}>
-                <ArrowUpCircle size={18} style={{ color: '#1a7f37', flexShrink: 0 }} />
+              <div className="admin-update-card" style={{ ...cardStyle, background: 'var(--ui-ok-bg)' }}>
+                <ArrowUpCircle size={18} style={{ color: 'var(--ui-ok)', flexShrink: 0 }} />
                 <div style={{ flex: '1 1 0', minWidth: 0 }}>
                   <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>Version {updates[0].version}</div>
-                  <div style={{ fontSize: '0.75rem', color: '#888', lineHeight: 1.4 }}>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--ui-muted)', lineHeight: 1.4 }}>
                     New: {updates[0].name}. You have {CURRENT_VERSION}.
                   </div>
                 </div>
                 <button onClick={() => setUpdateOpen(true)} style={{ ...btnStyle({ small: true }), whiteSpace: 'nowrap', flexShrink: 0 }}>See what{'\u2019'}s new</button>
               </div>
             )}
-            <div className="admin-site-card" style={{ ...cardStyle, background: '#fafafa' }}>
-              <PenLine size={18} style={{ color: '#555', flexShrink: 0 }} />
+            <div className="admin-site-card" style={{ ...cardStyle, background: 'var(--ui-fill2)' }}>
+              <PenLine size={18} style={{ color: 'var(--ui-text2)', flexShrink: 0 }} />
               <div style={{ flex: '1 1 0', minWidth: 0 }}>
                 <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>Site details</div>
-                <div style={{ fontSize: '0.75rem', color: '#888', lineHeight: 1.4 }}>Your site name, heading and menu.</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--ui-muted)', lineHeight: 1.4 }}>Your site name, heading and menu.</div>
               </div>
               <button onClick={() => setSiteOpen(true)} style={{ ...btnStyle({ small: true }), whiteSpace: 'nowrap', flexShrink: 0 }}>Edit</button>
             </div>
-            <div className="admin-static-card" style={{ ...cardStyle, background: '#fafafa' }}>
-              <Globe size={18} style={{ color: '#555', flexShrink: 0 }} />
+            <div className="admin-static-card" style={{ ...cardStyle, background: 'var(--ui-fill2)' }}>
+              <Globe size={18} style={{ color: 'var(--ui-text2)', flexShrink: 0 }} />
               <div style={{ flex: '1 1 0', minWidth: 0 }}>
                 <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>Host it yourself</div>
-                <div style={{ fontSize: '0.75rem', color: '#888', lineHeight: 1.4 }}>Download your shelf as a website for any web host. No GitHub needed.</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--ui-muted)', lineHeight: 1.4 }}>Download your shelf as a website for any web host. No GitHub needed.</div>
               </div>
               <button onClick={() => setStaticOpen(true)} style={{ ...btnStyle({ small: true }), whiteSpace: 'nowrap', flexShrink: 0 }}>Export site</button>
             </div>
-            <div style={{ ...cardStyle, background: 'linear-gradient(135deg, #fafafa, #f3f1ee)' }}>
-              <Share2 size={18} style={{ color: '#555', flexShrink: 0 }} />
+            <div style={{ ...cardStyle, background: 'linear-gradient(135deg, var(--ui-fill2), var(--ui-fill))' }}>
+              <Share2 size={18} style={{ color: 'var(--ui-text2)', flexShrink: 0 }} />
               <div style={{ flex: '1 1 0', minWidth: 0 }}>
                 <div style={{ fontSize: '0.88rem', fontWeight: 600 }}>Share your favorites</div>
-                <div style={{ fontSize: '0.75rem', color: '#888', lineHeight: 1.4 }}>Pick up to 12 books and make an image for Instagram Stories or posts.</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--ui-muted)', lineHeight: 1.4 }}>Pick up to 12 books and make an image for Instagram Stories or posts.</div>
               </div>
               <button onClick={() => { setShareMode(true); setSelectedForShare(new Set()); }} style={{ ...btnStyle({ small: true }), whiteSpace: 'nowrap', flexShrink: 0 }}>Create image</button>
             </div>
@@ -1399,14 +1399,14 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
               </button>
               {addMenu && <>
                 <div onClick={() => setAddMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 20 }} />
-                <div role="menu" style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 21, background: '#fff', border: '1px solid #e5e5e5', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.12)', padding: 4, minWidth: 210 }}>
+                <div role="menu" style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 21, background: 'var(--ui-surface)', border: '1px solid var(--ui-border)', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.12)', padding: 4, minWidth: 210 }}>
                   <button role="menuitem" onClick={() => { setAddMenu(false); setImportOpen(true); }}
-                    style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '9px 10px', border: 'none', borderRadius: 5, background: 'transparent', fontSize: '0.85rem', cursor: 'pointer', textAlign: 'left', color: '#1a1a1a' }}>
+                    style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '9px 10px', border: 'none', borderRadius: 5, background: 'transparent', fontSize: '0.85rem', cursor: 'pointer', textAlign: 'left', color: 'var(--ui-text)' }}>
                     <BookDown size={15} /> Import from Goodreads…
                   </button>
                   {missingPages > 0 && (
                     <button role="menuitem" onClick={() => { setAddMenu(false); fillPages(); }} disabled={filling}
-                      style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '9px 10px', border: 'none', borderRadius: 5, background: 'transparent', fontSize: '0.85rem', cursor: 'pointer', textAlign: 'left', color: '#1a1a1a' }}>
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '9px 10px', border: 'none', borderRadius: 5, background: 'transparent', fontSize: '0.85rem', cursor: 'pointer', textAlign: 'left', color: 'var(--ui-text)' }}>
                       <BookDown size={15} /> Fill page counts ({missingPages})
                     </button>
                   )}
@@ -1419,7 +1419,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
               <Flower2 size={15} /> Add decoration
             </button>
             {filledCount >= SLOT_COUNT && (
-              <span style={{ fontSize: '0.75rem', color: '#999' }}>The shelf is full. Remove something to add another.</span>
+              <span style={{ fontSize: '0.75rem', color: 'var(--ui-muted)' }}>The shelf is full. Remove something to add another.</span>
             )}
           </div>
         )}
@@ -1428,7 +1428,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         {(import.meta.env.DEV || showAdvanced) && !shareMode && <>
         {/* LOAD SECTION */}
         <div style={{
-          background: '#f8f8f8', border: '1px solid #eee', borderRadius: 8,
+          background: 'var(--ui-fill2)', border: '1px solid var(--ui-line)', borderRadius: 8,
           padding: 20, marginBottom: 20,
           display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start',
         }}>
@@ -1448,7 +1448,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
             />
           </div>
           <div style={{ alignSelf: 'flex-end', paddingBottom: 2 }}>
-            <span style={{ color: '#bbb', fontSize: '0.8rem' }}>or</span>
+            <span style={{ color: 'var(--ui-faint)', fontSize: '0.8rem' }}>or</span>
           </div>
           <div style={{ flex: 2, minWidth: 250 }}>
             <label style={{ ...labelStyle, marginTop: 0 }}>
@@ -1460,7 +1460,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
               placeholder="Paste everything from content/books.json"
               style={{
                 width: '100%', height: 80, fontFamily: '"SF Mono", "Menlo", "Consolas", monospace',
-                fontSize: '0.75rem', padding: 8, border: '1px solid #ddd', borderRadius: 4,
+                fontSize: '0.75rem', padding: 8, border: '1px solid var(--ui-border)', borderRadius: 4,
                 resize: 'vertical',
               }}
             />
@@ -1488,15 +1488,15 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
               onDragStart={e => e.preventDefault()}
               onClickCapture={e => { if (justDragged.current) { e.stopPropagation(); e.preventDefault(); } }}
               style={{
-                background: book ? '#fff' : '#fafafa',
-                border: selectedForShare.has(i) ? '2px solid #1a1a1a' : book ? '1px solid #eee' : '1px dashed #ddd',
+                background: book ? 'var(--ui-surface)' : 'var(--ui-fill2)',
+                border: selectedForShare.has(i) ? '2px solid var(--ui-ink)' : book ? '1px solid var(--ui-line)' : '1px dashed var(--ui-border)',
                 borderRadius: 8, padding: 10, position: 'relative',
                 display: 'flex', flexDirection: 'column', gap: 5,
                 cursor: book ? (shareMode ? 'pointer' : 'grab') : 'pointer',
                 minHeight: book ? 'auto' : 130,
                 alignItems: book ? 'stretch' : 'center',
                 justifyContent: book ? undefined : 'center',
-                color: book ? undefined : '#bbb',
+                color: book ? undefined : 'var(--ui-faint)',
                 fontSize: book ? undefined : '0.85rem',
                 transition: 'box-shadow 0.15s',
               }}
@@ -1528,14 +1528,14 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                     <div aria-label={selectedForShare.has(i) ? 'Picked' : 'Not picked'} style={{
                       position: 'absolute', top: 6, left: 6, zIndex: 2, width: 26, height: 26, borderRadius: 13,
                       display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700,
-                      background: selectedForShare.has(i) ? '#1a1a1a' : 'rgba(255,255,255,0.9)', color: '#fff',
-                      border: selectedForShare.has(i) ? 'none' : '1.5px solid #bbb', boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
+                      background: selectedForShare.has(i) ? 'var(--ui-ink)' : 'rgba(255,255,255,0.9)', color: 'var(--ui-on-ink)',
+                      border: selectedForShare.has(i) ? 'none' : '1.5px solid var(--ui-border)', boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
                     }}>
                       {selectedForShare.has(i) ? [...selectedForShare].indexOf(i) + 1 : ''}
                     </div>
                   ) : (
                     <div className="admin-grip" title="Drag to move" onClick={e => e.stopPropagation()}
-                      style={{ position: 'absolute', top: 4, left: 4, zIndex: 2, fontSize: '0.65rem', fontWeight: 600, color: '#999', background: 'rgba(245,245,245,0.92)', padding: '5px 8px 5px 5px', borderRadius: 5, touchAction: 'none', cursor: 'grab', userSelect: 'none' }}>
+                      style={{ position: 'absolute', top: 4, left: 4, zIndex: 2, fontSize: '0.65rem', fontWeight: 600, color: 'var(--ui-muted)', background: 'rgba(245,245,245,0.92)', padding: '5px 8px 5px 5px', borderRadius: 5, touchAction: 'none', cursor: 'grab', userSelect: 'none' }}>
                       <GripVertical size={12} style={{ verticalAlign: 'middle', marginRight: 2 }} />#{i + 1}
                     </div>
                   )}
@@ -1543,16 +1543,16 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                     <>
                       <DecorThumb def={decorDefOf(book)} />
                       <div style={{ fontSize: '0.82rem', fontWeight: 600, lineHeight: 1.3, overflowWrap: 'break-word' }}>{decorDefOf(book)?.label ?? 'Unknown decoration'}</div>
-                      <div style={{ fontSize: '0.72rem', color: '#888' }}>{book.decor === CUSTOM_DECOR ? (customDecor(book)?.frame ? 'Your photo' : 'Your decoration') : 'Decoration'}</div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--ui-muted)' }}>{book.decor === CUSTOM_DECOR ? (customDecor(book)?.frame ? 'Your photo' : 'Your decoration') : 'Decoration'}</div>
                       {!shareMode && (
                         <div style={{ display: 'flex', gap: 5, marginTop: 'auto', paddingTop: 4 }}>
-                          <button onClick={(e) => { e.stopPropagation(); const label = decorDefOf(book)?.label ?? 'decoration'; if (confirmRemove(book.decor === CUSTOM_DECOR ? label : label.toLowerCase())) removeBook(i); }} style={{ ...btnStyle({ secondary: true, small: true }), color: '#c0392b' }}>Remove</button>
+                          <button onClick={(e) => { e.stopPropagation(); const label = decorDefOf(book)?.label ?? 'decoration'; if (confirmRemove(book.decor === CUSTOM_DECOR ? label : label.toLowerCase())) removeBook(i); }} style={{ ...btnStyle({ secondary: true, small: true }), color: 'var(--ui-danger)' }}>Remove</button>
                         </div>
                       )}
                     </>
                   ) : (<>
                   <div style={{
-                    width: '100%', aspectRatio: aspectRatioCache.get(book.id) || 2/3, background: '#f0f0f0', borderRadius: 4,
+                    width: '100%', aspectRatio: aspectRatioCache.get(book.id) || 2/3, background: 'var(--ui-fill)', borderRadius: 4,
                     overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center',
                   }}>
                     <BookCover book={book} />
@@ -1560,14 +1560,14 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                   <div style={{ fontSize: '0.82rem', fontWeight: 600, lineHeight: 1.3, overflowWrap: 'break-word' }}>
                     {book.title}
                   </div>
-                  <div style={{ fontSize: '0.72rem', color: '#888' }}>{book.author}</div>
-                  <div style={{ fontSize: '0.68rem', color: '#aaa' }}>{book.year || ''}</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--ui-muted)' }}>{book.author}</div>
+                  <div style={{ fontSize: '0.68rem', color: 'var(--ui-faint)' }}>{book.year || ''}</div>
                   {!shareMode && (
                     <div style={{ display: 'flex', gap: 5, marginTop: 'auto', paddingTop: 4 }}>
                       <button onClick={(e) => { e.stopPropagation(); setShareMode(true); setSelectedForShare(new Set([i])); }}
                         title="Make a share image, starting with this book"
                         style={btnStyle({ secondary: true, small: true })}><Share2 size={12} /> Share</button>
-                      <button onClick={(e) => { e.stopPropagation(); if (confirmRemove(book.title)) removeBook(i); }} style={{ ...btnStyle({ secondary: true, small: true }), color: '#c0392b' }}>Remove</button>
+                      <button onClick={(e) => { e.stopPropagation(); if (confirmRemove(book.title)) removeBook(i); }} style={{ ...btnStyle({ secondary: true, small: true }), color: 'var(--ui-danger)' }}>Remove</button>
                     </div>
                   )}
                   </>)}
@@ -1581,7 +1581,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
 
         {/* Editing extras, hidden while picking books to share */}
         {!shareMode && <>
-        <div style={{ fontSize: '0.8rem', color: '#999', textAlign: 'center', margin: '-6px 0 20px' }}>
+        <div style={{ fontSize: '0.8rem', color: 'var(--ui-muted)', textAlign: 'center', margin: '-6px 0 20px' }}>
           {filledCount}/{SLOT_COUNT} slots used
         </div>
 
@@ -1602,14 +1602,14 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
           )}
         </div>
         {sortOrder !== 'manual' && (
-          <div style={{ fontSize: '0.78rem', color: '#888', textAlign: 'center', margin: '-10px auto 22px', maxWidth: 580 }}>
+          <div style={{ fontSize: '0.78rem', color: 'var(--ui-muted)', textAlign: 'center', margin: '-10px auto 22px', maxWidth: 580 }}>
             {SORT_NOTES[sortOrder]} Your own order is kept for Manual.
           </div>
         )}
         {hasDecor && !useVitsoeShelf && <div style={{ margin: '-10px auto 22px', maxWidth: 520 }}><MinimalDecorWarning /></div>}
 
         {!shareMode && (
-          <div className="admin-version" style={{ fontSize: '0.72rem', color: '#aaa', margin: '0 0 10px' }}>
+          <div className="admin-version" style={{ fontSize: '0.72rem', color: 'var(--ui-faint)', margin: '0 0 10px' }}>
             <a href={`https://github.com/${UPSTREAM}/releases/tag/v${CURRENT_VERSION}`} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>Shelf Expression {CURRENT_VERSION}</a>{updates && !updates.length ? ', up to date' : ''}
           </div>
         )}
@@ -1620,23 +1620,23 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         )}
 
         {/* CODE OUTPUT */}
-        {(import.meta.env.DEV || showAdvanced) && <div style={{ background: '#f8f8f8', border: '1px solid #eee', borderRadius: 8, padding: 16 }}>
+        {(import.meta.env.DEV || showAdvanced) && <div style={{ background: 'var(--ui-fill2)', border: '1px solid var(--ui-line)', borderRadius: 8, padding: 16 }}>
           <div style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#666' }}>Generated Code</span>
+            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--ui-text2)' }}>Generated Code</span>
             <button onClick={generateCode} style={{ ...btnStyle({ small: true }), marginLeft: 'auto' }}>&#9889; Generate</button>
             <button onClick={copyCode} style={btnStyle({ secondary: true, small: true })}><Copy size={12} /> Copy</button>
-            <span style={{ fontSize: '0.72rem', color: '#aaa' }}>
+            <span style={{ fontSize: '0.72rem', color: 'var(--ui-faint)' }}>
               {generatedCode ? `${filledCount} books encoded` : ''}
             </span>
           </div>
           <textarea readOnly value={generatedCode} placeholder="Click 'Generate' to build your books.json"
             style={{
               width: '100%', minHeight: 200, fontFamily: '"SF Mono", "Menlo", "Consolas", monospace',
-              fontSize: '0.7rem', lineHeight: 1.6, padding: 10, border: '1px solid #ddd',
-              borderRadius: 5, resize: 'vertical', whiteSpace: 'pre', background: '#fff',
+              fontSize: '0.7rem', lineHeight: 1.6, padding: 10, border: '1px solid var(--ui-border)',
+              borderRadius: 5, resize: 'vertical', whiteSpace: 'pre', background: 'var(--ui-surface)',
             }}
           />
-          <div style={{ fontSize: '0.72rem', color: '#aaa', marginTop: 8 }}>
+          <div style={{ fontSize: '0.72rem', color: 'var(--ui-faint)', marginTop: 8 }}>
             Copy this and paste it into <strong>content/books.json</strong>, replacing everything in the file.
             The app will reload with your updated selection.
           </div>
@@ -1664,8 +1664,8 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
         }
         .admin-slot { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
         .admin-slot.dragging { z-index: 10; box-shadow: 0 12px 32px rgba(0,0,0,0.18) !important; cursor: grabbing !important; transition: none !important; }
-        .admin-slot.drag-over { outline: 2px solid #1a1a1a; outline-offset: 2px; }
-        .admin-result:hover, .admin-result:focus-visible { border-color: #ccc !important; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .admin-slot.drag-over { outline: 2px solid var(--ui-ink); outline-offset: 2px; }
+        .admin-result:hover, .admin-result:focus-visible { border-color: var(--ui-border) !important; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
       `}</style>
 
       {/* GOODREADS IMPORT */}
@@ -1730,16 +1730,16 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
           alignItems: 'center', justifyContent: 'center', padding: 20,
         }} onClick={() => setDecorPickFor(-1)}>
           <div className="admin-modal admin-decor-picker" role="dialog" aria-label="Choose a decoration" style={{
-            background: '#fff', borderRadius: 12, width: '100%', maxWidth: 560,
+            background: 'var(--ui-surface)', borderRadius: 12, width: '100%', maxWidth: 560,
             maxHeight: '90vh', overflow: 'hidden', display: 'flex', flexDirection: 'column',
             boxShadow: '0 20px 60px rgba(0,0,0,0.15)',
           }} onClick={e => e.stopPropagation()}>
-            <div style={{ padding: '14px 18px', borderBottom: '1px solid #eee', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--ui-line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{decorPickFor === NEW_BOOK ? 'Add a decoration' : `Change decoration #${decorPickFor + 1}`}</span>
               <button onClick={() => setDecorPickFor(-1)} aria-label="Close" style={btnStyle({ secondary: true, small: true })}><X size={14} /></button>
             </div>
             <div style={{ padding: '14px 18px 18px', overflow: 'auto' }}>
-              <div style={{ fontSize: '0.75rem', color: '#888', marginBottom: 12, lineHeight: 1.45 }}>
+              <div style={{ fontSize: '0.75rem', color: 'var(--ui-muted)', marginBottom: 12, lineHeight: 1.45 }}>
                 It stands in a slot like a book, at its real size next to a paperback. {decorPickFor === NEW_BOOK ? 'It goes in at the top; drag it where you want it.' : ''}
               </div>
               {!useVitsoeShelf && <div style={{ marginBottom: 12 }}><MinimalDecorWarning /></div>}
@@ -1749,7 +1749,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                   return (
                     <button key={d.id} onClick={() => pickDecor(d.id)} className="admin-result"
                       style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 6, padding: 8, minHeight: 0,
-                        background: '#fff', border: current ? '2px solid #1a1a1a' : '1px solid #eee', borderRadius: 8, cursor: 'pointer', font: 'inherit', color: '#1a1a1a' }}>
+                        background: 'var(--ui-surface)', border: current ? '2px solid var(--ui-ink)' : '1px solid var(--ui-line)', borderRadius: 8, cursor: 'pointer', font: 'inherit', color: 'var(--ui-text)' }}>
                       <DecorThumb def={d} />
                       <span style={{ fontSize: '0.78rem', fontWeight: 600, textAlign: 'center' }}>{d.label}</span>
                     </button>
@@ -1758,10 +1758,10 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                 {/* The photo frame: your own photo in a black frame */}
                 <button onClick={() => frameFileRef.current?.click()} disabled={decorBusy} className="admin-result admin-decor-frame"
                   style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 6, padding: 8, minHeight: 0,
-                    background: '#fff', border: '1px solid #eee', borderRadius: 8, cursor: decorBusy ? 'progress' : 'pointer', font: 'inherit', color: '#1a1a1a' }}>
-                  <div style={{ width: '100%', aspectRatio: 2 / 3, borderRadius: 4, background: '#fafaf8', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', position: 'relative', paddingBottom: '8%' }}>
+                    background: 'var(--ui-surface)', border: '1px solid var(--ui-line)', borderRadius: 8, cursor: decorBusy ? 'progress' : 'pointer', font: 'inherit', color: 'var(--ui-text)' }}>
+                  <div style={{ width: '100%', aspectRatio: 2 / 3, borderRadius: 4, background: 'var(--ui-fill2)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', position: 'relative', paddingBottom: '8%' }}>
                     <div style={{ width: '78%', aspectRatio: 1, position: 'relative' }}>
-                      <div style={{ position: 'absolute', inset: '17%', background: '#e6e3dc', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999' }}>
+                      <div style={{ position: 'absolute', inset: '17%', background: 'var(--ui-ph)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ui-muted)' }}>
                         {decorBusy ? <span className="admin-spinner" /> : <ImagePlus size={16} strokeWidth={1.6} />}
                       </div>
                       <img src={PHOTO_FRAME.src} alt="" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
@@ -1772,8 +1772,8 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                 {/* Your own: a transparent PNG or WebP */}
                 <button onClick={() => decorFileRef.current?.click()} disabled={decorBusy} className="admin-result admin-decor-upload"
                   style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 6, padding: 8, minHeight: 0,
-                    background: '#fff', border: '1px dashed #ccc', borderRadius: 8, cursor: decorBusy ? 'progress' : 'pointer', font: 'inherit', color: '#1a1a1a' }}>
-                  <div style={{ width: '100%', aspectRatio: 2 / 3, borderRadius: 4, background: '#fafaf8', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, color: '#888' }}>
+                    background: 'var(--ui-surface)', border: '1px dashed var(--ui-border)', borderRadius: 8, cursor: decorBusy ? 'progress' : 'pointer', font: 'inherit', color: 'var(--ui-text)' }}>
+                  <div style={{ width: '100%', aspectRatio: 2 / 3, borderRadius: 4, background: 'var(--ui-fill2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--ui-muted)' }}>
                     {decorBusy ? <span className="admin-spinner" /> : <ImagePlus size={22} strokeWidth={1.6} />}
                     <span style={{ fontSize: '0.66rem', lineHeight: 1.3, textAlign: 'center', padding: '0 6px' }}>Transparent PNG</span>
                   </div>
@@ -1808,11 +1808,11 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
           alignItems: 'center', justifyContent: 'center', padding: 20,
         }} onClick={() => setEditingIndex(-1)}>
           <div className="admin-modal" style={{
-            background: '#fff', borderRadius: 12, width: '100%', maxWidth: 660,
+            background: 'var(--ui-surface)', borderRadius: 12, width: '100%', maxWidth: 660,
             maxHeight: '90vh', overflow: 'hidden', display: 'flex', flexDirection: 'column',
             boxShadow: '0 20px 60px rgba(0,0,0,0.15)',
           }} onClick={e => e.stopPropagation()}>
-            <div style={{ padding: '14px 18px', borderBottom: '1px solid #eee', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--ui-line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{editingIndex === NEW_BOOK ? 'Add a book' : `Edit book #${editingIndex + 1}`}</span>
               <button onClick={() => setEditingIndex(-1)} style={btnStyle({ secondary: true, small: true })}><X size={14} /></button>
             </div>
@@ -1830,7 +1830,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                   {searching ? <span className="admin-spinner" /> : <Search size={14} />}
                 </button>
               </div>
-              <div style={{ fontSize: '0.72rem', color: '#888', marginBottom: 6 }}>{searchStatus}</div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--ui-muted)', marginBottom: 6 }}>{searchStatus}</div>
 
               {searchResults.length > 0 && (
                 <div className="admin-results" style={{
@@ -1841,10 +1841,10 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                     <button key={r.key} type="button" onClick={() => selectResult(r)} className="admin-result"
                       style={{
                         display: 'flex', flexDirection: 'column', gap: 4, padding: 6, textAlign: 'left',
-                        border: '1px solid #eee', borderRadius: 8, background: '#fff', cursor: 'pointer',
+                        border: '1px solid var(--ui-line)', borderRadius: 8, background: 'var(--ui-surface)', cursor: 'pointer',
                         font: 'inherit', color: 'inherit',
                       }}>
-                      <div style={{ width: '100%', aspectRatio: '2 / 3', borderRadius: 4, background: '#f2f2f2', overflow: 'hidden' }}>
+                      <div style={{ width: '100%', aspectRatio: '2 / 3', borderRadius: 4, background: 'var(--ui-fill)', overflow: 'hidden' }}>
                         {r.thumb && (
                           <img src={r.thumb} alt="" loading="lazy"
                             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
@@ -1852,8 +1852,8 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                         )}
                       </div>
                       <div style={{ fontWeight: 600, fontSize: '0.74rem', lineHeight: 1.25 }}>{r.title}</div>
-                      <div style={{ fontSize: '0.68rem', color: '#777', lineHeight: 1.25 }}>{r.author || 'Unknown author'}</div>
-                      <div style={{ fontSize: '0.62rem', color: '#aaa', lineHeight: 1.3 }}>
+                      <div style={{ fontSize: '0.68rem', color: 'var(--ui-muted)', lineHeight: 1.25 }}>{r.author || 'Unknown author'}</div>
+                      <div style={{ fontSize: '0.62rem', color: 'var(--ui-faint)', lineHeight: 1.3 }}>
                         {[r.year, r.publisher].filter(Boolean).join(' · ') || '\u00a0'}
                         <br />{r.sources.join(' · ')}
                       </div>
@@ -1888,7 +1888,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                 </div>
                 <div style={{ flex: 1 }}>
                   <label style={labelStyle}>
-                    Goodreads <span style={{ fontWeight: 400, color: '#aaa' }}>(link or ID)</span>
+                    Goodreads <span style={{ fontWeight: 400, color: 'var(--ui-faint)' }}>(link or ID)</span>
                   </label>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                     <input value={editGr} onChange={e => { setEditGr(goodreadsIdFrom(e.target.value)); setGrStatus(null); }}
@@ -1903,7 +1903,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                 </div>
               </div>
               {grStatus && (
-                <div style={{ fontSize: '0.7rem', color: grStatus.warn ? '#b26a00' : '#888', marginTop: 4, textAlign: 'right' }}>
+                <div style={{ fontSize: '0.7rem', color: grStatus.warn ? 'var(--ui-warn)' : 'var(--ui-muted)', marginTop: 4, textAlign: 'right' }}>
                   {grStatus.text}
                   {grStatus.warn && !editGr && (editTitle || editAuthor) && (
                     <> <a href={`https://www.goodreads.com/search?q=${encodeURIComponent(`${editTitle} ${editAuthor}`.trim())}`}
@@ -1933,18 +1933,18 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                     )}
                   </div>
                   {link.url.trim() && !normLinkUrl(link.url) && (
-                    <div style={{ fontSize: '0.7rem', color: '#b26a00', marginTop: 4, textAlign: 'right' }}>That doesn’t look like a web address.</div>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--ui-warn)', marginTop: 4, textAlign: 'right' }}>That doesn’t look like a web address.</div>
                   )}
                 </div>
               ))}
 
               <label style={labelStyle}>
-                Cover {coversLoading && <span style={{ fontWeight: 400, color: '#aaa' }}>· finding the sharpest versions…</span>}
+                Cover {coversLoading && <span style={{ fontWeight: 400, color: 'var(--ui-faint)' }}>· finding the sharpest versions…</span>}
               </label>
               {coverOptions.length > 0 ? (
                 <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
                   <img className="admin-cover-big" src={coverOptions[coverIndex]?.preview || coverOptions[coverIndex]?.url || ''} alt="Selected cover"
-                    style={{ width: 110, height: 'auto', borderRadius: 4, background: '#f0f0f0', border: '1px solid #eee', flexShrink: 0 }}
+                    style={{ width: 110, height: 'auto', borderRadius: 4, background: 'var(--ui-fill)', border: '1px solid var(--ui-line)', flexShrink: 0 }}
                     onError={e => { (e.target as HTMLImageElement).style.opacity = '0.3'; }} />
                   <div className="admin-cover-opts" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, flex: 1 }}>
                     {coverOptions.map((c, idx) => {
@@ -1960,16 +1960,16 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                           <img src={c.preview || c.url} alt=""
                             style={{
                               width: 64, height: 96, objectFit: 'cover', borderRadius: 4, display: 'block',
-                              background: '#f0f0f0',
-                              outline: selected ? '2px solid #1a1a1a' : '1px solid #e5e5e5',
+                              background: 'var(--ui-fill)',
+                              outline: selected ? '2px solid var(--ui-ink)' : '1px solid var(--ui-border)',
                               outlineOffset: selected ? 2 : 0,
                               opacity: low && !selected ? 0.6 : 1,
                             }} />
-                          <div style={{ fontSize: '0.6rem', color: '#777', marginTop: 4, lineHeight: 1.25 }}>
+                          <div style={{ fontSize: '0.6rem', color: 'var(--ui-muted)', marginTop: 4, lineHeight: 1.25 }}>
                             {c.isCurrent ? 'Current' : c.label}
                           </div>
                           {c.h !== undefined && (
-                            <div style={{ fontSize: '0.58rem', color: low ? '#b26a00' : '#aaa', lineHeight: 1.25 }}>
+                            <div style={{ fontSize: '0.58rem', color: low ? 'var(--ui-warn)' : 'var(--ui-faint)', lineHeight: 1.25 }}>
                               {low ? 'Low-res · ' : ''}{c.w}×{c.h}
                             </div>
                           )}
@@ -1979,7 +1979,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                   </div>
                 </div>
               ) : (
-                <div style={{ fontSize: '0.75rem', color: '#aaa', padding: '8px 0' }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--ui-faint)', padding: '8px 0' }}>
                   {coversLoading ? 'Looking for covers…' : 'No covers yet. Search and pick a book to see cover options.'}
                 </div>
               )}
@@ -2036,7 +2036,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                 )}
               </div>
 
-              <label style={labelStyle}>Your rating <span style={{ fontWeight: 400, color: '#aaa' }}>(optional)</span></label>
+              <label style={labelStyle}>Your rating <span style={{ fontWeight: 400, color: 'var(--ui-faint)' }}>(optional)</span></label>
               <StarPicker value={editRating} onChange={setEditRating} size={24} />
 
               <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
@@ -2089,29 +2089,29 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                 )}
               </div>
               {synopsisOptions.length > 1 && (
-                <div style={{ fontSize: '0.7rem', color: '#aaa', marginTop: 3, textAlign: 'center' }}>
+                <div style={{ fontSize: '0.7rem', color: 'var(--ui-faint)', marginTop: 3, textAlign: 'center' }}>
                   {synopsisIndex + 1} / {synopsisOptions.length}
                 </div>
               )}
-              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 8, fontSize: '0.8rem', color: '#1a1a1a', cursor: 'pointer', minHeight: 34 }}>
+              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 8, fontSize: '0.8rem', color: 'var(--ui-text)', cursor: 'pointer', minHeight: 34 }}>
                 Show on the back of the book
                 <span onClick={e => { e.preventDefault(); setEditBlurb(v => !v); }} role="switch" aria-checked={editBlurb}
-                  style={{ width: 44, height: 26, borderRadius: 13, background: editBlurb ? '#1a1a1a' : '#d5d5d5', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
-                  <span style={{ position: 'absolute', top: 3, left: editBlurb ? 21 : 3, width: 20, height: 20, borderRadius: 10, background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 2px rgba(0,0,0,0.2)' }} />
+                  style={{ width: 44, height: 26, borderRadius: 13, background: editBlurb ? 'var(--ui-toggle-on)' : 'var(--ui-toggle-off)', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
+                  <span style={{ position: 'absolute', top: 3, left: editBlurb ? 21 : 3, width: 20, height: 20, borderRadius: 10, background: editBlurb ? 'var(--ui-knob-on)' : 'var(--ui-knob-off)', transition: 'left 0.2s', boxShadow: '0 1px 2px rgba(0,0,0,0.2)' }} />
                 </span>
               </label>
-              <div style={{ border: '1px solid #eee', borderRadius: 8, marginTop: 6, overflow: 'hidden' }}>
+              <div style={{ border: '1px solid var(--ui-line)', borderRadius: 8, marginTop: 6, overflow: 'hidden' }}>
                 <button onClick={() => { if (aiTimer.current) { window.clearTimeout(aiTimer.current); aiTimer.current = null; } setPastePulse(false); setAiOpen(o => !o); }}
                   aria-expanded={aiOpen}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '7px 10px', minHeight: 34, border: 'none', background: '#fafafa', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.75rem', fontWeight: 600, color: '#1a1a1a', textAlign: 'left' }}>
-                  <ChevronDown size={14} style={{ flexShrink: 0, color: '#888', transform: aiOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '7px 10px', minHeight: 34, border: 'none', background: 'var(--ui-fill2)', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.75rem', fontWeight: 600, color: 'var(--ui-text)', textAlign: 'left' }}>
+                  <ChevronDown size={14} style={{ flexShrink: 0, color: 'var(--ui-muted)', transform: aiOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
                   Summarize with an AI tool
                 </button>
                 {aiOpen && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '0 10px 10px' }}>
-                    <div style={{ fontSize: '0.72rem', color: '#666', lineHeight: 1.45 }}>Copy this prompt with the synopsis into an AI app, then paste the short version back.</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--ui-text2)', lineHeight: 1.45 }}>Copy this prompt with the synopsis into an AI app, then paste the short version back.</div>
                     <textarea readOnly value={editSynopsis.trim() ? `${AI_PROMPT}\n\n${editSynopsis.trim()}` : AI_PROMPT} rows={4} aria-label="AI prompt and synopsis"
-                      style={{ ...inputStyle, resize: 'none', fontFamily: 'inherit', color: '#555', background: '#fafafa' }} />
+                      style={{ ...inputStyle, resize: 'none', fontFamily: 'inherit', color: 'var(--ui-text2)', background: 'var(--ui-fill2)' }} />
                     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                       <button onClick={() => window.open(SHORTCUT_URL, '_blank', 'noopener,noreferrer')} style={{ ...btnStyle({ secondary: true, small: true }), fontSize: '0.7rem' }}>
                         <ExternalLink size={12} /> Apple Intelligence Shortcut
@@ -2124,8 +2124,8 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                   <select value={selectedModel} onChange={e => setSelectedModel(e.target.value)}
                     style={{
                       flex: 1, fontSize: '0.7rem', padding: '2px 4px',
-                      borderRadius: 4, border: '1px solid #ccc', background: '#fff',
-                      color: '#1a1a1a',
+                      borderRadius: 4, border: '1px solid var(--ui-border)', background: 'var(--ui-surface)',
+                      color: 'var(--ui-text)',
                     }}>
                     {models.map(m => (
                       <option key={m.id} value={m.id}>{m.name}{m.free ? ' (free)' : ''}</option>
@@ -2141,14 +2141,14 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
                 )}
               </div>
 
-              <label style={labelStyle}>Your notes <span style={{ fontWeight: 400, color: '#aaa' }}>(*italics*, **bold**)</span></label>
+              <label style={labelStyle}>Your notes <span style={{ fontWeight: 400, color: 'var(--ui-faint)' }}>(*italics*, **bold**)</span></label>
               <textarea value={editNotes} onChange={e => setEditNotes(e.target.value)} rows={3} aria-label="Your notes"
                 style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }} />
             </div>
 
-            <div className="sheet-footer" style={{ padding: '10px 18px', borderTop: '1px solid #eee', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <div className="sheet-footer" style={{ padding: '10px 18px', borderTop: '1px solid var(--ui-line)', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               {editingIndex !== NEW_BOOK && (
-                <button onClick={() => { if (confirmRemove(slots[editingIndex]?.title || 'this book')) { clearSlot(); setEditingIndex(-1); } }} style={{ ...btnStyle({ secondary: true, small: true }), color: '#c0392b' }}>Remove</button>
+                <button onClick={() => { if (confirmRemove(slots[editingIndex]?.title || 'this book')) { clearSlot(); setEditingIndex(-1); } }} style={{ ...btnStyle({ secondary: true, small: true }), color: 'var(--ui-danger)' }}>Remove</button>
               )}
               <button onClick={async () => { if (await saveEdit()) setEditingIndex(-1); }} disabled={coversLoading || saving}
                 title={coversLoading ? 'Loading cover options…' : undefined}
@@ -2163,7 +2163,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
       {/* TOAST */}
       {toast && (
         <div style={{
-          position: 'fixed', bottom: 24, right: 24, background: '#1a1a1a', color: '#fff',
+          position: 'fixed', bottom: 24, right: 24, background: 'var(--ui-ink)', color: 'var(--ui-on-ink)',
           padding: '10px 18px', borderRadius: 8, fontSize: '0.82rem', zIndex: 20000,
           boxShadow: '0 4px 20px rgba(0,0,0,0.2)',
         }}>
@@ -2180,13 +2180,13 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
 function DecorThumb({ def }: { def?: DecorDef }) {
   return (
     <div style={{
-      width: '100%', aspectRatio: 2 / 3, background: 'linear-gradient(#f6f5f2, #efede8)', borderRadius: 4,
+      width: '100%', aspectRatio: 2 / 3, background: 'linear-gradient(var(--ui-fill2), var(--ui-fill))', borderRadius: 4,
       display: 'flex', alignItems: 'flex-end', justifyContent: 'center', overflow: 'hidden', position: 'relative',
     }}>
       {def ? (
         <img src={coverSrc(def.src)} alt="" draggable={false} style={{ height: `${def.height * 100}%`, maxWidth: '100%', objectFit: 'contain', objectPosition: 'bottom', display: 'block', pointerEvents: 'none' }} />
       ) : (
-        <span style={{ alignSelf: 'center', fontSize: '0.7rem', color: '#aaa' }}>Not available</span>
+        <span style={{ alignSelf: 'center', fontSize: '0.7rem', color: 'var(--ui-faint)' }}>Not available</span>
       )}
       <div aria-hidden style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, background: 'rgba(0,0,0,0.06)' }} />
     </div>
@@ -2273,10 +2273,10 @@ function CustomDecorSheet({ draft, busy, onChange, onReplace, onBuiltIn, onSave,
       alignItems: 'center', justifyContent: 'center', padding: 20,
     }} onClick={onClose}>
       <div className="admin-modal admin-custom-decor" role="dialog" aria-label="Your decoration" style={{
-        background: '#fff', borderRadius: 12, width: '100%', maxWidth: 560, maxHeight: '90vh',
+        background: 'var(--ui-surface)', borderRadius: 12, width: '100%', maxWidth: 560, maxHeight: '90vh',
         overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.15)',
       }} onClick={e => e.stopPropagation()}>
-        <div style={{ padding: '14px 18px', borderBottom: '1px solid #eee', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--ui-line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{draft.frame ? (isNew ? 'Photo frame' : `Photo frame #${draft.at + 1}`) : isNew ? 'Your own decoration' : `Decoration #${draft.at + 1}`}</span>
           <button onClick={onClose} aria-label="Close" style={btnStyle({ secondary: true, small: true })}><X size={14} /></button>
         </div>
@@ -2313,15 +2313,15 @@ function CustomDecorSheet({ draft, busy, onChange, onReplace, onBuiltIn, onSave,
                   onPointerDown={onPhotoDown} onPointerMove={onPhotoMove} onPointerUp={onPhotoUp} onPointerCancel={onPhotoUp}
                   style={{ width: 'min(240px, 70vw)', aspectRatio: 1, display: 'block', cursor: 'grab', touchAction: 'none', borderRadius: 2, boxShadow: '0 2px 10px rgba(0,0,0,0.12)' }} />
               </div>
-              <div style={{ fontSize: '0.72rem', color: '#999', marginTop: 8, textAlign: 'center', lineHeight: 1.4 }}>Drag the photo to position it; double-tap to center.</div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--ui-muted)', marginTop: 8, textAlign: 'center', lineHeight: 1.4 }}>Drag the photo to position it; double-tap to center.</div>
               <PhotoSlider id="frame-zoom" label="Zoom" value={draft.place.zoom} min={100} max={300} onChange={v => setPlace({ zoom: v })} />
               <PhotoSlider id="frame-blur" label="Blur" value={draft.place.blur} min={0} max={100} onChange={v => setPlace({ blur: v })} />
-              <div style={{ fontSize: '0.72rem', color: '#999', marginTop: 4, lineHeight: 1.4 }}>Blur keeps the mood of a photo without showing who or what is in it. Only the framed, blurred version is saved.</div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--ui-muted)', marginTop: 4, lineHeight: 1.4 }}>Blur keeps the mood of a photo without showing who or what is in it. Only the framed, blurred version is saved.</div>
             </div>
           )}
 
           {!draft.transparent && (
-            <div role="note" style={{ marginTop: 12, padding: '8px 12px', borderRadius: 8, background: '#f6f6f4', fontSize: '0.76rem', lineHeight: 1.45, color: '#666' }}>
+            <div role="note" style={{ marginTop: 12, padding: '8px 12px', borderRadius: 8, background: 'var(--ui-fill2)', fontSize: '0.76rem', lineHeight: 1.45, color: 'var(--ui-text2)' }}>
               This image has no transparent background, so it will stand on the shelf as a rectangle. It works best as a PNG with the background removed.
             </div>
           )}
@@ -2331,11 +2331,11 @@ function CustomDecorSheet({ draft, busy, onChange, onReplace, onBuiltIn, onSave,
             <button type="button" onClick={() => setHeight(height - 0.05)} disabled={height <= min} aria-label="Smaller" style={{ ...stepBtn, opacity: height <= min ? 0.4 : 1 }}><Minus size={14} /></button>
             <input id="custom-decor-size" type="range" min={min} max={max} step={0.01} value={height}
               onChange={e => setHeight(Number(e.target.value))}
-              style={{ flex: 1, minWidth: 0, minHeight: 34, accentColor: '#1a1a1a', touchAction: 'none', cursor: 'pointer' }} />
+              style={{ flex: 1, minWidth: 0, minHeight: 34, accentColor: 'var(--ui-text)', touchAction: 'none', cursor: 'pointer' }} />
             <button type="button" onClick={() => setHeight(height + 0.05)} disabled={height >= max} aria-label="Bigger" style={{ ...stepBtn, opacity: height >= max ? 0.4 : 1 }}><Plus size={14} /></button>
             <span style={{ fontSize: '0.8rem', fontVariantNumeric: 'tabular-nums', width: 42, textAlign: 'right', flexShrink: 0 }}>{pct}%</span>
           </div>
-          <div style={{ fontSize: '0.72rem', color: '#999', marginTop: 4, lineHeight: 1.4 }}>
+          <div style={{ fontSize: '0.72rem', color: 'var(--ui-muted)', marginTop: 4, lineHeight: 1.4 }}>
             {pct >= 100 ? 'As tall as a paperback.' : `${pct}% as tall as a paperback.`}{wide ? ' It\u2019s wider than a book, so it takes two slots on the shelf.' : ''}{height >= max && max < CUSTOM_HEIGHT.max ? (draft.frame ? ' As wide as a book: the biggest that fits one slot.' : ' As wide as two books: the biggest that fits the shelf.') : ''}
           </div>
 
@@ -2366,7 +2366,7 @@ function PhotoSlider({ id, label, value, min, max, onChange }: { id: string; lab
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10 }}>
       <label htmlFor={id} style={{ width: 52, flexShrink: 0, fontSize: '0.82rem' }}>{label}</label>
       <input id={id} type="range" min={min} max={max} value={value} onChange={e => onChange(Number(e.target.value))}
-        style={{ flex: 1, minWidth: 0, minHeight: 34, accentColor: '#1a1a1a', touchAction: 'none', cursor: 'pointer' }} />
+        style={{ flex: 1, minWidth: 0, minHeight: 34, accentColor: 'var(--ui-text)', touchAction: 'none', cursor: 'pointer' }} />
     </div>
   );
 }
@@ -2374,7 +2374,7 @@ function PhotoSlider({ id, label, value, min, max, onChange }: { id: string; lab
 // Decorations only stand on the Vitsoe shelf.
 function MinimalDecorWarning() {
   return (
-    <div role="note" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '9px 12px', marginBottom: 12, borderRadius: 8, background: '#fff8e6', border: '1px solid #f0e0b0', fontSize: '0.78rem', lineHeight: 1.45, color: '#5c4a1a' }}>
+    <div role="note" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '9px 12px', marginBottom: 12, borderRadius: 8, background: 'var(--ui-warn-bg)', border: '1px solid var(--ui-warn-line)', fontSize: '0.78rem', lineHeight: 1.45, color: '#5c4a1a' }}>
       <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
       <span>Decorations only show on the Vitsoe and Billy shelves. With the Minimal shelf they stay in your list but won&rsquo;t appear on the site.</span>
     </div>
@@ -2523,7 +2523,7 @@ function BookCover({ book }: { book: Book }) {
           }}
         />
       )}
-      {state === 'error' && <span style={{ color: '#ccc', fontSize: '0.65rem', textAlign: 'center' }}>No cover</span>}
+      {state === 'error' && <span style={{ color: 'var(--ui-faint)', fontSize: '0.65rem', textAlign: 'center' }}>No cover</span>}
     </>
   );
 }
@@ -2549,13 +2549,13 @@ const SORT_NOTES: Record<SortOrder, string> = {
 function LookSelect({ label, value, onChange, items }: { label: string; value: string; onChange: (v: string) => void; items: { value: string; label: string }[] }) {
   return (
     <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <span style={{ fontSize: '0.78rem', color: '#888' }}>{label}</span>
+      <span style={{ fontSize: '0.78rem', color: 'var(--ui-muted)' }}>{label}</span>
       <span style={{ position: 'relative', display: 'inline-flex' }}>
         <select value={value} onChange={e => onChange(e.target.value)}
-          style={{ appearance: 'none', WebkitAppearance: 'none', border: 'none', borderRadius: 7, background: '#f0f0f0', color: '#1a1a1a', font: 'inherit', fontSize: '0.8rem', fontWeight: 600, padding: '7px 30px 7px 12px', minHeight: 0, cursor: 'pointer' }}>
+          style={{ appearance: 'none', WebkitAppearance: 'none', border: 'none', borderRadius: 7, background: 'var(--ui-fill)', color: 'var(--ui-text)', font: 'inherit', fontSize: '0.8rem', fontWeight: 600, padding: '7px 30px 7px 12px', minHeight: 0, cursor: 'pointer' }}>
           {items.map(it => <option key={it.value} value={it.value}>{it.label}</option>)}
         </select>
-        <svg aria-hidden="true" width="10" height="6" viewBox="0 0 10 6" style={{ position: 'absolute', right: 12, top: '50%', marginTop: -3, pointerEvents: 'none' }}><path d="M1 1l4 4 4-4" fill="none" stroke="#777" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        <svg aria-hidden="true" width="10" height="6" viewBox="0 0 10 6" style={{ position: 'absolute', right: 12, top: '50%', marginTop: -3, pointerEvents: 'none' }}><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" style={{ color: 'var(--ui-muted)' }} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </span>
     </label>
   );
@@ -2564,13 +2564,13 @@ function LookSelect({ label, value, onChange, items }: { label: string; value: s
 function LookSwitch({ label, value, onChange, items, title }: { label: string; value: string; onChange: (v: string) => void; items: { value: string; label: string }[]; title?: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }} title={title}>
-      <span style={{ fontSize: '0.78rem', color: '#888' }}>{label}</span>
-      <div role="radiogroup" aria-label={label} style={{ display: 'flex', background: '#f0f0f0', borderRadius: 7, padding: 2 }}>
+      <span style={{ fontSize: '0.78rem', color: 'var(--ui-muted)' }}>{label}</span>
+      <div role="radiogroup" aria-label={label} style={{ display: 'flex', background: 'var(--ui-fill)', borderRadius: 7, padding: 2 }}>
         {items.map(it => (
           <button key={it.value} type="button" role="radio" aria-checked={value === it.value} onClick={() => onChange(it.value)}
             style={{
               border: 'none', borderRadius: 5, padding: '5px 12px', font: 'inherit', fontSize: '0.8rem', cursor: 'pointer',
-              background: value === it.value ? '#fff' : 'transparent', color: value === it.value ? '#1a1a1a' : '#777',
+              background: value === it.value ? 'var(--ui-seg-on)' : 'transparent', color: value === it.value ? 'var(--ui-text)' : 'var(--ui-muted)',
               fontWeight: value === it.value ? 600 : 400, boxShadow: value === it.value ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
             }}>
             {it.label}
@@ -2587,8 +2587,8 @@ const btnStyle = ({ secondary, small }: { secondary?: boolean; small?: boolean }
   border: 'none', borderRadius: 5,
   fontSize: small ? '0.72rem' : '0.82rem',
   fontWeight: 500, cursor: 'pointer',
-  background: secondary ? '#eee' : '#1a1a1a',
-  color: secondary ? '#333' : '#fff',
+  background: secondary ? 'var(--ui-fill)' : 'var(--ui-ink)',
+  color: secondary ? 'var(--ui-text)' : 'var(--ui-on-ink)',
   transition: 'background 0.15s',
   textDecoration: 'none',
 });
@@ -2596,22 +2596,22 @@ const btnStyle = ({ secondary, small }: { secondary?: boolean; small?: boolean }
 const cardStyle: React.CSSProperties = {
   // Icon, text and button stay in one row; the text wraps, the button stays on the right.
   display: 'flex', alignItems: 'center', gap: 12,
-  border: '1px solid #eee', borderRadius: 10, padding: '12px 14px', minWidth: 0,
+  border: '1px solid var(--ui-line)', borderRadius: 10, padding: '12px 14px', minWidth: 0,
 };
 
 // The + and \u2212 buttons beside the link fields, as tall as the fields.
 const linkBtn: React.CSSProperties = {
   width: 36, minHeight: 0, padding: 0, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-  border: '1px solid #ddd', borderRadius: 4, background: '#fff', color: '#333', cursor: 'pointer', font: 'inherit',
+  border: '1px solid var(--ui-border)', borderRadius: 4, background: 'var(--ui-surface)', color: 'var(--ui-text)', cursor: 'pointer', font: 'inherit',
 };
 
 const inputStyle: React.CSSProperties = {
-  width: '100%', padding: '7px 9px', border: '1px solid #ddd',
+  width: '100%', padding: '7px 9px', border: '1px solid var(--ui-border)',
   borderRadius: 4, fontSize: '0.82rem', fontFamily: 'inherit',
   boxSizing: 'border-box',
 };
 
 const labelStyle: React.CSSProperties = {
   display: 'block', fontSize: '0.75rem', fontWeight: 500,
-  color: '#555', marginBottom: 3, marginTop: 9,
+  color: 'var(--ui-text2)', marginBottom: 3, marginTop: 9,
 };

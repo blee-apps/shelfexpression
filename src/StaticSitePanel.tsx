@@ -47,16 +47,16 @@ export default function StaticSitePanel({ getContent, bookCount, onClose }: {
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
     }} onClick={() => !busy && onClose()}>
       <div className="admin-modal static-site-panel" style={{
-        background: '#fff', borderRadius: 12, width: '100%', maxWidth: 480, maxHeight: '90vh',
+        background: 'var(--ui-surface)', borderRadius: 12, width: '100%', maxWidth: 480, maxHeight: '90vh',
         overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.15)',
       }} onClick={e => e.stopPropagation()}>
-        <div style={{ padding: '14px 18px', borderBottom: '1px solid #eee', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--ui-line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>Export site</span>
           <button onClick={onClose} disabled={busy} style={btn({ secondary: true, small: true })} aria-label="Close"><X size={14} /></button>
         </div>
 
         <div style={{ padding: '6px 18px 16px', overflow: 'auto', flex: 1 }}>
-          <p style={{ fontSize: '0.78rem', color: '#777', lineHeight: 1.5, margin: '8px 0 4px' }}>
+          <p style={{ fontSize: '0.78rem', color: 'var(--ui-muted)', lineHeight: 1.5, margin: '8px 0 4px' }}>
             Downloads your shelf as a website you can upload to any web host. No GitHub needed.
           </p>
 
@@ -66,7 +66,7 @@ export default function StaticSitePanel({ getContent, bookCount, onClose }: {
             <input type="checkbox" checked={s.editor} onChange={e => update({ editor: e.target.checked })} style={{ marginTop: 3, width: 16, height: 16, flexShrink: 0 }} />
             <span style={{ fontSize: '0.8rem', lineHeight: 1.45 }}>
               <b style={{ fontWeight: 600 }}>Include the editor</b>
-              <span style={{ display: 'block', color: '#888', fontSize: '0.75rem' }}>
+              <span style={{ display: 'block', color: 'var(--ui-muted)', fontSize: '0.75rem' }}>
                 Opens with Ctrl+Shift+U or 5 taps on the heading, so you can edit on the site and download it again. Visitors won’t see it.
               </span>
             </span>
@@ -77,8 +77,8 @@ export default function StaticSitePanel({ getContent, bookCount, onClose }: {
           </p>
         </div>
 
-        <div className="sheet-footer" style={{ padding: '12px 18px', paddingBottom: 'max(12px, env(safe-area-inset-bottom))', borderTop: '1px solid #eee', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.75rem', color: status?.error ? '#b42318' : '#888', flex: '1 1 180px', lineHeight: 1.4 }}>
+        <div className="sheet-footer" style={{ padding: '12px 18px', paddingBottom: 'max(12px, env(safe-area-inset-bottom))', borderTop: '1px solid var(--ui-line)', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '0.75rem', color: status?.error ? 'var(--ui-danger)' : 'var(--ui-muted)', flex: '1 1 180px', lineHeight: 1.4 }}>
             {status ? status.text : `${bookCount} book${bookCount === 1 ? '' : 's'}, as they are in the editor now.`}
           </span>
           <button onClick={create} disabled={busy || bookCount === 0}
