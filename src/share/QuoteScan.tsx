@@ -5,6 +5,8 @@ import { ChevronLeft } from 'lucide-react';
 import { tidyText, sentences } from './quotes';
 
 type Crop = { x: number; y: number; w: number; h: number };  // 0 to 1, of the photo
+// Starts small in the middle of the page, so you widen it onto the passage:
+// anything around the text (the next page, a table, fingers) throws off the reading.
 type Stage = 'crop' | 'reading' | 'pick';
 
 interface Props {
@@ -19,7 +21,7 @@ export default function QuoteScan({ file, onUse, onClose, toast }: Props) {
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
   const imgRef = useRef<HTMLImageElement>(null);
   const [stage, setStage] = useState<Stage>('crop');
-  const [crop, setCrop] = useState<Crop>({ x: 0.06, y: 0.06, w: 0.88, h: 0.88 });
+  const [crop, setCrop] = useState<Crop>({ x: 0.3, y: 0.38, w: 0.4, h: 0.24 });
   const [progress, setProgress] = useState(0);
   const [parts, setParts] = useState<string[]>([]);
   const [sel, setSel] = useState<[number, number] | null>(null);
