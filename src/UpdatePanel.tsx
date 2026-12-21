@@ -67,7 +67,7 @@ export default function UpdatePanel({ releases, guest, hasUnpublished, onClose }
     watch(live, true, d => alive.current && setStage(s => s.kind === 'live' ? { ...s, ready: d.ready, note: d.note } : s));
   });
 
-  const small = { fontSize: '0.78rem', color: '#777', lineHeight: 1.5 } as const;
+  const small = { fontSize: '0.78rem', color: 'var(--ui-muted)', lineHeight: 1.5 } as const;
   const files = plan ? plan.change.length + plan.remove.length : 0;
 
   return (
@@ -76,13 +76,13 @@ export default function UpdatePanel({ releases, guest, hasUnpublished, onClose }
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
     }} onClick={() => !busy && onClose()}>
       <div className="admin-modal update-panel" style={{
-        background: '#fff', borderRadius: 12, width: '100%', maxWidth: 520, maxHeight: '90vh',
+        background: 'var(--ui-surface)', borderRadius: 12, width: '100%', maxWidth: 520, maxHeight: '90vh',
         overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.15)',
       }} onClick={e => e.stopPropagation()}>
-        <div style={{ padding: '14px 18px', borderBottom: '1px solid #eee', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--ui-line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <div>
             <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{latest ? `Version ${latest.version} is ready` : 'You\u2019re up to date'}</div>
-            <div style={{ fontSize: '0.75rem', color: '#999', marginTop: 2 }}>You have version {CURRENT_VERSION}</div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--ui-muted)', marginTop: 2 }}>You have version {CURRENT_VERSION}</div>
           </div>
           <button onClick={onClose} disabled={busy} style={btn({ secondary: true, small: true })} aria-label="Close"><X size={14} /></button>
         </div>
@@ -93,23 +93,23 @@ export default function UpdatePanel({ releases, guest, hasUnpublished, onClose }
           {/* What's new, in every version since yours */}
           {releases.map(r => (
             <div key={r.version} className="update-notes" style={{ marginTop: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, borderBottom: '1px solid #f0f0f0', paddingBottom: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, borderBottom: '1px solid var(--ui-line)', paddingBottom: 6 }}>
                 <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{r.version}</span>
-                <span style={{ fontSize: '0.8rem', color: '#555' }}>{r.name}</span>
-                <a href={r.url} target="_blank" rel="noreferrer" style={{ marginLeft: 'auto', color: '#999' }} aria-label="Open on GitHub"><ExternalLink size={13} /></a>
+                <span style={{ fontSize: '0.8rem', color: 'var(--ui-text2)' }}>{r.name}</span>
+                <a href={r.url} target="_blank" rel="noreferrer" style={{ marginLeft: 'auto', color: 'var(--ui-muted)' }} aria-label="Open on GitHub"><ExternalLink size={13} /></a>
               </div>
               {parseNotes(r.notes).map((l, i) => {
-                const text = l.parts.map((p, j) => p.bold ? <b key={j} style={{ fontWeight: 600, color: '#1a1a1a' }}>{p.text}</b> : <span key={j}>{p.text}</span>);
-                if (l.kind === 'h') return <div key={i} style={{ fontSize: '0.8rem', fontWeight: 600, color: '#1a1a1a', margin: '10px 0 2px' }}>{text}</div>;
-                if (l.kind === 'li') return <div key={i} style={{ ...small, color: '#555', paddingLeft: 12, position: 'relative', margin: '3px 0' }}><span style={{ position: 'absolute', left: 0 }}>{'\u2022'}</span>{text}</div>;
-                return <p key={i} style={{ ...small, color: '#555', margin: '4px 0' }}>{text}</p>;
+                const text = l.parts.map((p, j) => p.bold ? <b key={j} style={{ fontWeight: 600, color: 'var(--ui-text)' }}>{p.text}</b> : <span key={j}>{p.text}</span>);
+                if (l.kind === 'h') return <div key={i} style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--ui-text)', margin: '10px 0 2px' }}>{text}</div>;
+                if (l.kind === 'li') return <div key={i} style={{ ...small, color: 'var(--ui-text2)', paddingLeft: 12, position: 'relative', margin: '3px 0' }}><span style={{ position: 'absolute', left: 0 }}>{'\u2022'}</span>{text}</div>;
+                return <p key={i} style={{ ...small, color: 'var(--ui-text2)', margin: '4px 0' }}>{text}</p>;
               })}
             </div>
           ))}
 
           {/* Why it can't install from here */}
           {latest && !canInstall && (
-            <p style={{ ...small, background: '#fafafa', borderRadius: 8, padding: '10px 12px', marginTop: 16 }}>
+            <p style={{ ...small, background: 'var(--ui-fill2)', borderRadius: 8, padding: '10px 12px', marginTop: 16 }}>
               {import.meta.env.DEV
                 ? 'You\u2019re running the editor on your computer. To update, open the editor on your live site, or pull the new version with git.'
                 : guest || !token
@@ -122,16 +122,16 @@ export default function UpdatePanel({ releases, guest, hasUnpublished, onClose }
 
           {/* What the update changes */}
           {canInstall && (
-            <div style={{ marginTop: 16, background: '#fafafa', borderRadius: 8, padding: '10px 12px' }}>
+            <div style={{ marginTop: 16, background: 'var(--ui-fill2)', borderRadius: 8, padding: '10px 12px' }}>
               {!plan && !planError && <span style={small}>Checking what changes{'\u2026'}</span>}
-              {planError && <span style={{ ...small, color: '#b42318' }}>{planError}</span>}
+              {planError && <span style={{ ...small, color: 'var(--ui-danger)' }}>{planError}</span>}
               {plan && (
                 <>
-                  <div style={{ ...small, color: '#333' }}>
+                  <div style={{ ...small, color: 'var(--ui-text)' }}>
                     {files ? `Updates ${files} file${files === 1 ? '' : 's'} of the app.` : 'Your files already match this version.'} Your books, covers and site details stay exactly as they are.
                   </div>
                   {plan.edited.length > 0 && (
-                    <div style={{ ...small, color: '#8a5a00', marginTop: 8, display: 'flex', gap: 8 }}>
+                    <div style={{ ...small, color: 'var(--ui-warn)', marginTop: 8, display: 'flex', gap: 8 }}>
                       <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 2 }} />
                       <span>You{'\u2019'}ve changed {plan.edited.length === 1 ? 'this file' : 'these files'} yourself, and the update replaces {plan.edited.length === 1 ? 'it' : 'them'}: {plan.edited.join(', ')}. You can get your version back from GitHub{'\u2019'}s history.</span>
                     </div>
@@ -144,24 +144,24 @@ export default function UpdatePanel({ releases, guest, hasUnpublished, onClose }
           )}
 
           {stage.kind === 'preview' && (
-            <div style={{ ...small, marginTop: 12, color: '#333' }}>
+            <div style={{ ...small, marginTop: 12, color: 'var(--ui-text)' }}>
               {stage.url
-                ? <>Preview ready. <a href={stage.url} target="_blank" rel="noreferrer" style={{ color: '#1a1a1a', fontWeight: 600 }}>Open the preview</a>, then make it live when you{'\u2019'}re happy.</>
+                ? <>Preview ready. <a href={stage.url} target="_blank" rel="noreferrer" style={{ color: 'var(--ui-text)', fontWeight: 600 }}>Open the preview</a>, then make it live when you{'\u2019'}re happy.</>
                 : stage.note || <><span className="admin-spinner" style={{ marginRight: 6 }} />Building a preview{'\u2026'}</>}
             </div>
           )}
           {stage.kind === 'live' && (
-            <div style={{ ...small, marginTop: 12, color: '#333', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ ...small, marginTop: 12, color: 'var(--ui-text)', display: 'flex', alignItems: 'center', gap: 6 }}>
               {stage.ready
-                ? <><Check size={14} style={{ color: '#1a7f37' }} /> Updated to {plan?.version}. Reload to use it.</>
+                ? <><Check size={14} style={{ color: 'var(--ui-ok)' }} /> Updated to {plan?.version}. Reload to use it.</>
                 : stage.note || <><span className="admin-spinner" /> Updated on GitHub. Your site is rebuilding{'\u2026'}</>}
             </div>
           )}
-          {stage.kind === 'error' && <div style={{ ...small, marginTop: 12, color: '#b42318' }}>{stage.text}</div>}
+          {stage.kind === 'error' && <div style={{ ...small, marginTop: 12, color: 'var(--ui-danger)' }}>{stage.text}</div>}
         </div>
 
         {canInstall && plan && files > 0 && stage.kind !== 'live' && (
-          <div className="sheet-footer" style={{ padding: '12px 18px', paddingBottom: 'max(12px, env(safe-area-inset-bottom))', borderTop: '1px solid #eee', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <div className="sheet-footer" style={{ padding: '12px 18px', paddingBottom: 'max(12px, env(safe-area-inset-bottom))', borderTop: '1px solid var(--ui-line)', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {stage.kind === 'working' && <span style={{ ...small, flex: '1 1 160px' }}>{stage.text}</span>}
             {stage.kind !== 'preview' && (
               <button onClick={preview} disabled={busy} style={{ ...btn({ secondary: true }), ...(busy ? { opacity: 0.5 } : {}) }}>Preview first</button>
@@ -172,7 +172,7 @@ export default function UpdatePanel({ releases, guest, hasUnpublished, onClose }
           </div>
         )}
         {stage.kind === 'live' && stage.ready && (
-          <div className="sheet-footer" style={{ padding: '12px 18px', paddingBottom: 'max(12px, env(safe-area-inset-bottom))', borderTop: '1px solid #eee', display: 'flex', justifyContent: 'flex-end' }}>
+          <div className="sheet-footer" style={{ padding: '12px 18px', paddingBottom: 'max(12px, env(safe-area-inset-bottom))', borderTop: '1px solid var(--ui-line)', display: 'flex', justifyContent: 'flex-end' }}>
             <button onClick={() => window.location.reload()} style={btn()}>Reload</button>
           </div>
         )}

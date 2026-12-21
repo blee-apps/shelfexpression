@@ -91,15 +91,15 @@ export function SiteFields({ value: s, onChange, bookCount }: {
 export const sheetBtn = ({ secondary, small }: { secondary?: boolean; small?: boolean } = {}): React.CSSProperties => ({
   display: 'inline-flex', alignItems: 'center', gap: 5, padding: small ? '5px 10px' : '8px 16px',
   border: 'none', borderRadius: 5, fontSize: small ? '0.72rem' : '0.82rem', fontWeight: 500, cursor: 'pointer',
-  background: secondary ? '#eee' : '#1a1a1a', color: secondary ? '#333' : '#fff', flexShrink: 0,
+  background: secondary ? 'var(--ui-fill)' : 'var(--ui-ink)', color: secondary ? 'var(--ui-text)' : 'var(--ui-on-ink)', flexShrink: 0,
 });
 const arrowBtn = (off: boolean): React.CSSProperties => ({
   flex: 1, width: 28, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0,
-  border: 'none', borderRadius: 4, background: '#eee', color: '#333', cursor: off ? 'default' : 'pointer', opacity: off ? 0.35 : 1,
+  border: 'none', borderRadius: 4, background: 'var(--ui-fill)', color: 'var(--ui-text)', cursor: off ? 'default' : 'pointer', opacity: off ? 0.35 : 1,
 });
 export const fieldInput: React.CSSProperties = {
-  width: '100%', padding: '7px 9px', border: '1px solid #ddd', borderRadius: 4,
+  width: '100%', padding: '7px 9px', border: '1px solid var(--ui-border)', borderRadius: 4,
   fontSize: '0.82rem', fontFamily: 'inherit', boxSizing: 'border-box',
 };
-export const fieldLabel: React.CSSProperties = { display: 'block', fontSize: '0.75rem', fontWeight: 500, color: '#555', marginBottom: 4, marginTop: 12 };
-export const fieldHint: React.CSSProperties = { fontSize: '0.72rem', color: '#999', fontWeight: 400 };
+export const fieldLabel: React.CSSProperties = { display: 'block', fontSize: '0.75rem', fontWeight: 500, color: 'var(--ui-text2)', marginBottom: 4, marginTop: 12 };
+export const fieldHint: React.CSSProperties = { fontSize: '0.72rem', color: 'var(--ui-muted)', fontWeight: 400 };

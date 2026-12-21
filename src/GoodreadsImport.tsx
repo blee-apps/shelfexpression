@@ -213,21 +213,21 @@ export default function GoodreadsImport({ existing, freeSlots, slotCount, gbKey,
   const pill = (active: boolean): React.CSSProperties => ({
     flexShrink: 0, padding: '5px 11px', borderRadius: 999, border: 'none', cursor: 'pointer',
     fontSize: '0.78rem', fontWeight: 500, minHeight: 30,
-    background: active ? '#1a1a1a' : '#eee', color: active ? '#fff' : '#333',
+    background: active ? 'var(--ui-ink)' : 'var(--ui-fill)', color: active ? 'var(--ui-on-ink)' : 'var(--ui-text)',
   });
   const primary = (disabled: boolean): React.CSSProperties => ({
     display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', border: 'none', borderRadius: 6,
     fontSize: '0.85rem', fontWeight: 500, cursor: disabled ? 'default' : 'pointer', minHeight: 36,
-    background: '#1a1a1a', color: '#fff', opacity: disabled ? 0.4 : 1,
+    background: 'var(--ui-ink)', color: 'var(--ui-on-ink)', opacity: disabled ? 0.4 : 1,
   });
-  const secondary: React.CSSProperties = { ...primary(false), background: '#eee', color: '#333' };
+  const secondary: React.CSSProperties = { ...primary(false), background: 'var(--ui-fill)', color: 'var(--ui-text)' };
 
   return (
-    <div className="gr-import" style={{
-      position: 'fixed', inset: 0, zIndex: 10001, background: '#fff', display: 'flex', flexDirection: 'column',
-      fontFamily: '"Scoutie Sans Variable", system-ui, sans-serif', color: '#1a1a1a',
+    <div className="gr-import ui-scope" style={{
+      position: 'fixed', inset: 0, zIndex: 10001, background: 'var(--ui-surface)', display: 'flex', flexDirection: 'column',
+      fontFamily: '"Scoutie Sans Variable", system-ui, sans-serif', color: 'var(--ui-text)',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', paddingTop: 'max(12px, env(safe-area-inset-top))', borderBottom: '1px solid #eee' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', paddingTop: 'max(12px, env(safe-area-inset-top))', borderBottom: '1px solid var(--ui-line)' }}>
         <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>Import from Goodreads</span>
         <div style={{ flex: 1 }} />
         <button onClick={() => { closedRef.current = true; skipBlurbs(); onClose(); }} aria-label="Close"
@@ -236,12 +236,12 @@ export default function GoodreadsImport({ existing, freeSlots, slotCount, gbKey,
 
       {!rows ? (
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', justifyContent: 'center', padding: '32px 20px' }}>
-          <div style={{ maxWidth: 440, display: 'flex', flexDirection: 'column', gap: 16, fontSize: '0.9rem', lineHeight: 1.5, color: '#444' }}>
+          <div style={{ maxWidth: 440, display: 'flex', flexDirection: 'column', gap: 16, fontSize: '0.9rem', lineHeight: 1.5, color: 'var(--ui-text2)' }}>
             <p style={{ margin: 0 }}>
               Pick books from your Goodreads library to fill your shelf's {freeSlots} free {freeSlots === 1 ? 'slot' : 'slots'}.
             </p>
             <ol style={{ margin: 0, paddingLeft: 20, listStyle: 'decimal' }}>
-              <li>On Goodreads, open <a href="https://www.goodreads.com/review/import" target="_blank" rel="noreferrer" style={{ color: '#1a1a1a' }}>Import and export</a> and tap Export Library.</li>
+              <li>On Goodreads, open <a href="https://www.goodreads.com/review/import" target="_blank" rel="noreferrer" style={{ color: 'var(--ui-text)' }}>Import and export</a> and tap Export Library.</li>
               <li>When it's ready, download the file (it ends in .csv).</li>
               <li>Choose that file here.</li>
             </ol>
@@ -250,9 +250,9 @@ export default function GoodreadsImport({ existing, freeSlots, slotCount, gbKey,
                 <Upload size={15} /> Choose file…
               </button>
             </div>
-            {freeSlots <= 0 && <p style={{ margin: 0, color: '#b42318' }}>The shelf is full ({slotCount} slots). Remove something first.</p>}
-            {error && <p style={{ margin: 0, color: '#b42318' }}>{error}</p>}
-            <p style={{ margin: 0, fontSize: '0.8rem', color: '#888' }}>
+            {freeSlots <= 0 && <p style={{ margin: 0, color: 'var(--ui-danger)' }}>The shelf is full ({slotCount} slots). Remove something first.</p>}
+            {error && <p style={{ margin: 0, color: 'var(--ui-danger)' }}>{error}</p>}
+            <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--ui-muted)' }}>
               The file stays on this device. Covers and blurbs are looked up for the books you pick.
             </p>
             <input ref={fileRef} type="file" accept=".csv,text/csv" hidden
@@ -261,7 +261,7 @@ export default function GoodreadsImport({ existing, freeSlots, slotCount, gbKey,
         </div>
       ) : (
         <>
-          <div style={{ padding: '10px 16px', borderBottom: '1px solid #eee', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--ui-line)', display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', gap: 6, overflowX: 'auto' }}>
               {SHELVES.filter(s => s.id === 'all' || counts[s.id]).map(s => (
                 <button key={s.id} onClick={() => setShelf(s.id)} style={pill(shelf === s.id)}>
@@ -269,15 +269,15 @@ export default function GoodreadsImport({ existing, freeSlots, slotCount, gbKey,
                 </button>
               ))}
             </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1px solid #ddd', borderRadius: 6, padding: '0 10px' }}>
-              <Search size={14} color="#999" />
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1px solid var(--ui-border)', borderRadius: 6, padding: '0 10px' }}>
+              <Search size={14} style={{ color: 'var(--ui-muted)' }} />
               <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Filter by title or author"
                 style={{ flex: 1, border: 'none', outline: 'none', padding: '8px 0', fontSize: 16, background: 'transparent', minWidth: 0 }} />
             </label>
           </div>
 
           <div style={{ flex: 1, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
-            {list.length === 0 && <p style={{ padding: 20, color: '#888', fontSize: '0.85rem' }}>No books here.</p>}
+            {list.length === 0 && <p style={{ padding: 20, color: 'var(--ui-muted)', fontSize: '0.85rem' }}>No books here.</p>}
             {list.map(b => {
               const k = keyOf(b);
               const already = onShelf(b);
@@ -287,27 +287,27 @@ export default function GoodreadsImport({ existing, freeSlots, slotCount, gbKey,
                 <button key={k} onClick={() => !disabled && toggle(b)} disabled={disabled}
                   style={{
                     display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left',
-                    padding: '9px 16px', border: 'none', borderBottom: '1px solid #f2f2f2', background: on ? '#f6f6f4' : '#fff',
+                    padding: '9px 16px', border: 'none', borderBottom: '1px solid var(--ui-line)', background: on ? 'var(--ui-fill2)' : 'var(--ui-surface)',
                     cursor: disabled ? 'default' : 'pointer', opacity: disabled && !on ? 0.4 : 1, minHeight: 0, font: 'inherit', color: 'inherit',
                   }}>
                   <span style={{
                     flexShrink: 0, width: 20, height: 20, borderRadius: 5, display: 'grid', placeItems: 'center',
-                    border: on ? 'none' : '1.5px solid #ccc', background: on ? '#1a1a1a' : '#fff',
-                  }}>{on && <Check size={14} color="#fff" strokeWidth={3} />}</span>
+                    border: on ? 'none' : '1.5px solid var(--ui-border)', background: on ? 'var(--ui-ink)' : 'var(--ui-surface)',
+                  }}>{on && <Check size={14} strokeWidth={3} style={{ color: 'var(--ui-on-ink)' }} />}</span>
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: 'block', fontSize: '0.88rem', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.title}</span>
-                    <span style={{ display: 'block', fontSize: '0.75rem', color: '#888', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <span style={{ display: 'block', fontSize: '0.75rem', color: 'var(--ui-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {b.author}{b.year ? ` \u00b7 ${b.year}` : ''}{b.rating ? ` \u00b7 ${'\u2605'.repeat(Math.floor(b.rating))}${b.rating % 1 ? '\u00bd' : ''}` : ''}
                     </span>
                   </span>
-                  {already && <span style={{ flexShrink: 0, fontSize: '0.7rem', color: '#888' }}>On shelf</span>}
+                  {already && <span style={{ flexShrink: 0, fontSize: '0.7rem', color: 'var(--ui-muted)' }}>On shelf</span>}
                 </button>
               );
             })}
           </div>
 
-          <div className="sheet-footer" style={{ padding: '12px 16px', paddingBottom: 'max(12px, env(safe-area-inset-bottom))', borderTop: '1px solid #eee', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ flex: 1, fontSize: '0.8rem', color: full ? '#1a1a1a' : '#888', lineHeight: 1.35 }}>
+          <div className="sheet-footer" style={{ padding: '12px 16px', paddingBottom: 'max(12px, env(safe-area-inset-bottom))', borderTop: '1px solid var(--ui-line)', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ flex: 1, fontSize: '0.8rem', color: full ? 'var(--ui-text)' : 'var(--ui-muted)', lineHeight: 1.35 }}>
               {progress
                 ? `Finding covers and blurbs\u2026 ${progress.done} of ${progress.total}`
                 : `${picked.length} of ${freeSlots} free ${freeSlots === 1 ? 'slot' : 'slots'}`}

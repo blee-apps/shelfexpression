@@ -59,22 +59,22 @@ export default function AdminGate({ onClose, books }: Props) {
   }
 
   return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(253,253,253,0.97)', color: '#1a1a1a',
+    <div className="ui-scope" style={{
+      position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--ui-veil)', color: 'var(--ui-text)',
       fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "Scoutie Sans Variable", sans-serif',
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
     }}>
-      <div style={{ width: '100%', maxWidth: 380, background: '#fff', border: '1px solid #eee', borderRadius: 10, padding: 22, boxShadow: '0 8px 30px rgba(0,0,0,0.08)', position: 'relative' }}>
+      <div style={{ width: '100%', maxWidth: 380, background: 'var(--ui-surface)', border: '1px solid var(--ui-line)', borderRadius: 10, padding: 22, boxShadow: '0 8px 30px rgba(0,0,0,0.08)', position: 'relative' }}>
         <button onClick={onClose} aria-label="Close"
-          style={{ position: 'absolute', top: 12, right: 12, border: 'none', background: 'none', cursor: 'pointer', color: '#999', padding: 4 }}>
+          style={{ position: 'absolute', top: 12, right: 12, border: 'none', background: 'none', cursor: 'pointer', color: 'var(--ui-muted)', padding: 4 }}>
           <X size={16} />
         </button>
         <h2 style={{ fontSize: '1.05rem', fontWeight: 600, margin: '0 0 6px' }}>Bookshelf Editor</h2>
         {state === 'checking' ? (
-          <p style={{ fontSize: '0.82rem', color: '#888', margin: 0 }}>Checking your GitHub key…</p>
+          <p style={{ fontSize: '0.82rem', color: 'var(--ui-muted)', margin: 0 }}>Checking your GitHub key…</p>
         ) : (
           <>
-            <p style={{ fontSize: '0.82rem', color: '#666', lineHeight: 1.5, margin: '0 0 14px' }}>
+            <p style={{ fontSize: '0.82rem', color: 'var(--ui-text2)', lineHeight: 1.5, margin: '0 0 14px' }}>
               {SITE.github.repo
                 ? <>Paste a GitHub fine-grained key with access to <b>{SITE.github.repo}</b>. It stays on this device.</>
                 : <>This site doesn’t know its GitHub repo yet. Open the editor on your computer (<code>npm run dev</code>) and add it in <b>Site details</b>.</>}
@@ -82,22 +82,22 @@ export default function AdminGate({ onClose, books }: Props) {
             {SITE.github.repo && <form onSubmit={e => { e.preventDefault(); unlock(); }}>
               <input type="password" value={token} onChange={e => setToken(e.target.value)} autoFocus
                 placeholder="github_pat_…" autoComplete="off" autoCapitalize="off" spellCheck={false}
-                style={{ width: '100%', padding: '9px 10px', border: '1px solid #ddd', borderRadius: 6, fontSize: '16px', fontFamily: 'ui-monospace, Menlo, monospace', boxSizing: 'border-box' }} />
-              {error && <p style={{ fontSize: '0.78rem', color: '#b42318', margin: '8px 0 0', lineHeight: 1.4 }}>{error}</p>}
+                style={{ width: '100%', padding: '9px 10px', border: '1px solid var(--ui-border)', borderRadius: 6, fontSize: '16px', fontFamily: 'ui-monospace, Menlo, monospace', boxSizing: 'border-box' }} />
+              {error && <p style={{ fontSize: '0.78rem', color: 'var(--ui-danger)', margin: '8px 0 0', lineHeight: 1.4 }}>{error}</p>}
               <button type="submit" disabled={busy}
-                style={{ marginTop: 12, width: '100%', padding: '9px 14px', border: 'none', borderRadius: 6, background: '#1a1a1a', color: '#fff', fontSize: '0.85rem', fontWeight: 500, cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.6 : 1 }}>
+                style={{ marginTop: 12, width: '100%', padding: '9px 14px', border: 'none', borderRadius: 6, background: 'var(--ui-ink)', color: 'var(--ui-on-ink)', fontSize: '0.85rem', fontWeight: 500, cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.6 : 1 }}>
                 {busy ? 'Checking…' : 'Unlock'}
               </button>
             </form>}
-            {SITE.github.repo && <p style={{ fontSize: '0.72rem', color: '#999', lineHeight: 1.5, margin: '12px 0 0' }}>
+            {SITE.github.repo && <p style={{ fontSize: '0.72rem', color: 'var(--ui-muted)', lineHeight: 1.5, margin: '12px 0 0' }}>
               Make one at github.com → Settings → Developer settings → Fine-grained tokens. Choose only this repo, and give it Contents: Read and write.
             </p>}
-            {SITE.guestMode && <div style={{ borderTop: '1px solid #eee', margin: '16px 0 0', paddingTop: 14 }}>
+            {SITE.guestMode && <div style={{ borderTop: '1px solid var(--ui-line)', margin: '16px 0 0', paddingTop: 14 }}>
               <button onClick={() => setState('guest')}
-                style={{ width: '100%', padding: '9px 14px', border: '1px solid #ddd', borderRadius: 6, background: '#fff', color: '#1a1a1a', fontSize: '0.85rem', fontWeight: 500, cursor: 'pointer' }}>
+                style={{ width: '100%', padding: '9px 14px', border: '1px solid var(--ui-border)', borderRadius: 6, background: 'var(--ui-surface)', color: 'var(--ui-text)', fontSize: '0.85rem', fontWeight: 500, cursor: 'pointer' }}>
                 Continue as guest
               </button>
-              <p style={{ fontSize: '0.72rem', color: '#999', lineHeight: 1.5, margin: '8px 0 0', textAlign: 'center' }}>
+              <p style={{ fontSize: '0.72rem', color: 'var(--ui-muted)', lineHeight: 1.5, margin: '8px 0 0', textAlign: 'center' }}>
                 Try the editor, make share images or a static site. Nothing is published.
               </p>
             </div>}
