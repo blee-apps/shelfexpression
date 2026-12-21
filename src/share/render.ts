@@ -2010,13 +2010,15 @@ function fanOut(items: StackItem[], pose: FanPose, U: number) {
   const n = items.length;
   if (!n) return;
   // Angles (degrees, clockwise) and layer (0 = on top) for each book, in order.
-  const step = Math.min(16, 64 / Math.max(1, n - 1));
+  // Center spreads more gently: smaller angles about a pivot further down,
+  // so the bottom edges make a softer arc.
+  const step = pose === 'center' ? Math.min(10, 40 / Math.max(1, n - 1)) : Math.min(16, 64 / Math.max(1, n - 1));
   const slots: { a: number; layer: number }[] = items.map((_, i) => pose === 'hand'
     // The first on top at the right, the rest fanning back to the left.
     ? { a: ((n - 1) / 2 - i) * step, layer: i }
     // The first in the middle; the rest alternate left and right behind it.
     : { a: (i === 0 ? 0 : (i % 2 ? -1 : 1) * Math.ceil(i / 2)) * step, layer: i === 0 ? 0 : Math.ceil(i / 2) });
-  const r = U * 0.3;   // the gap from the pivot to the bottom edges
+  const r = U * (pose === 'center' ? 0.75 : 0.3);   // the gap from the pivot to the bottom edges
   let z = 0;
   const depthAt: number[] = [];
   const order = [...slots.keys()].sort((x, y) => slots[x].layer - slots[y].layer || x - y);
