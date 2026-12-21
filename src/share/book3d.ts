@@ -5,7 +5,7 @@
 
 import { faceWearNow, drawEdgeWear, type FaceWear, type Wear } from '../wear';
 import { layoutBlurb, drawBlurb } from '../blurb';
-import { drawBookGL, bookBounds, forgetTexture } from './book3dgl';
+import { drawBookGL, bookBounds, forgetTexture, type GLBookFaces } from './book3dgl';
 
 const SANS = '"Scoutie Sans Variable", "Helvetica Neue", Arial, sans-serif';
 
@@ -136,9 +136,10 @@ function makeEnds(w: number, d: number, title: string, author: string, wearOf?: 
 // Draws the book turned `deg` degrees (0 = cover facing forward; positive
 // turns the spine toward the viewer). (x, y, w, h) is where the flat cover
 // would sit; the book turns about that box's vertical center line.
-export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number,
-  deg: number, opts: { pages?: number; title?: string; author?: string; synopsis?: string; shadow?: number; wear?: Wear; tilt?: number } = {}) {
-  const d = Math.max(4, w * depthRatio(opts.pages));
+// The faces of a book in 3D (spine, back, page edges), made once and kept
+// for each cover at its size and wear.
+function facesFor(img: HTMLImageElement, w: number, h: number, d: number,
+  opts: { title?: string; author?: string; synopsis?: string; wear?: Wear }): Faces {
   // The spine and back take the book's wear once it's ready (until then, plain).
   const fw = opts.wear && opts.wear !== 'off' && img.naturalWidth
     ? faceWearNow(opts.title || '', opts.author || '', img.naturalWidth / img.naturalHeight, opts.wear) : null;
@@ -154,11 +155,28 @@ export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement,
     for (const c of [old.spine, old.back, old.pages, old.top, old.bottom]) if (c) { forgetTexture(c); c.width = c.height = 0; }
   }
   if (!f) m.set(key, f = makeFaces(img, opts.title || '', opts.author || '', w, h, d, fw, opts.synopsis, fw ? opts.wear : undefined));
+  if (!f.top) Object.assign(f, makeEnds(w, d, opts.title || '', opts.author || '', fw ? opts.wear : undefined));
+  return f;
+}
+
+// The six faces for the 3D drawing (the cover is the picture itself).
+export function glFacesFor(img: HTMLImageElement, w: number, h: number, d: number,
+  opts: { title?: string; author?: string; synopsis?: string; wear?: Wear }): GLBookFaces & { color: string } {
+  const f = facesFor(img, w, h, d, opts);
+  return { front: img, back: f.back, spine: f.spine, fore: f.pages, top: f.top!, bottom: f.bottom!, color: f.color };
+}
+
+// Draws the book turned `deg` degrees (0 = cover facing forward; positive
+// turns the spine toward the viewer). (x, y, w, h) is where the flat cover
+// would sit; the book turns about that box's vertical center line.
+export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number,
+  deg: number, opts: { pages?: number; title?: string; author?: string; synopsis?: string; shadow?: number; wear?: Wear; tilt?: number } = {}) {
+  const d = Math.max(4, w * depthRatio(opts.pages));
+  const f = facesFor(img, w, h, d, opts);
 
   const D = h * 3.2;                 // camera distance: a gentle perspective
   // In true 3D when the device can (both axes); otherwise the strip drawing,
   // which turns left and right only.
-  if (!f.top) Object.assign(f, makeEnds(w, d, opts.title || '', opts.author || '', fw ? opts.wear : undefined));
   const tilt = opts.tilt ?? 0;
   if (opts.shadow) {
     const bb = bookBounds(x + w / 2, y + h / 2, w, h, d, deg, tilt, D);
