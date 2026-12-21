@@ -663,7 +663,7 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   else if (layout === 'stack') drawStack(ctx, books, o, p, tbox, W);
   // A square grid of three or four books, with titles, sets the titles beside
   // the covers, two by two, so the covers can be taller.
-  else if (o.size === 'square' && o.titles && books.length >= 3 && books.length <= 4 && books.every(b => !b.decor)) drawGridSide(ctx, books, o, p, tbox);
+  else if (o.size === 'square' && o.titles && books.length >= 3 && books.length <= 4 && books.some(b => !b.decor)) drawGridSide(ctx, books, o, p, tbox);
   // A grid may use more of the width than the heading and footer do: its
   // covers are usually limited by width, not height.
   else if (large) drawGridLarge(ctx, books, o, p, { ...box, x: 36, w: W - 72 });
@@ -846,7 +846,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   ctx.drawImage(layer, 0, 0);
 }
 
-function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOptions, p: Palette, box: Box) {
+function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOptions, p: Palette, box: Box, measure = false): number {
   const gap = books.length > 6 ? 22 : 30;
   // Stars go under the title and author (or under the cover alone, with
   // titles off), only when some book has a rating.
@@ -885,6 +885,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
       extra = lab.t * 1.12;
     }
   }
+  if (measure) return L.cols;
   const lineH = lab.t * 1.12;
   const labH = lab.h + extra;
   const total = L.rows.length * (L.slotH + labH) + rowGap * (L.rows.length - 1);
@@ -929,6 +930,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
     });
     y += L.slotH + labH + rowGap;
   }
+  return L.cols;
 }
 
 // Large text: titles and authors bigger and set in full, wrapping to as many
@@ -953,13 +955,16 @@ function drawGridLarge(ctx: CanvasRenderingContext2D, books: ShareBook[], o: Sha
     return { tl, al, h };
   };
   type Pick = { rows: SlotRow[]; sw: number; t: number; a: number; s: number; rowH: number[] };
+  const maxCols = drawGrid(ctx, books, { ...o, largeText: false }, p, { ...box, x: box.x + 16, w: box.w - 32 }, true);
   let pick: Pick | null = null;
   for (const t of [40, 38, 36, 34, 32, 30]) {
     const a = Math.max(28, Math.round(t * 0.85)), s = Math.max(26, Math.round(t * 0.78));
     // Each column count at the widest slots whose covers and labels fit (a
     // row's labels are as tall as its tallest); the biggest covers win.
     let best: Pick | null = null;
-    for (let cols = 1; cols <= books.length; cols++) {
+    // Never more columns than the regular grid uses: larger text shrinks the
+    // books rather than reflowing the grid (a 2 by 2 stays 2 by 2).
+    for (let cols = 1; cols <= maxCols; cols++) {
       const rows = packRows(books, cols);
       if (Math.max(...rows.map(r => r.cols)) < cols) break;
       const maxW = Math.min((box.w - gap * (cols - 1)) / cols, box.h * 0.62 * BOOK_ASPECT);
@@ -1010,7 +1015,7 @@ function drawGridLarge(ctx: CanvasRenderingContext2D, books: ShareBook[], o: Sha
 // with its title, author and stars beside it. Three books leave the last
 // spot empty rather than centering the third, so the grid stays even.
 function drawGridSide(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOptions, p: Palette, box: Box) {
-  const stars = o.ratings && books.some(b => b.rating);
+  const stars = o.ratings && books.some(b => !b.decor && b.rating);
   const rows = Math.ceil(books.length / 2);
   const colGap = 40, rowGap = 44, gutter = 22;
   const cellW = (box.w - colGap) / 2;
@@ -1031,6 +1036,7 @@ function drawGridSide(ctx: CanvasRenderingContext2D, books: ShareBook[], o: Shar
   if (large) for (const t0 of [38, 36, 34, 32, 30, 28]) {
     S = sizeFor(t0);
     const fits = books.every(b => {
+      if (b.decor) return true;
       const c = S.coverAt(b), tw = cellW - c.w - gutter;
       setFont(ctx, S.t, SANS, 600); const tl = wrap(ctx, b.title, tw).length;
       setFont(ctx, S.a, SANS, 400); const al = b.author ? wrap(ctx, b.author, tw).length : 0;
@@ -1040,8 +1046,19 @@ function drawGridSide(ctx: CanvasRenderingContext2D, books: ShareBook[], o: Shar
   }
   const { t, a, s, lineH, coverAt } = S;
   const top = box.y + (box.h - (rows * rowH + (rows - 1) * rowGap)) / 2;
+  // A decoration stands in its spot at its height beside a paperback, its
+  // base on the covers' baseline, with no caption.
+  const ref = books.filter(b => !b.decor).map(b => coverAt(b));
+  const bookH = Math.max(...ref.map(c => c.h)), bookW = Math.max(...ref.map(c => c.w));
   books.forEach((b, i) => {
     const col = i % 2, row = Math.floor(i / 2);
+    if (b.decor) {
+      const h = Math.min(rowH, bookH * b.decor), w = Math.min(cellW, h * imgRatio(b));
+      const x = box.x + col * (cellW + colGap) + Math.max(0, (bookW - w) / 2);
+      const y = top + row * (rowH + rowGap) + (rowH + bookH) / 2 - h;
+      drawDecor(ctx, b, x, y, w, h, p, false);
+      return;
+    }
     const c = coverAt(b);
     const x = box.x + col * (cellW + colGap);
     const y = top + row * (rowH + rowGap) + (rowH - c.h) / 2;
