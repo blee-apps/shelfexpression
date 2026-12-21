@@ -6,6 +6,7 @@ import { drawStackGL, stackBounds, viewMatrix, type StackItem } from './book3dgl
 // Everything is drawn on a canvas at full size (1080 px wide).
 
 import type { Wear } from '../wear';
+import { noWidow } from '../noWidow';
 import { fillPhoto, panFill } from '../photoFill';
 
 export type ShareSize = 'story' | 'post' | 'square';
@@ -35,12 +36,13 @@ export interface ShareOptions {
   stackTitles: boolean;       // stack layout: the titles and authors listed under it
   stackTurn?: number;         // stack layout: how you've turned it (this visit only)
   stackTilt?: number;
+  stackZoom?: number;         // stack layout: how far you've pinched it bigger or smaller (this visit only)
   titles: boolean;            // grid layout
   ratings: boolean;           // star ratings, under the titles (grid and feature)
   pattern: boolean;           // feature layout: contour lines traced from the cover
   heading: string;
   headingFont: 'serif' | 'sans';  // heading and feature titles
-  photoBlur: number;          // 0 to 100, for bg 'photo' (grid only)
+  photoBlur: number;          // 0 to 100, for bg 'photo' (grid and feature)
   photoLight: number;         // -100 (darker) to 100 (lighter)
   photoKey: number;           // changes when a new photo is picked
   photoX: number;             // where the photo sits: 0 = left edge, 1 = right edge
@@ -48,6 +50,7 @@ export interface ShareOptions {
   photoZoom: number;          // 100 = just fills the frame
   footerOn: boolean;
   footer: string;
+  largeText?: boolean;        // Large text: small print bigger, books smaller, nothing cut
 }
 
 export interface ShareBook {
@@ -78,7 +81,7 @@ export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hin
 
 export const DEFAULT_OPTIONS: ShareOptions = {
   size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'off', align: 'center',
-  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', stackTitles: true, titles: false, ratings: true, pattern: true, heading: '', headingFont: 'serif',
+  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', stackTitles: true, titles: false, ratings: true, pattern: true, heading: '', headingFont: 'serif', largeText: false,
   photoBlur: 40, photoLight: -20, photoKey: 0, photoX: 0.5, photoY: 0.5, photoZoom: 100, footerOn: true, footer: '',
 };
 
@@ -91,7 +94,7 @@ type Palette = { bg: string; text: string; sub: string; shadow: number; dark: bo
 const display = (o: ShareOptions) => o.headingFont === 'sans'
   ? { family: SANS, weight: 600, scale: 0.9 } : { family: SERIF, weight: 400, scale: 1 };
 
-// --- Your own photo as the background (Grid only) --------------------------
+// --- Your own photo as the background (Grid and Feature) --------------------------
 // Kept in memory only, never saved or published.
 
 let sharePhoto: HTMLImageElement | null = null;
@@ -227,7 +230,7 @@ const hexToRgb = (h: string): [number, number, number] | null => {
 };
 
 function palette(o: ShareOptions, tint: [number, number, number] | null, layout: ShareLayout): Palette {
-  if (o.bg === 'photo' && sharePhoto && layout === 'grid') {
+  if (o.bg === 'photo' && sharePhoto && (layout === 'grid' || layout === 'feature')) {
     const { w, h } = SIZES[o.size];
     const ph = processedPhoto(sharePhoto, w, h, o);
     const light = ph.lum > 0.55;
@@ -289,6 +292,13 @@ function clampLines(ctx: CanvasRenderingContext2D, text: string, maxW: number, m
   const kept = lines.slice(0, max);
   kept[max - 1] = ellipsize(ctx, kept[max - 1] + ' ' + lines[max], maxW);
   return kept;
+}
+
+// The same, with no widow when it all fits (for running text, not titles).
+function clampText(ctx: CanvasRenderingContext2D, text: string, maxW: number, max: number): string[] {
+  const lines = clampLines(ctx, text, maxW, max);
+  if (lines.length === max && wrap(ctx, text, maxW).length > max) return lines;
+  return noWidow(lines, (_i, t) => ctx.measureText(t).width <= maxW);
 }
 
 const setFont = (ctx: CanvasRenderingContext2D, size: number, family: string, weight = 400) => {
@@ -585,10 +595,13 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   if (p.photo) ctx.drawImage(p.photo, 0, 0);
   ctx.textBaseline = 'alphabetic';
   if (!books.length) return;
-  if (o.pattern && layout === 'feature' && books[0].img && !books[0].decor) drawContours(ctx, books[0].img, p, W, H);
+  if (o.pattern && !p.photo && layout === 'feature' && books[0].img && !books[0].decor) drawContours(ctx, books[0].img, p, W, H);
 
   const pad = 84;
   const story = o.size === 'story';
+  const large = !!o.largeText;
+  // Large text takes some of the side margins for itself.
+  const padX = large ? 56 : pad;
   const featureLeft = layout === 'feature' && o.align === 'left';
   // Full shelves: the heading and footer go on a layer drawn over the shelf
   // after it, with the shelf faded out beneath them.
@@ -628,7 +641,7 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   const footer = o.footerOn ? o.footer.trim() : '';
   if (footer) {
     // Pinned near the bottom edge, well clear of the books and text.
-    const size = 26;
+    const size = large ? 34 : 26;
     setFont(ctx, size, SANS, 500);
     ctx.fillStyle = p.sub;
     ctx.textAlign = featureLeft ? 'left' : 'center';
@@ -644,10 +657,17 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   }
 
   const box = { x: pad, y: top, w: W - pad * 2, h: bottom - top };
+  const tbox = { ...box, x: padX, w: W - padX * 2 };
   if (full) { drawFullShelf(ctx, books, p, box, W, H, layout, headEnd, footStart, pad); ctx.drawImage(layer!, 0, 0); }
-  else if (layout === 'feature') drawFeature(ctx, books[0], o, p, box, W);
-  else if (layout === 'stack') drawStack(ctx, books, o, p, box, W);
-  else drawGrid(ctx, books, o, p, box);
+  else if (layout === 'feature') drawFeature(ctx, books[0], o, p, tbox, W);
+  else if (layout === 'stack') drawStack(ctx, books, o, p, tbox, W);
+  // A square grid of three or four books, with titles, sets the titles beside
+  // the covers, two by two, so the covers can be taller.
+  else if (o.size === 'square' && o.titles && books.length >= 3 && books.length <= 4 && books.some(b => !b.decor)) drawGridSide(ctx, books, o, p, tbox);
+  // A grid may use more of the width than the heading and footer do: its
+  // covers are usually limited by width, not height.
+  else if (large) drawGridLarge(ctx, books, o, p, { ...box, x: 36, w: W - 72 });
+  else drawGrid(ctx, books, o, p, { ...box, x: 52, w: W - 104 });
   ctx.textAlign = 'left';
 }
 
@@ -826,7 +846,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   ctx.drawImage(layer, 0, 0);
 }
 
-function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOptions, p: Palette, box: Box) {
+function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOptions, p: Palette, box: Box, measure = false): number {
   const gap = books.length > 6 ? 22 : 30;
   // Stars go under the title and author (or under the cover alone, with
   // titles off), only when some book has a rating.
@@ -865,21 +885,22 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
       extra = lab.t * 1.12;
     }
   }
+  if (measure) return L.cols;
   const lineH = lab.t * 1.12;
   const labH = lab.h + extra;
   const total = L.rows.length * (L.slotH + labH) + rowGap * (L.rows.length - 1);
   let y = box.y + (box.h - total) / 2;
   for (const row of L.rows) {
     const items = placeRow(books, row, L, box.x, box.w, y, gap);
-    // Lay out the titles first, so the authors in a row line up even when
-    // only some titles wrap.
+    // Each author sits right under its own title, so a title that wraps
+    // doesn't push the others' authors down.
     setFont(ctx, lab.t, SANS, 600);
     const lw = (it: (typeof items)[number]) => Math.min(labelW(it.w, it.slotW), box.x + box.w - it.x);
     const titles = items.map(it => it.b.decor || !titled ? [] : extra ? clampLines(ctx, it.b.title, lw(it), 2) : [ellipsize(ctx, it.b.title, lw(it))]);
-    const down = (Math.max(1, ...titles.map(t => t.length)) - 1) * lineH;
     items.forEach((it, n) => {
       const b = it.b;
       if (b.decor) { drawDecor(ctx, b, it.x, it.y, it.w, it.h, p, false); return; }
+      const down = (Math.max(1, titles[n].length) - 1) * lineH;
       drawCover(ctx, b.img, it.x, it.y, it.w, it.h, p);
       if (labels) {
         const w = lw(it);
@@ -909,6 +930,174 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
     });
     y += L.slotH + labH + rowGap;
   }
+  return L.cols;
+}
+
+// Large text: titles and authors bigger and set in full, wrapping to as many
+// lines as they need; the covers shrink to make room. Only if the covers
+// would get too small does the text step down, never below the usual sizes.
+function wrapAll(ctx: CanvasRenderingContext2D, text: string, w: number) {
+  return text ? noWidow(wrap(ctx, text, w), (_i, s) => ctx.measureText(s).width <= w) : [];
+}
+function drawGridLarge(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOptions, p: Palette, box: Box) {
+  const gap = books.length > 6 ? 22 : 30, rowGap = gap + 10;
+  const stars = o.ratings && books.some(b => !b.decor && b.rating);
+  const titled = o.titles;
+  const labelW = (coverW: number, slotW: number) => (slotW + coverW) / 2 + gap * 0.4;
+  const floor = box.h * (books.length > 6 ? 0.1 : 0.16);
+  // Each book's label as set at a slot width: its lines and height.
+  const label = (b: ShareBook, sw: number, t: number, a: number, s: number) => {
+    if (b.decor) return { tl: [] as string[], al: [] as string[], h: 0 };
+    const cw = Math.min(sw, (sw / BOOK_ASPECT) * imgRatio(b)), w = labelW(cw, sw);
+    setFont(ctx, t, SANS, 600); const tl = titled ? wrapAll(ctx, b.title, w) : [];
+    setFont(ctx, a, SANS, 400); const al = titled ? wrapAll(ctx, b.author, w) : [];
+    const h = 22 + (titled ? Math.max(1, tl.length) * t * 1.12 + t * 0.13 + (al.length ? 6 + al.length * a * 1.2 : 0) : 0) + (stars && b.rating ? s * 1.5 : 0) + 6;
+    return { tl, al, h };
+  };
+  type Pick = { rows: SlotRow[]; sw: number; t: number; a: number; s: number; rowH: number[] };
+  const maxCols = drawGrid(ctx, books, { ...o, largeText: false }, p, { ...box, x: box.x + 16, w: box.w - 32 }, true);
+  let pick: Pick | null = null;
+  for (const t of [40, 38, 36, 34, 32, 30]) {
+    const a = Math.max(28, Math.round(t * 0.85)), s = Math.max(26, Math.round(t * 0.78));
+    // Each column count at the widest slots whose covers and labels fit (a
+    // row's labels are as tall as its tallest); the biggest covers win.
+    let best: Pick | null = null;
+    // Never more columns than the regular grid uses: larger text shrinks the
+    // books rather than reflowing the grid (a 2 by 2 stays 2 by 2).
+    for (let cols = 1; cols <= maxCols; cols++) {
+      const rows = packRows(books, cols);
+      if (Math.max(...rows.map(r => r.cols)) < cols) break;
+      const maxW = Math.min((box.w - gap * (cols - 1)) / cols, box.h * 0.62 * BOOK_ASPECT);
+      for (let sw = Math.floor(maxW); sw > 20; sw -= 4) {
+        const rowH = rows.map(r => Math.max(...r.items.map(it => label(books[it.k], sw, t, a, s).h)));
+        const total = rows.length * (sw / BOOK_ASPECT) + rowH.reduce((x, y) => x + y, 0) + (rows.length - 1) * rowGap;
+        if (total <= box.h) { if (!best || sw > best.sw * 1.02) best = { rows, sw, t, a, s, rowH }; break; }
+      }
+    }
+    if (!best) continue;
+    pick = best;
+    if (best.sw / BOOK_ASPECT >= floor) break;
+  }
+  if (!pick) { drawGrid(ctx, books, { ...o, largeText: false }, p, box); return; }
+  const { rows, sw, t, a, s, rowH } = pick;
+  const L: SlotLayout = { rows, slotW: sw, slotH: sw / BOOK_ASPECT, cols: Math.max(...rows.map(r => r.cols)) };
+  const lineH = t * 1.12;
+  const total = rows.length * L.slotH + rowH.reduce((x, y) => x + y, 0) + rowGap * (rows.length - 1);
+  let y = box.y + (box.h - total) / 2;
+  rows.forEach((row, j) => {
+    const items = placeRow(books, row, L, box.x, box.w, y, gap);
+    for (const it of items) {
+      const b = it.b;
+      if (b.decor) { drawDecor(ctx, b, it.x, it.y, it.w, it.h, p, false); continue; }
+      drawCover(ctx, b.img, it.x, it.y, it.w, it.h, p);
+      const lab = label(b, sw, t, a, s);
+      let ty = y + L.slotH + 20;
+      ctx.textAlign = 'left';
+      if (titled) {
+        setFont(ctx, t, SANS, 600);
+        ctx.fillStyle = p.text;
+        lab.tl.forEach((line, i) => ctx.fillText(line, it.x, ty + t * 0.9 + i * lineH));
+        ty += Math.max(1, lab.tl.length) * lineH + t * 0.13;
+        setFont(ctx, a, SANS, 400);
+        ctx.fillStyle = p.sub;
+        if (lab.al.length) { ty += 6; lab.al.forEach((line, i) => ctx.fillText(line, it.x, ty + a * 0.95 + i * a * 1.2)); ty += lab.al.length * a * 1.2; }
+      }
+      if (stars && b.rating) {
+        ctx.fillStyle = p.text;
+        drawStars(ctx, b.rating, it.x, ty + (titled ? s * 0.25 : 0), Math.min(s, labelW(it.w, it.slotW) / (5 + STAR_GAP * 4)));
+      }
+    }
+    y += L.slotH + rowH[j] + rowGap;
+  });
+}
+
+// Two columns, two rows at most, each cover at the outer edge of its half
+// with its title, author and stars beside it. Three books leave the last
+// spot empty rather than centering the third, so the grid stays even.
+function drawGridSide(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOptions, p: Palette, box: Box) {
+  const stars = o.ratings && books.some(b => !b.decor && b.rating);
+  const rows = Math.ceil(books.length / 2);
+  const colGap = 40, rowGap = 44, gutter = 22;
+  const cellW = (box.w - colGap) / 2;
+  const rowH = rows > 1 ? (box.h - rowGap) / 2 : box.h;
+  const large = !!o.largeText;
+  // Large text: the text column takes more of each half, and the text steps
+  // down only if a title and author can't otherwise fit beside the cover.
+  const sizeFor = (t: number) => {
+    const a = large ? Math.max(28, Math.round(t * 0.85)) : t * 0.82, s = large ? Math.max(26, t * 0.78) : t * 0.78;
+    const coverAt = (b: ShareBook) => {
+      const ar = imgRatio(b);
+      const w = Math.min(rowH * ar, cellW - gutter - Math.max(cellW * (large ? 0.52 : 0.38), t * 6.5));
+      return { w, h: w / ar };
+    };
+    return { t, a, s, lineH: t * 1.16, coverAt };
+  };
+  let S = sizeFor(Math.max(20, Math.min(28, rowH * 0.064)));
+  if (large) for (const t0 of [38, 36, 34, 32, 30, 28]) {
+    S = sizeFor(t0);
+    const fits = books.every(b => {
+      if (b.decor) return true;
+      const c = S.coverAt(b), tw = cellW - c.w - gutter;
+      setFont(ctx, S.t, SANS, 600); const tl = wrap(ctx, b.title, tw).length;
+      setFont(ctx, S.a, SANS, 400); const al = b.author ? wrap(ctx, b.author, tw).length : 0;
+      return tl * S.lineH + (al ? 8 + al * S.a * 1.2 : 0) + (stars && b.rating ? 14 + S.s : 0) <= rowH;
+    });
+    if (fits) break;
+  }
+  const { t, a, s, lineH, coverAt } = S;
+  const top = box.y + (box.h - (rows * rowH + (rows - 1) * rowGap)) / 2;
+  // A decoration stands in its spot at its height beside a paperback, its
+  // base on the covers' baseline, with no caption.
+  const ref = books.filter(b => !b.decor).map(b => coverAt(b));
+  const bookH = Math.max(...ref.map(c => c.h)), bookW = Math.max(...ref.map(c => c.w));
+  books.forEach((b, i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    if (b.decor) {
+      const h = Math.min(rowH, bookH * b.decor), w = Math.min(cellW, h * imgRatio(b));
+      const x = box.x + col * (cellW + colGap) + Math.max(0, (bookW - w) / 2);
+      const y = top + row * (rowH + rowGap) + (rowH + bookH) / 2 - h;
+      drawDecor(ctx, b, x, y, w, h, p, false);
+      return;
+    }
+    const c = coverAt(b);
+    const x = box.x + col * (cellW + colGap);
+    const y = top + row * (rowH + rowGap) + (rowH - c.h) / 2;
+    drawCover(ctx, b.img, x, y, c.w, c.h, p);
+    const tx = x + c.w + gutter, tw = box.x + col * (cellW + colGap) + cellW - tx;
+    setFont(ctx, t, SANS, 600);
+    const title = large ? wrapAll(ctx, b.title, tw) : clampLines(ctx, b.title, tw, 4);
+    setFont(ctx, a, SANS, 400);
+    const author = !b.author ? [] : large ? wrapAll(ctx, b.author, tw) : clampLines(ctx, b.author, tw, 3);
+    const rated = stars && b.rating ? b.rating : 0;
+    const textH = title.length * lineH + (author.length ? 8 + author.length * a * 1.2 : 0) + (rated ? 14 + s : 0);
+    // Centered on the cover by its ink: from the top of the title's capitals
+    // to the last baseline (or the foot of the stars).
+    const inkTop = t * 0.2;
+    let inkBottom = t * 0.9 + (title.length - 1) * lineH;
+    if (author.length) inkBottom = title.length * lineH + 8 + a * 0.92 + (author.length - 1) * a * 1.2;
+    if (rated) inkBottom = textH;
+    let ty = y + c.h / 2 - (inkTop + inkBottom) / 2;
+    ctx.textAlign = 'left';
+    setFont(ctx, t, SANS, 600);
+    ctx.fillStyle = p.text;
+    ink(ctx, p, 'text', tx, ty, tw, textH);
+    title.forEach((line, k) => ctx.fillText(line, tx, ty + t * 0.9 + k * lineH));
+    ty += title.length * lineH;
+    if (author.length) {
+      ty += 8;
+      setFont(ctx, a, SANS, 400);
+      ctx.fillStyle = p.sub;
+      ink(ctx, p, 'sub', tx, ty, tw, textH);
+      author.forEach((line, k) => ctx.fillText(line, tx, ty + a * 0.92 + k * a * 1.2));
+      ty += author.length * a * 1.2;
+    }
+    if (rated) {
+      ctx.fillStyle = p.text;
+      ink(ctx, p, 'text', tx, ty, tw, textH);
+      drawStars(ctx, rated, tx, ty + 14, Math.min(s, tw / (5 + STAR_GAP * 4)));
+    }
+    noInk(ctx);
+  });
 }
 
 function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, box: Box, W: number, H: number) {
@@ -1528,7 +1717,7 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, widthAt: (i: num
     }
   }
   if (line) lines.push(line);
-  return lines;
+  return noWidow(lines, fits);
 }
 
 function quoteBlock(ctx: CanvasRenderingContext2D, text: string, style: QuoteStyle, tw: number, qs: number, p: Palette, max: number): QuoteBlock {
@@ -1623,7 +1812,8 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
   const synopsis = o.featured === 'synopsis' ? plainText(book.synopsis).trim() : '';
   const quote = o.featured === 'quote' && !book.decor ? (book.quote ?? '').replace(/\s+/g, ' ').trim() : '';
   const rated = o.ratings && !book.decor && book.rating ? book.rating : 0;
-  const tw = left ? box.w : box.w * 0.88;
+  const large = !!o.largeText;
+  const tw = left || large ? box.w : box.w * 0.88;
 
   // Measures the text block for a given width and sizes. With a quote, the
   // quote leads and the title steps down to sit with the author under it.
@@ -1633,10 +1823,10 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
     const named = o.featureTitles !== false;
     const title = named ? clampLines(ctx, book.title, tw, quote ? 2 : 3) : [];
     setFont(ctx, ss, SANS);
-    const syn = synopsis ? clampLines(ctx, synopsis, tw, maxSynLines) : [];
+    const syn = synopsis ? clampText(ctx, synopsis, tw, maxSynLines) : [];
     const q = quote ? quoteBlock(ctx, quote, o.quoteStyle, tw, ss, p, Math.max(1, maxSynLines)) : null;
-    const as = named ? Math.round(ts * 0.42) : 0;
-    const st = rated ? Math.round(ts * 0.42) : 0;
+    const as = named ? Math.round(large ? Math.max(30, ts * 0.46) : ts * 0.42) : 0;
+    const st = rated ? Math.round(large ? Math.max(30, ts * 0.46) : ts * 0.42) : 0;
     // Without the title and author, whatever comes next takes their place.
     const qgap = q && (named || st || syn.length) ? Math.round(ss * 1.4) : 0;
     const stGap = named ? 20 : 0, synGap = named || st ? 44 : 0;
@@ -1645,6 +1835,8 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
   };
 
   const drawText = (t: ReturnType<typeof measure>, x: number, y: number, align: 'left' | 'center') => {
+    // Over your photo, a soft halo keeps the text readable on busy spots.
+    if (p.photo) { ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.7)'; ctx.shadowBlur = 16; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; }
     if (t.q) { t.q.draw(x, y, align); y += t.q.h + t.qgap; }
     ctx.textAlign = align;
     ctx.fillStyle = p.text;
@@ -1673,26 +1865,34 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
       ctx.fillStyle = p.text;
       t.syn.forEach((line, i) => ctx.fillText(line, x, y + t.ss * 1.0 + i * t.ss * 1.5));
     }
+    noInk(ctx);
   };
 
   // Cover on top, text below, at every size. Left or centered.
   // A quote's sizes run larger than a synopsis's: it's set in the serif, as
   // the slide's main text.
-  const steps = quote
+  const regular = quote
     ? (o.size === 'story' ? [[76, 54], [76, 48], [66, 43], [60, 38], [56, 34], [50, 30]] : [[60, 44], [60, 40], [52, 36], [46, 32], [42, 29], [40, 26]])
     : o.size === 'story' ? [[76, 34], [66, 31], [58, 28], [50, 26]] : [[60, 28], [52, 26], [46, 24], [40, 22]];
-  const minCoverH = box.h * (synopsis || quote ? 0.42 : 0.55);
-  let t = measure(tw, steps[0][0], steps[0][1], 40);
+  // Large text: a synopsis starts bigger and the cover may get much smaller
+  // before the text gives way; it steps down to the usual sizes, never below,
+  // and is cut only past all that. Quotes are already big.
+  const steps = !large || quote ? regular
+    : (o.size === 'story' ? [[76, 46], [72, 44], [66, 42], [60, 40], [58, 38], [56, 36], [54, 34]] : [[60, 38], [56, 37], [52, 36], [48, 35], [46, 34], [44, 32], [42, 30], [40, 28]]);
+  const minCoverH = box.h * (large ? 0.22 : synopsis || quote ? 0.42 : 0.55);
+  const allLines = large ? 400 : 40;
+  let t = measure(tw, steps[0][0], steps[0][1], allLines);
   for (const [ts, ss] of steps) {
-    t = measure(tw, ts, ss, 40);
+    t = measure(tw, ts, ss, allLines);
     if (box.h - t.h - 64 >= minCoverH) break;
   }
   if (box.h - t.h - 64 < minCoverH && (t.syn.length || t.q)) {
     const [ts, ss] = steps[steps.length - 1];
     const lh = quote ? ss * 1.3 : ss * 1.5;
-    for (let n = 40; n >= 1; n--) { t = measure(tw, ts, ss, n); if (box.h - t.h - 64 >= minCoverH || n === 1) break; if (!quote) { const room = box.h - 64 - minCoverH - measure(tw, ts, ss, 0).h; t = measure(tw, ts, ss, Math.max(0, Math.floor((room - 44) / lh))); break; } }
+    for (let n = allLines; n >= 1; n--) { t = measure(tw, ts, ss, n); if (box.h - t.h - 64 >= minCoverH || n === 1) break; if (!quote) { const room = box.h - 64 - minCoverH - measure(tw, ts, ss, 0).h; t = measure(tw, ts, ss, Math.max(0, Math.floor((room - 44) / lh))); break; } }
   }
-  let coverH = Math.min(box.h - t.h - 64, (o.size === 'story' ? box.w * 0.78 : box.w * 0.62) / ar);
+  // A Story's tall frame lets the cover come out nearly to the edges.
+  let coverH = Math.min(box.h - t.h - 64, (o.size === 'story' ? box.w * 0.9 : box.w * 0.62) / ar);
   let cw = coverH * ar;
   if (cw > box.w) { cw = box.w; coverH = cw / ar; }
   const blockH = coverH + 64 + t.h;
@@ -1730,6 +1930,23 @@ export const STACK_VIEW = {
   held: { turn: -38, tilt: -14, roll: -18 },
   turn: 75, tilt: 60,
 };
+// Held may turn all the way round to its spines (and on to the fore edges),
+// so the books can stand straight up, spine on.
+const turnLimit = (pose: StackPose) => (pose === 'held' ? 90 : STACK_VIEW.turn);
+// The pose's start plus your turn and tip, kept in range. Held lets go of its
+// lean as it turns spine on, and settles square when you get close.
+export function stackAngles(pose: StackPose, turn: number, tilt: number) {
+  const base = STACK_VIEW[pose];
+  const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+  let T = clamp(base.turn + turn, turnLimit(pose)), L = clamp(base.tilt + tilt, STACK_VIEW.tilt), roll = base.roll;
+  if (pose === 'held') {
+    if (Math.abs(Math.abs(T) - 90) < 4) T = Math.sign(T) * 90;
+    if (Math.abs(L) < 3) L = 0;
+    const from = Math.abs(base.turn);
+    roll = base.roll * Math.max(0, Math.min(1, (90 - Math.abs(T)) / (90 - from)));
+  }
+  return { turn: T, tilt: L, roll };
+}
 
 // The books placed in the stack's space (book height about 1000).
 function stackItems(books: ShareBook[], pose: StackPose, wear: Wear): StackItem[] {
@@ -1785,9 +2002,9 @@ function titleRuns(books: ShareBook[]): Run[][] {
   ]);
 }
 // Lays the runs out in centered lines, breaking between words.
-function layoutRuns(ctx: CanvasRenderingContext2D, entries: Run[][], size: number, maxW: number) {
+function layoutRuns(ctx: CanvasRenderingContext2D, entries: Run[][], size: number, maxW: number, large = false) {
   type Piece = Run & { w: number };
-  const font = (r: Run) => { ctx.font = r.sans ? `400 ${Math.round(size * 0.8)}px ${SANS}` : `400 ${size}px ${SERIF}`; };
+  const font = (r: Run) => { ctx.font = r.sans ? `400 ${Math.round(size * (large ? 0.88 : 0.8))}px ${SANS}` : `400 ${size}px ${SERIF}`; };
   const words: Piece[] = [];
   for (const e of entries) for (const r of e) {
     // Keep a bullet with the entry before it; split the rest into words.
@@ -1818,8 +2035,11 @@ function drawStack(ctx: CanvasRenderingContext2D, all: ShareBook[], o: ShareOpti
   // The list under it, sized down until it fits in a few lines.
   const left = o.align === 'left';
   const entries = o.stackTitles ? titleRuns(books) : [];
-  let size = o.size === 'story' ? 36 : 30, L = layoutRuns(ctx, entries, size, box.w);
-  while (entries.length && L.lines.length > (o.size === 'story' ? 6 : 4) && size > 22) { size -= 2; L = layoutRuns(ctx, entries, size, box.w); }
+  const large = !!o.largeText;
+  let size = o.size === 'story' ? (large ? 52 : 42) : large ? 40 : 30, L = layoutRuns(ctx, entries, size, box.w, large);
+  // Large text never goes below 34; past that the list simply takes more lines.
+  const minSize = large ? 34 : 22, maxLines = (o.size === 'story' ? 6 : 4) + (large ? 1 : 0);
+  while (entries.length && L.lines.length > maxLines && size > minSize) { size -= 2; L = layoutRuns(ctx, entries, size, box.w, large); }
   const lh = size * 1.45;
   const textH = entries.length ? L.lines.length * lh : 0;
   const gap = entries.length ? (o.size === 'story' ? 90 : 64) : 0;
@@ -1828,15 +2048,23 @@ function drawStack(ctx: CanvasRenderingContext2D, all: ShareBook[], o: ShareOpti
   const items = stackItems(books, pose, o.wear);
   const D = 1000 * 3.2;
   const b0 = stackBounds(items, 0, 0, V0, D);
-  const availH = box.h - textH - gap, availW = box.w * (o.size === 'square' ? 0.8 : 0.92);
+  // In Post and Story the stack may reach past the margins, close to the
+  // frame's edges: tilted, it's wider than tall, so width is what limits it.
+  const availH = Math.max(box.h * 0.2, box.h - textH - gap), availW = o.size === 'square' ? box.w * 0.8 : W - 72;
   const k = Math.min(availW / (b0.x1 - b0.x0), availH * 0.94 / (b0.y1 - b0.y0), 1.3);
-  const sc = (it: StackItem): StackItem => ({ ...it, w: it.w * k, h: it.h * k, d: it.d * k, t: it.t.map(v => v * k) });
-  const scaled = items.map(sc);
   const blockH = (b0.y1 - b0.y0) * k + gap + textH;
   const top = box.y + (box.h - blockH) / 2;
-  const cx = W / 2 - ((b0.x0 + b0.x1) / 2) * k;
-  const cy = top - b0.y0 * k;
-  const spot: StackSpot = { items: scaled, cx, cy, D: D * k, shadow: p.shadow, pose };
+  // A pinch grows or shrinks the stack about its middle; the list stays put,
+  // and a stack grown over it covers it.
+  const zoom = Math.max(0.4, Math.min(2.5, o.stackZoom ?? 1)), kz = k * zoom;
+  const midY = top + ((b0.y1 - b0.y0) * k) / 2;
+  const sc = (it: StackItem): StackItem => ({ ...it, w: it.w * kz, h: it.h * kz, d: it.d * kz, t: it.t.map(v => v * kz) });
+  const scaled = items.map(sc);
+  const cx = W / 2 - ((b0.x0 + b0.x1) / 2) * kz;
+  const cy = midY - ((b0.y0 + b0.y1) / 2) * kz;
+  const spot: StackSpot = { items: scaled, cx, cy, D: D * kz, shadow: p.shadow, pose, mid: W / 2 };
+  // The list first, so the books go over it.
+  drawList();
   if (stackHide) stackSpot = spot;
   else {
     const bb = drawStackAt(ctx, spot, V);
@@ -1849,8 +2077,7 @@ function drawStack(ctx: CanvasRenderingContext2D, all: ShareBook[], o: ShareOpti
       });
     }
   }
-  { const bb = stackBounds(scaled, cx, cy, V, D * k); featureRects.set(ctx.canvas, { x: bb.x0, y: bb.y0, w: bb.x1 - bb.x0, h: bb.y1 - bb.y0, shadow: p.shadow }); }
-  drawList();
+  { const bb = stackBounds(scaled, cx, cy, V, D * kz); featureRects.set(ctx.canvas, { x: bb.x0, y: bb.y0, w: bb.x1 - bb.x0, h: bb.y1 - bb.y0, shadow: p.shadow }); }
   function drawList() {
   if (entries.length) {
     let y = top + (b0.y1 - b0.y0) * k + gap;
@@ -1872,14 +2099,13 @@ function drawStack(ctx: CanvasRenderingContext2D, all: ShareBook[], o: ShareOpti
 
 // The stack's view: its pose's start, plus how you've turned and tipped it.
 export function stackView(pose: StackPose, turn: number, tilt: number) {
-  const base = STACK_VIEW[pose];
-  const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
-  return viewMatrix(clamp(base.turn + turn, STACK_VIEW.turn), clamp(base.tilt + tilt, STACK_VIEW.tilt), base.roll);
+  const a = stackAngles(pose, turn, tilt);
+  return viewMatrix(a.turn, a.tilt, a.roll);
 }
 
 // Where a stack sits on its slide, for redrawing only the stack while you
 // turn it (the rest of the slide is drawn once, without it).
-export type StackSpot = { items: StackItem[]; cx: number; cy: number; D: number; shadow: number; pose: StackPose };
+export type StackSpot = { items: StackItem[]; cx: number; cy: number; D: number; shadow: number; pose: StackPose; mid: number };
 let stackHide = false;
 let stackSpot: StackSpot | null = null;
 export function renderStackBase(canvas: HTMLCanvasElement, books: ShareBook[], o: ShareOptions, tint: [number, number, number] | null): StackSpot | null {
@@ -1891,7 +2117,11 @@ export function renderStackBase(canvas: HTMLCanvasElement, books: ShareBook[], o
 
 // Draws the stack and its shadow; returns where it landed (with room for the
 // shadow), or null without 3D.
-export function drawStackAt(ctx: CanvasRenderingContext2D, sp: StackSpot, V: number[][]) {
+export function drawStackAt(ctx: CanvasRenderingContext2D, sp0: StackSpot, V: number[][]) {
+  // Kept centered side to side at whatever angle it's turned to: seen from
+  // another angle its outline sits off to one side of where it started.
+  const b1 = stackBounds(sp0.items, sp0.cx, sp0.cy, V, sp0.D);
+  const sp = { ...sp0, cx: sp0.cx + sp0.mid - (b1.x0 + b1.x1) / 2 };
   const bb = stackBounds(sp.items, sp.cx, sp.cy, V, sp.D);
   ctx.save();
   ctx.shadowColor = `rgba(0,0,0,${sp.shadow})`;

@@ -5,6 +5,8 @@
 // run into the barcode. Laid out once here so the site and the video break the
 // lines in the same places.
 
+import { noWidow } from './noWidow';
+
 export const BLURB_FONT = '"DM Serif Text", Georgia, serif';
 export type Blurb = { lines: string[]; size: number; lineH: number; top: number; colX: number; colW: number };
 
@@ -45,6 +47,7 @@ export function layoutBlurb(text: string, w: number, h: number): Blurb | null {
   }
   const lineH = size * 1.42;
   const max = Math.max(1, Math.floor((bottom - top) / lineH));
+  if (lines.length <= max) lines = noWidow(lines, (_i, s) => measure(s, size) <= colW);
   if (lines.length > max) {
     lines = lines.slice(0, max);
     let last = lines[max - 1];

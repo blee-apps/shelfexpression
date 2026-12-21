@@ -29,7 +29,7 @@ export const clearShareExtras = () => { forgetQuotes(sessionExtras.map(b => b.id
 // Carousel: after the main image, one feature slide for each book.
 // Every feature slide shares one background: each book's own cover color,
 // Paper, White, Dark, or a color you pick.
-type FeatureBg = 'cover' | 'paper' | 'white' | 'dark' | 'custom';
+type FeatureBg = 'cover' | 'paper' | 'white' | 'dark' | 'custom' | 'photo';
 type Carousel = { on: boolean; bg: FeatureBg; custom: string; synopsis?: boolean };
 const CAROUSEL_KEY = 'bookshelf.shareCarousel';
 const loadCarousel = (): Carousel => {
@@ -75,7 +75,8 @@ const loadOptions = (): ShareOptions => {
     if (typeof o.featureTitles !== 'boolean') o.featureTitles = true;
     if (o.stackPose !== 'pile' && o.stackPose !== 'held') o.stackPose = 'held';
     if (typeof o.stackTitles !== 'boolean') o.stackTitles = true;
-    delete o.stackTurn; delete o.stackTilt;
+    if (typeof o.largeText !== 'boolean') o.largeText = false;
+    delete o.stackTurn; delete o.stackTilt; delete o.stackZoom;
     // Your photo isn't kept between visits.
     if (o.bg === 'photo' && !hasSharePhoto()) o.bg = 'paper';
     return o;
@@ -136,11 +137,15 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const [tintId, setTintId] = useState<string | null>(null);
 
   // Your own photo for the Grid background, read on this device only.
-  const pickPhoto = (file?: File) => {
+  const pickPhoto = (file?: File, forFeatures = false) => {
     if (!file) return;
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => { setSharePhoto(img); setMany({ photoKey: Date.now(), bg: 'photo', photoX: 0.5, photoY: 0.5, photoZoom: 100 }); };
+    img.onload = () => {
+      setSharePhoto(img);
+      setMany({ photoKey: Date.now(), ...(forFeatures ? {} : { bg: 'photo' as ShareBg }), photoX: 0.5, photoY: 0.5, photoZoom: 100 });
+      if (forFeatures) setCarousel({ bg: 'photo' });
+    };
     img.onerror = () => { URL.revokeObjectURL(url); toast("That photo couldn't be opened."); };
     img.src = url;
   };
@@ -148,7 +153,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const setMany = (patch: Partial<ShareOptions>) =>
     setOpts(prev => {
       const next = { ...prev, ...patch };
-      const { heading: _h, footer: _f, stackTurn: _st, stackTilt: _sl, ...keep } = next;
+      const { heading: _h, footer: _f, stackTurn: _st, stackTilt: _sl, stackZoom: _sz, ...keep } = next;
       try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(keep)); } catch {}
       return next;
     });
@@ -177,7 +182,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const set = <K extends keyof ShareOptions>(k: K, v: ShareOptions[K]) =>
     setOpts(prev => {
       const next = { ...prev, [k]: v };
-      const { heading: _h, footer: _f, stackTurn: _st, stackTilt: _sl, ...keep } = next;
+      const { heading: _h, footer: _f, stackTurn: _st, stackTilt: _sl, stackZoom: _sz, ...keep } = next;
       try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(keep)); } catch {}
       return next;
     });
@@ -244,11 +249,14 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const featureSet = layout === 'feature' && !single;
   // The shelf style picked last, so the Shelf tab comes back to it.
   const lastShelf = useRef<ShareLayout>(SHELF_LAYOUTS.includes(opts.layout) ? opts.layout : 'shelf');
-  const photoOK = layout === 'grid' && !featureSet;
+  // Your own photo can sit behind a grid or a feature (every feature slide
+  // shares it), and behind a carousel's feature slides.
+  const photoOK = layout === 'grid' || layout === 'feature';
   const carouselOn = featureSet || (carousel.on && order.length > 1 && features.length > 0);
+  const featurePhoto = carouselOn && !featureSet && carousel.bg === 'photo';
   const slideCount = featureSet ? features.length : carouselOn ? 1 + features.length : 1;
   const current = Math.min(slide, slideCount - 1);
-  const photoOn = photoOK && opts.bg === 'photo' && current === 0 && hasSharePhoto();
+  const photoOn = hasSharePhoto() && (photoOK && opts.bg === 'photo' && (current === 0 || featureSet) || featurePhoto && current > 0);
   // Video: a single feature with a cover.
   // Animation: a single feature, or a carousel, where each feature slide
   // becomes its own video (the main image of a carousel stays a still).
@@ -280,13 +288,14 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   // On a feature slide, dragging the book turns it: sideways turns it left or
   // right, up and down tips it, never so far that only the spine or the back
   // shows. A double tap faces it forward again. Not while the twirl plays.
-  const poseBook = videoOn || photoOn ? undefined
+  const poseBook = videoOn ? undefined
     : featureSet ? features[current]
     : carouselOn ? (current > 0 ? features[current - 1] : layout === 'stack' ? features[0] : undefined)
     : layout === 'feature' && single && !isDecor(order[0]) ? order[0]
     : layout === 'stack' ? features[0] : undefined;
   // The stack turns as one, further than a single book may.
   const stackPosing = layout === 'stack' && current === 0 && !!poseBook;
+  const pinch = useRef<{ a: { id: number; x: number; y: number }; b: { id: number; x: number; y: number }; d0: number; z0: number; zoom: number; raf: number } | null>(null);
   const stackDrag = useRef<{ x: number; y: number; id: number; turn: number; tilt: number; raf: number; spot: StackSpot | null; last: { x: number; y: number; w: number; h: number } | null } | null>(null);
   // The book whose quote the Featured Text box edits: the one on the slide
   // in view (none on a carousel's first image).
@@ -318,10 +327,21 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   };
   const onPoseDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!poseBook) return false;
+    // A second finger while turning the stack: pinch it bigger or smaller.
+    const sd0 = stackDrag.current;
+    if (stackPosing && sd0 && sd0.id !== e.pointerId && !pinch.current) {
+      const d0 = Math.hypot(e.clientX - sd0.x, e.clientY - sd0.y);
+      if (d0 > 10) {
+        pinch.current = { a: { id: sd0.id, x: sd0.x, y: sd0.y }, b: { id: e.pointerId, x: e.clientX, y: e.clientY }, d0, z0: opts.stackZoom ?? 1, zoom: opts.stackZoom ?? 1, raf: 0 };
+        poseTap.current = 0;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return true;
+      }
+    }
     if (!onBook(e.currentTarget, e.clientX, e.clientY)) return false;
     const now = Date.now();
     if (stackPosing) {
-      if (now - poseTap.current < 320) { poseTap.current = 0; setOpts(prev => ({ ...prev, stackTurn: 0, stackTilt: 0 })); return true; }
+      if (now - poseTap.current < 320) { poseTap.current = 0; setOpts(prev => ({ ...prev, stackTurn: 0, stackTilt: 0, stackZoom: 1 })); return true; }
       poseTap.current = now;
       // The slide is drawn once without the stack; each frame only redraws
       // the stack over it.
@@ -349,6 +369,21 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     return true;
   };
   const onPoseMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pn = pinch.current;
+    if (pn) {
+      const f = pn.a.id === e.pointerId ? pn.a : pn.b.id === e.pointerId ? pn.b : null;
+      if (!f) return;
+      f.x = e.clientX; f.y = e.clientY;
+      pn.zoom = Math.max(0.4, Math.min(2.5, pn.z0 * Math.hypot(pn.a.x - pn.b.x, pn.a.y - pn.b.y) / pn.d0));
+      if (pn.raf) return;
+      pn.raf = requestAnimationFrame(() => {
+        pn.raf = 0;
+        const c = canvasRef.current, sd = stackDrag.current;
+        if (!c || pinch.current !== pn) return;
+        renderShare(c, shareBooks, { ...opts, layout, footer, stackTurn: sd?.turn ?? opts.stackTurn, stackTilt: sd?.tilt ?? opts.stackTilt, stackZoom: pn.zoom }, opts.bg === 'cover' ? coverColor(tintImg) : null);
+      });
+      return;
+    }
     const sd = stackDrag.current;
     if (sd && sd.id === e.pointerId) {
       const dx = e.clientX - sd.x, dy = e.clientY - sd.y;
@@ -357,7 +392,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
       // Kept within how far the stack may turn from where it starts.
       const v = STACK_VIEW[opts.stackPose];
-      sd.turn = clamp(v.turn + sd.turn - dx * POSE_PER_PX, STACK_VIEW.turn) - v.turn;
+      sd.turn = clamp(v.turn + sd.turn - dx * POSE_PER_PX, opts.stackPose === 'held' ? 90 : STACK_VIEW.turn) - v.turn;
       sd.tilt = clamp(v.tilt + sd.tilt + dy * POSE_PER_PX, STACK_VIEW.tilt) - v.tilt;
       if (sd.raf) return;
       sd.raf = requestAnimationFrame(() => {
@@ -402,11 +437,13 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     });
   };
   const onPoseUp = () => {
-    const sd = stackDrag.current;
-    if (sd) {
-      stackDrag.current = null;
-      if (sd.raf) cancelAnimationFrame(sd.raf);
-      setOpts(prev => ({ ...prev, stackTurn: sd.turn, stackTilt: sd.tilt }));
+    const sd = stackDrag.current, pn = pinch.current;
+    if (sd || pn) {
+      // Lifting either finger ends the pinch and the turn together.
+      stackDrag.current = null; pinch.current = null;
+      if (sd?.raf) cancelAnimationFrame(sd.raf);
+      if (pn?.raf) cancelAnimationFrame(pn.raf);
+      setOpts(prev => ({ ...prev, ...(sd ? { stackTurn: sd.turn, stackTilt: sd.tilt } : {}), ...(pn ? { stackZoom: pn.zoom } : {}) }));
       return;
     }
     const d = poseDrag.current;
@@ -425,21 +462,33 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     c.addEventListener('touchstart', stop, { passive: false });
     return () => c.removeEventListener('touchstart', stop);
   });
+  // With your photo behind, dragging the book turns it and dragging anywhere
+  // else moves the photo.
   const onCanvasDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (photoOn) return onPhotoDown(e);
     if (onPoseDown(e)) return;
+    if (photoOn) return onPhotoDown(e);
     if (swipeOn) onSwipeDown(e);
   };
   const onCanvasMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (photoOn) return onPhotoMove(e);
+    if (drag.current) return onPhotoMove(e);
     onPoseMove(e);
   };
   const onCanvasUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (photoOn) return onPhotoUp();
-    if (poseDrag.current || stackDrag.current) return onPoseUp();
+    if (drag.current) return onPhotoUp();
+    if (poseDrag.current || stackDrag.current || pinch.current) return onPoseUp();
     if (swipeOn) onSwipeUp(e);
   };
-  const onCanvasCancel = () => { if (photoOn) return onPhotoUp(); onPoseUp(); onSwipeCancel(); };
+  const onCanvasCancel = () => { if (drag.current) return onPhotoUp(); onPoseUp(); onSwipeCancel(); };
+
+  // Zoom, blur and brightness for your photo, wherever it's the background.
+  const photoControls = (
+    <div style={{ marginTop: 12 }}>
+      <Slider label="Zoom" value={opts.photoZoom} min={100} max={300} onChange={v => set('photoZoom', v)} />
+      <Slider label="Blur" value={opts.photoBlur} min={0} max={100} onChange={v => set('photoBlur', v)} />
+      <Slider label="Brightness" value={opts.photoLight} min={-100} max={100} onChange={v => set('photoLight', v)} />
+      <div style={{ fontSize: 12, color: '#999', marginTop: 6, lineHeight: 1.4 }}>Drag the preview to position it; double-tap to center. Tap Photo again to pick another. Your photo stays on this device.</div>
+    </div>
+  );
 
   const tintIndex = Math.max(0, order.findIndex(b => b.id === tintId));
   const tintBook = order[tintIndex];
@@ -892,6 +941,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
           <Section label="Size">
             <Segmented value={opts.size} onChange={v => set('size', v as ShareSize)}
               items={(Object.keys(SIZES) as ShareSize[]).map(k => ({ value: k, label: SIZES[k].label, sub: SIZES[k].hint }))} />
+            <Toggle label="Large text" checked={!!opts.largeText} onChange={v => set('largeText', v)} />
           </Section>
 
           <Section label="Layout">
@@ -910,7 +960,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
             )}
             {layout === 'stack' && (
               <div style={{ marginTop: 8 }}>
-                <Segmented value={opts.stackPose} onChange={v => setMany({ stackPose: v as StackPose, stackTurn: 0, stackTilt: 0 })}
+                <Segmented value={opts.stackPose} onChange={v => setMany({ stackPose: v as StackPose, stackTurn: 0, stackTilt: 0, stackZoom: 1 })}
                   items={[{ value: 'held', label: 'Held' }, { value: 'pile', label: 'Pile' }]} />
               </div>
             )}
@@ -940,7 +990,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
                 items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
               {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
-              <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />
+              {opts.bg !== 'photo' && <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />}
               {videoOK && <Toggle label="Animation" checked={video} onChange={setVideo} />}
             </Section>
           )}
@@ -972,20 +1022,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                   onChange={e => { set('custom', e.target.value); set('bg', 'custom'); }}
                   style={{ position: 'absolute', top: 0, left: 0, width: 44, height: 44, opacity: 0, cursor: 'pointer', border: 'none', padding: 0 }} />
               </label>
-              {photoOK && (
-                // Your own photo: tapping opens the photo picker (or reuses the one you picked).
-                <label style={{ cursor: 'pointer', textAlign: 'center', position: 'relative' }}
-                  onClick={e => { if (hasSharePhoto() && opts.bg !== 'photo') { e.preventDefault(); set('bg', 'photo'); } }}>
-                  <div style={{ width: 44, height: 44, borderRadius: 22, border: '1px solid #ddd', outline: opts.bg === 'photo' ? '2px solid #1a1a1a' : 'none', outlineOffset: 2,
-                    background: '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#777" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10" r="1.8" /><path d="m4 18 5-5 4 4 3-3 4 4" /></svg>
-                  </div>
-                  <div style={{ fontSize: 11, color: opts.bg === 'photo' ? '#1a1a1a' : '#888', marginTop: 5 }}>Photo</div>
-                  <input type="file" accept="image/*" aria-label="Background photo"
-                    onChange={e => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }}
-                    style={{ position: 'absolute', top: 0, left: 0, width: 44, height: 44, opacity: 0, cursor: 'pointer', border: 'none', padding: 0, display: hasSharePhoto() && opts.bg !== 'photo' ? 'none' : 'block' }} />
-                </label>
-              )}
+              {photoOK && <PhotoSwatch on={opts.bg === 'photo'} size={44} onPick={() => set('bg', 'photo')} onFile={f => pickPhoto(f)} />}
               {opts.bg === 'cover' && order.length > 1 && !featureSet && (
                 // Pages through the chosen books to pick which cover sets the color.
                 <div className="share-tint-picker" style={{ display: 'flex', alignItems: 'center', height: 44, marginLeft: 4 }}>
@@ -997,14 +1034,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                 </div>
               )}
             </div>
-            {photoOK && opts.bg === 'photo' && (
-              <div style={{ marginTop: 12 }}>
-                <Slider label="Zoom" value={opts.photoZoom} min={100} max={300} onChange={v => set('photoZoom', v)} />
-                <Slider label="Blur" value={opts.photoBlur} min={0} max={100} onChange={v => set('photoBlur', v)} />
-                <Slider label="Brightness" value={opts.photoLight} min={-100} max={100} onChange={v => set('photoLight', v)} />
-                <div style={{ fontSize: 12, color: '#999', marginTop: 6, lineHeight: 1.4 }}>Drag the preview to position it; double-tap to center. Tap Photo again to pick another. Your photo stays on this device.</div>
-              </div>
-            )}
+            {photoOK && opts.bg === 'photo' && photoControls}
           </Section>
 
           {order.length > 1 && features.length > 0 && !featureSet && (
@@ -1031,10 +1061,12 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                         onChange={e => setCarousel({ bg: 'custom', custom: e.target.value })}
                         style={{ position: 'absolute', top: 0, left: 0, width: 40, height: 40, opacity: 0, cursor: 'pointer', border: 'none', padding: 0 }} />
                     </label>
+                    <PhotoSwatch on={carousel.bg === 'photo'} size={40} onPick={() => setCarousel({ bg: 'photo' })} onFile={f => pickPhoto(f, true)} />
                   </div>
+                  {carousel.bg === 'photo' && hasSharePhoto() && photoControls}
                   {videoOK && <Toggle label="Animation" checked={video} onChange={setVideo} />}
                   {anyRated && <Toggle label="Show ratings" checked={opts.ratings} onChange={v => set('ratings', v)} />}
-                  <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />
+                  {carousel.bg !== 'photo' && <Toggle label="Background pattern" checked={opts.pattern} onChange={v => set('pattern', v)} />}
                   <div style={{ marginTop: 10 }}>
                     <Segmented value={opts.align} onChange={v => set('align', v as 'left' | 'center')}
                       items={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centered' }]} />
@@ -1230,6 +1262,25 @@ function Slider({ label, value, min, max, onChange }: { label: string; value: nu
       <span style={{ width: 82, flexShrink: 0 }}>{label}</span>
       <input type="range" min={min} max={max} value={value} onChange={e => onChange(Number(e.target.value))}
         style={{ flex: 1, minHeight: 28, accentColor: '#1a1a1a' }} />
+    </label>
+  );
+}
+
+// Your own photo as a background swatch: tapping opens the photo picker, or
+// picks the photo you already chose.
+function PhotoSwatch({ on, size, onPick, onFile }: { on: boolean; size: number; onPick: () => void; onFile: (f?: File) => void }) {
+  const have = hasSharePhoto();
+  return (
+    <label style={{ cursor: 'pointer', textAlign: 'center', position: 'relative' }}
+      onClick={e => { if (have && !on) { e.preventDefault(); onPick(); } }}>
+      <div style={{ width: size, height: size, borderRadius: size / 2, border: '1px solid #ddd', outline: on ? '2px solid #1a1a1a' : 'none', outlineOffset: 2,
+        background: '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#777" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10" r="1.8" /><path d="m4 18 5-5 4 4 3-3 4 4" /></svg>
+      </div>
+      <div style={{ fontSize: 11, color: on ? '#1a1a1a' : '#888', marginTop: 5 }}>Photo</div>
+      <input type="file" accept="image/*" aria-label="Background photo"
+        onChange={e => { onFile(e.target.files?.[0]); e.target.value = ''; }}
+        style={{ position: 'absolute', top: 0, left: 0, width: size, height: size, opacity: 0, cursor: 'pointer', border: 'none', padding: 0, display: have && !on ? 'none' : 'block' }} />
     </label>
   );
 }
