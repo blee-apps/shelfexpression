@@ -1,5 +1,5 @@
 // The light on the public shelf: one lamp, high and to the left, for the whole
-// wall. Covers have a laminate like Share Studio's (laminate.ts), but
+// wall. Covers have the same laminate as in Share Studio (laminate.ts), but
 // here each one catches the lamp from where it stands: the shine is nearest on
 // the left and falls away to the right, and no two books sit at quite the same
 // angle, so it never repeats like a stamp. Covers also dim to suit the room,
@@ -10,7 +10,7 @@
 // glossy or dim a point is depends only on how far it is from there. Turning a
 // book moves the spot, so only a book you pick up changes. Keep it to one
 // gradient with few stops: several fine ones made long shelves slow to draw.
-import { GLOW, HOT } from './laminate';
+import { FALLOFF, GLOW, HOT } from './laminate';
 import type { ShelfStyle } from './books';
 
 // Seen from where you stand, a cover's height spans this many degrees of the
@@ -19,18 +19,14 @@ import type { ShelfStyle } from './books';
 const SPAN = 17.9;
 // How far the gradient reaches, in cover heights.
 const REACH = 2.6;
-// The shine fades out much sooner than laminate.ts's glow, which reaches right
-// across a cover. Even that little light turned blacks gray, so here they stay
-// black except by the lamp's corner. The shade's ink is near black for the
-// same reason. GLOW still sets how the shade falls off.
-const SHEEN = 42;
 
 // Where the spot lies on a book held in front of you (the open one), in cover
 // heights from the cover's center: Share Studio's lamp.
 const HELD = { x: -0.69, y: -0.62 };
 
 // gloss: how strong the shine is. dim: how much a cover darkens away from the
-// lamp. room: how much every cover darkens. ink: the color of that shade.
+// lamp. room: how much every cover darkens. ink: the color of that shade,
+// near black so that blacks stay black.
 // under: extra shade at a cover's top, from the shelf above (bookcases only).
 type Room = { gloss: number; dim: number; room: number; ink: [number, number, number]; under: number };
 const ROOMS: Record<'light' | 'dark', { open: Room; billy: Room; athenaeum: Room }> = {
@@ -55,9 +51,9 @@ type Vars = Record<string, string>;
 export function lightVars(shelf: ShelfStyle, dark: boolean): Vars {
   const k = roomOf(shelf, dark);
   const stops = [0, 0.06, 0.13, 0.21, 0.3, 0.4, 0.52, 0.66, 0.82, 1].map(t => {
-    const c = Math.cos((t * REACH * SPAN * Math.PI) / 180), glow = Math.pow(c, GLOW.size);
-    const gloss = k.gloss * (Math.pow(c, HOT.size) * HOT.k + Math.pow(c, SHEEN) * GLOW.k);
-    const shade = (1 - (1 - k.dim * (1 - glow)) * (1 - k.room)) * (1 - gloss);
+    const c = Math.cos((t * REACH * SPAN * Math.PI) / 180);
+    const gloss = k.gloss * (Math.pow(c, HOT.size) * HOT.k + Math.pow(c, GLOW.size) * GLOW.k);
+    const shade = (1 - (1 - k.dim * (1 - Math.pow(c, FALLOFF))) * (1 - k.room)) * (1 - gloss);
     const a = gloss + shade;
     const rgb = [255, 252, 246].map((w, i) => Math.round((w * gloss + k.ink[i] * shade) / a));
     return `rgb(${rgb.join(' ')} / ${a.toFixed(4)}) ${(t * 100).toFixed(1)}%`;

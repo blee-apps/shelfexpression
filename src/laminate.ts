@@ -5,10 +5,14 @@
 // 3D get it in the shader; flat ones (grids, shelves, a cover facing you) get
 // the same sum worked out for a cover that isn't turned.
 
-// A tight, bright hot spot over a soft glow, plus the gloss a plastic face
-// picks up when seen at a glancing angle (only when turned toward the lamp).
-export const HOT = { size: 140, k: 1.6 }, GLOW = { size: 14, k: 0.3 };
+// A tight, bright hot spot in a soft glow, plus the gloss a plastic face picks
+// up when seen at a glancing angle (only when turned toward the lamp). The glow
+// fades out well before the far side of a cover: a wider one turned blacks gray.
+export const HOT = { size: 140, k: 1.6 }, GLOW = { size: 42, k: 0.3 };
 const GRAZE = { size: 4, k: 0.35 };
+// How the lamp's light falls away across a cover, which sets the shade. Much
+// wider than the glow.
+export const FALLOFF = 14;
 
 const f = (n: number) => n.toFixed(4);
 // GLSL: the gloss at a point whose normal is N, lit from L and seen from V.
@@ -21,7 +25,7 @@ float laminate(vec3 N, vec3 L, vec3 V) {
 // How much of the lamp's light a point misses: 0 where it shines, 1 far off.
 // Only on a cover that nearly faces you; the usual shading darkens the rest.
 float unlit(vec3 N, vec3 L, vec3 V) {
-  return (1.0 - pow(max(dot(N, normalize(L + V)), 0.0), ${f(GLOW.size)})) * smoothstep(0.9, 1.0, N.z);
+  return (1.0 - pow(max(dot(N, normalize(L + V)), 0.0), ${f(FALLOFF)})) * smoothstep(0.9, 1.0, N.z);
 }`;
 
 // The studio's lamp, above and to the left, out of the book's way, so no
@@ -54,7 +58,7 @@ const norm = ([x, y, z]: V3): V3 => { const l = Math.hypot(x, y, z); return [x /
 export function laminateFlat(x: CanvasRenderingContext2D, w: number, h: number) {
   // Worked out on a small grid and scaled up: it's all soft.
   const gw = 48, gh = 72;
-  const layer = (rgb: number, alpha: (glow: number, gloss: number) => number) => {
+  const layer = (rgb: number, alpha: (light: number, gloss: number) => number) => {
     const c = document.createElement('canvas');
     c.width = gw; c.height = gh;
     const g = c.getContext('2d')!, d = g.createImageData(gw, gh);
@@ -65,10 +69,9 @@ export function laminateFlat(x: CanvasRenderingContext2D, w: number, h: number) 
       const half = norm([L[0] + V[0], L[1] + V[1], L[2] + V[2]])[2];
       const t = Math.min(1, Math.max(0, L[2] / 0.5));
       const graze = Math.pow(1 - V[2], GRAZE.size) * t * t * (3 - 2 * t);
-      const glow = Math.pow(half, GLOW.size);
       const k = (j * gw + i) * 4;
       d.data[k] = d.data[k + 1] = d.data[k + 2] = rgb;
-      d.data[k + 3] = Math.round(255 * alpha(glow, Math.pow(half, HOT.size) * HOT.k + glow * GLOW.k + graze * GRAZE.k));
+      d.data[k + 3] = Math.round(255 * alpha(Math.pow(half, FALLOFF), Math.pow(half, HOT.size) * HOT.k + Math.pow(half, GLOW.size) * GLOW.k + graze * GRAZE.k));
     }
     g.putImageData(d, 0, 0);
     return c;
@@ -76,8 +79,8 @@ export function laminateFlat(x: CanvasRenderingContext2D, w: number, h: number) 
   x.save();
   x.imageSmoothingQuality = 'high';
   x.globalCompositeOperation = 'source-atop';
-  x.drawImage(layer(0, glow => STUDIO_LAMP.dim * (1 - glow)), 0, 0, w, h);
+  x.drawImage(layer(0, light => STUDIO_LAMP.dim * (1 - light)), 0, 0, w, h);
   x.globalCompositeOperation = 'lighter';
-  x.drawImage(layer(255, (_glow, gloss) => gloss * STUDIO_LAMP.k), 0, 0, w, h);
+  x.drawImage(layer(255, (_light, gloss) => gloss * STUDIO_LAMP.k), 0, 0, w, h);
   x.restore();
 }
