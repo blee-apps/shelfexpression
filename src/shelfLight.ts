@@ -1,5 +1,5 @@
 // The light on the public shelf: one lamp, high and to the left, for the whole
-// wall. Covers have the same laminate as in Share Studio (laminate.ts), but
+// wall. Covers have a laminate like Share Studio's (laminate.ts), but
 // here each one catches the lamp from where it stands: the shine is nearest on
 // the left and falls away to the right, and no two books sit at quite the same
 // angle, so it never repeats like a stamp. Covers also dim to suit the room,
@@ -19,6 +19,11 @@ import type { ShelfStyle } from './books';
 const SPAN = 17.9;
 // How far the gradient reaches, in cover heights.
 const REACH = 2.6;
+// The shine fades out much sooner than laminate.ts's glow, which reaches right
+// across a cover. Even that little light turned blacks gray, so here they stay
+// black except by the lamp's corner. The shade's ink is near black for the
+// same reason. GLOW still sets how the shade falls off.
+const SHEEN = 42;
 
 // Where the spot lies on a book held in front of you (the open one), in cover
 // heights from the cover's center: Share Studio's lamp.
@@ -30,14 +35,14 @@ const HELD = { x: -0.69, y: -0.62 };
 type Room = { gloss: number; dim: number; room: number; ink: [number, number, number]; under: number };
 const ROOMS: Record<'light' | 'dark', { open: Room; billy: Room; athenaeum: Room }> = {
   light: {
-    open: { gloss: 0.34, dim: 0.14, room: 0, ink: [30, 24, 18], under: 0 },
-    billy: { gloss: 0.28, dim: 0.15, room: 0, ink: [30, 24, 18], under: 0.1 },
-    athenaeum: { gloss: 0.3, dim: 0.22, room: 0.03, ink: [24, 11, 4], under: 0.13 },
+    open: { gloss: 0.33, dim: 0.1, room: 0, ink: [10, 8, 6], under: 0 },
+    billy: { gloss: 0.29, dim: 0.11, room: 0, ink: [10, 8, 6], under: 0.08 },
+    athenaeum: { gloss: 0.31, dim: 0.14, room: 0.02, ink: [8, 4, 1], under: 0.1 },
   },
   dark: {
-    open: { gloss: 0.3, dim: 0.3, room: 0.06, ink: [8, 8, 10], under: 0 },
-    billy: { gloss: 0.3, dim: 0.3, room: 0.06, ink: [12, 9, 7], under: 0.16 },
-    athenaeum: { gloss: 0.3, dim: 0.28, room: 0.08, ink: [16, 7, 2], under: 0.16 },
+    open: { gloss: 0.31, dim: 0.17, room: 0.03, ink: [3, 3, 3], under: 0 },
+    billy: { gloss: 0.31, dim: 0.17, room: 0.03, ink: [4, 3, 2], under: 0.12 },
+    athenaeum: { gloss: 0.31, dim: 0.17, room: 0.04, ink: [5, 2, 1], under: 0.12 },
   },
 };
 const roomOf = (shelf: ShelfStyle, dark: boolean) =>
@@ -51,7 +56,7 @@ export function lightVars(shelf: ShelfStyle, dark: boolean): Vars {
   const k = roomOf(shelf, dark);
   const stops = [0, 0.06, 0.13, 0.21, 0.3, 0.4, 0.52, 0.66, 0.82, 1].map(t => {
     const c = Math.cos((t * REACH * SPAN * Math.PI) / 180), glow = Math.pow(c, GLOW.size);
-    const gloss = k.gloss * (Math.pow(c, HOT.size) * HOT.k + glow * GLOW.k);
+    const gloss = k.gloss * (Math.pow(c, HOT.size) * HOT.k + Math.pow(c, SHEEN) * GLOW.k);
     const shade = (1 - (1 - k.dim * (1 - glow)) * (1 - k.room)) * (1 - gloss);
     const a = gloss + shade;
     const rgb = [255, 252, 246].map((w, i) => Math.round((w * gloss + k.ink[i] * shade) / a));
