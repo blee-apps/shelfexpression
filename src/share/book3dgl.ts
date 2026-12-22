@@ -59,14 +59,14 @@ void main() {
   o = vec4(min(c, vec3(1.0)), t.a);
 }`;
 
-type State = {
+export type State = {
   canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; prog: WebGLProgram; buf: WebGLBuffer;
   loc: { R: WebGLUniformLocation; D: WebGLUniformLocation; C: WebGLUniformLocation; View: WebGLUniformLocation; Sheen: WebGLUniformLocation; Light: WebGLUniformLocation; Dim: WebGLUniformLocation; Scuffed: WebGLUniformLocation };
   tex: Map<object, { t: WebGLTexture; bytes: number }>; texBytes: number; aniso: number; ext: EXT_texture_filter_anisotropic | null;
 };
 let st: State | null | undefined;
 
-function init(): State | null {
+export function init(): State | null {
   if (st !== undefined) return st;
   st = null;
   try {
@@ -201,7 +201,7 @@ export function bookBounds(cx: number, cy: number, w: number, h: number, d: numb
 
 // The paper of the page block, seen past a worn corner.
 let paperC: HTMLCanvasElement | null = null;
-function paper() {
+export function paper() {
   if (!paperC) {
     paperC = document.createElement('canvas'); paperC.width = paperC.height = 4;
     const x = paperC.getContext('2d')!; x.fillStyle = '#ebe3d0'; x.fillRect(0, 0, 4, 4);
@@ -336,6 +336,11 @@ export const yaw = (deg: number): M3 => {
 const STACK_TEX = 560;
 const smallKeys = new WeakMap<object, object>();
 const smallKey = (o: object) => { let k = smallKeys.get(o); if (!k) smallKeys.set(o, k = {}); return k; };
+
+// A picture for a scene of several books: full size when they're large, a
+// stack's size when they're small.
+export const sceneTex = (s: State, src: TexImageSource, large: boolean) =>
+  large ? texFor(s, src, src as object) : texFor(s, src, smallKey(src as object), STACK_TEX);
 
 export type StackItem = { faces: GLBookFaces; w: number; h: number; d: number; R: M3; t: number[] };
 
