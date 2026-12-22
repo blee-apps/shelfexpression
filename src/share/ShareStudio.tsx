@@ -71,6 +71,7 @@ const loadOptions = (): ShareOptions => {
     }
     if (!['off', 'synopsis', 'quote'].includes(o.featured)) o.featured = 'off';
     delete (o as any).synopsis;
+    if (!['off', 'titles', 'ratings'].includes(o.shelfCard)) o.shelfCard = 'off';
     if (!['mark', 'dropcap', 'pull'].includes(o.quoteStyle)) o.quoteStyle = 'mark';
     if (typeof o.featureTitles !== 'boolean') o.featureTitles = true;
     if (o.stackPose !== 'pile' && o.stackPose !== 'held') o.stackPose = 'held';
@@ -543,7 +544,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     stopMorph.current = null;
     const saveBlob = () => { blobRef.current = null; canvas.toBlob(b => { blobRef.current = b; }, 'image/jpeg', 0.92); };
     const moved = prev && prev.opts.bg === next.bg && (
-      prev.opts.size !== next.size || prev.opts.layout !== next.layout || prev.opts.align !== next.align || prev.opts.titles !== next.titles
+      prev.opts.size !== next.size || prev.opts.layout !== next.layout || prev.opts.align !== next.align || prev.opts.titles !== next.titles || prev.opts.shelfCard !== next.shelfCard || prev.opts.ratings !== next.ratings
       || !same(prev.books, shareBooks));
     // While the twirl plays, it takes over the canvas, so no glide.
     if (!moved || videoOn || prev?.opts.layout === 'stack' || next.layout === 'stack' || prev?.opts.layout === 'fan' || next.layout === 'fan' || (prev && !posed(prev.books, shareBooks)) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
@@ -963,6 +964,13 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                   ? { value: l, label: stackOK ? 'Stack' : `Stack (max ${STACK_MAX})`, disabled: !stackOK }
                   : l === 'fan' ? { value: l, label: fanOK ? 'Fan' : `Fan (max ${FAN_MAX})`, disabled: !fanOK }
                   : { value: l, label: shelfLabel(l === 'shelf' ? 'vitsoe' : l) })} />
+            )}
+            {(layout === 'shelf' || layout === 'billy' || layout === 'athenaeum' || layout === 'ledge') && (
+              <>
+                {/* One card under each book has room for one or the other. */}
+                <Toggle label="Show titles and authors" checked={opts.shelfCard === 'titles'} onChange={v => set('shelfCard', v ? 'titles' : 'off')} />
+                {anyRated && <Toggle label="Show ratings" checked={opts.shelfCard === 'ratings'} onChange={v => set('shelfCard', v ? 'ratings' : 'off')} />}
+              </>
             )}
             {layout === 'grid' && (
               <>
