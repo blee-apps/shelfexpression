@@ -285,11 +285,17 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
   return lines;
 }
 
+// A string as whole characters, so a cut never splits an emoji or an accent.
+const graphemes = (s: string): string[] => {
+  const Seg = (Intl as any).Segmenter;
+  return Seg ? Array.from(new Seg().segment(s), (x: any) => x.segment as string) : Array.from(s);
+};
+
 function ellipsize(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
   if (ctx.measureText(text).width <= maxW) return text;
-  let t = text;
-  while (t.length > 1 && ctx.measureText(t + '\u2026').width > maxW) t = t.slice(0, -1);
-  return t.trimEnd() + '\u2026';
+  const t = graphemes(text);
+  while (t.length > 1 && ctx.measureText(t.join('') + '\u2026').width > maxW) t.pop();
+  return t.join('').trimEnd() + '\u2026';
 }
 
 // Wraps to at most `max` lines, ending with an ellipsis if it had to cut.
@@ -648,11 +654,14 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   const footer = o.footerOn ? o.footer.trim() : '';
   if (footer) {
     // Pinned near the bottom edge, well clear of the books and text.
-    const size = large ? 34 : 26;
+    let size = large ? 34 : 26;
     setFont(ctx, size, SANS, 500);
     ctx.fillStyle = p.sub;
     ctx.textAlign = featureLeft ? 'left' : 'center';
     if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '1.5px';
+    // Large text never cuts a footer the normal size would show whole: it
+    // steps down until the line fits, no smaller than the normal size.
+    while (size > 26 && ctx.measureText(footer).width > W - pad * 2) setFont(ctx, --size, SANS, 500);
     const ft = ellipsize(ctx, footer, W - pad * 2), fw = ctx.measureText(ft).width;
     ink(ctx, p, 'sub', featureLeft ? pad : W / 2 - fw / 2, H - 46 - size, fw, size);
     ctx.fillText(ft, featureLeft ? pad : W / 2, H - 46);
@@ -894,8 +903,40 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
     }
   }
   if (measure) return L.cols;
+  // A caption has up to four lines: an author too long for one line takes two,
+  // and a title may take three when its author takes one. Every row keeps room
+  // for the tallest caption (a decoration has none). Grids whose captions
+  // already fit don't change.
+  const authorLines = (b: ShareBook, w: number) => {
+    setFont(ctx, lab.a, SANS, 400);
+    const cut = clampLines(ctx, b.author, w, 2);
+    // Even the two lines out, but keep initials together (J. R. R. / Tolkien).
+    const lines = cut.length > 1 && /\.$/.test(cut[0]) ? cut : noWidow(cut, (_i, s) => ctx.measureText(s).width <= w);
+    return lines.length ? lines.map(l => ellipsize(ctx, l, w)) : [''];
+  };
+  const titleLines = (b: ShareBook, w: number) => {
+    const max = authorLines(b, w).length > 1 ? 2 : 3;
+    setFont(ctx, lab.t, SANS, 600);
+    return clampLines(ctx, b.title, w, max);
+  };
+  const base = extra;
+  let room = base;
+  // Narrower covers can wrap more text, so refit until it settles. The room
+  // only ever grows, so a caption can't flip back and forth.
+  if (titled) for (let i = 0; i < 8; i++) {
+    const need = Math.max(0, ...books.filter(b => !b.decor).map(b => {
+      const w = labelW(coverW(b), L.slotW);
+      return (Math.max(1, titleLines(b, w).length) - 1) * lab.t * 1.12 + (authorLines(b, w).length - 1) * lab.a * 1.2;
+    }));
+    if (need <= room + 0.01) break;
+    room = need;
+    // The covers shrink; long names and titles never change the columns.
+    FORCE_COLS = L.cols;
+    try { L = slotLayout(books, box.w, box.h, gap, gap + 6, lab.h + room, box.h * 0.62); } finally { FORCE_COLS = 0; }
+    lab = labelFor(L.slotH);
+  }
   const lineH = lab.t * 1.12;
-  const labH = lab.h + extra;
+  const labH = lab.h + room;
   const total = L.rows.length * (L.slotH + labH) + rowGap * (L.rows.length - 1);
   let y = box.y + (box.h - total) / 2;
   for (const row of L.rows) {
@@ -904,17 +945,22 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
     // doesn't push the others' authors down.
     setFont(ctx, lab.t, SANS, 600);
     const lw = (it: (typeof items)[number]) => Math.min(labelW(it.w, it.slotW), box.x + box.w - it.x);
-    const titles = items.map(it => it.b.decor || !titled ? [] : extra ? clampLines(ctx, it.b.title, lw(it), 2) : [ellipsize(ctx, it.b.title, lw(it))]);
+    // Where long captions have narrowed the covers, a one-word title too wide
+    // for its cover is cut rather than left to run into the next book.
+    const fit = (lines: string[], w: number) => room > base ? lines.map(l => ctx.measureText(l).width > w + gap * 0.4 ? ellipsize(ctx, l, w) : l) : lines;
+    const titles = items.map(it => it.b.decor || !titled ? [] : fit(titleLines(it.b, lw(it)), lw(it)));
     items.forEach((it, n) => {
       const b = it.b;
       if (b.decor) { drawDecor(ctx, b, it.x, it.y, it.w, it.h, p, false); return; }
+      const authors = titled ? authorLines(b, lw(it)) : [];
       const down = (Math.max(1, titles[n].length) - 1) * lineH;
+      const more = (Math.max(1, authors.length) - 1) * lab.a * 1.2;
       drawCover(ctx, b.img, it.x, it.y, it.w, it.h, p);
       if (labels) {
         const w = lw(it);
         ctx.textAlign = 'left';
         const ty = y + L.slotH + 20;
-        const textH = titled ? lab.t * 1.25 + lab.a * 1.3 + down : 0;
+        const textH = titled ? lab.t * 1.25 + lab.a * 1.3 + down + more : 0;
         const inkH = textH + (stars ? lab.s * 1.5 : 0);
         if (titled) {
           setFont(ctx, lab.t, SANS, 600);
@@ -924,7 +970,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
           setFont(ctx, lab.a, SANS, 400);
           ctx.fillStyle = p.sub;
           ink(ctx, p, 'sub', it.x, ty, w, inkH);
-          ctx.fillText(ellipsize(ctx, b.author, w), it.x, ty + lab.t * 1.25 + lab.a * 0.95 + down);
+          authors.forEach((line, i) => ctx.fillText(line, it.x, ty + lab.t * 1.25 + lab.a * 0.95 + down + i * lab.a * 1.2));
         }
         if (stars && b.rating) {
           // Fit the stars to the label width on very narrow covers.
