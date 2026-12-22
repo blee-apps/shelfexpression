@@ -1,4 +1,8 @@
-// Wear: an optional worn, read-many-times look for covers.
+// Wear: how used a cover looks, from straight off the shop's table to read
+// many times.
+//
+// New has no wear: its cover is finished like a real paperback fresh from the
+// printer, with nothing distressed about it (see "New books" below).
 //
 // The wear comes in parts (spine creases, edges, surface, corners, a ring
 // stain), cut from photos of worn paperbacks: black where it darkens a crease,
@@ -7,22 +11,24 @@
 // into one overlay and laid over the cover at the level's strength, with a
 // slight fading of the cover's color.
 
-export type Wear = 'off' | 'light' | 'heavy';
+import { laminateFlat } from './laminate';
+
+export type Wear = 'new' | 'light' | 'heavy';
 export const WEAR_OPTIONS: { value: Wear; label: string }[] = [
-  { value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'heavy', label: 'Well-loved' },
+  { value: 'new', label: 'New' }, { value: 'light', label: 'Light' }, { value: 'heavy', label: 'Well-loved' },
 ];
-export const isWear = (v: unknown): v is Wear => v === 'off' || v === 'light' || v === 'heavy';
+export const isWear = (v: unknown): v is Wear => v === 'new' || v === 'light' || v === 'heavy';
 
 // strength: how strongly the wear shows. fade: how much the cover's color
 // fades. stain: whether ring stains can appear. cut: how big a bite the worn
 // corners take out of the cover (1 = the full worn corner).
 type Level = { strength: number; fade: number; stain: boolean; cut: number };
-const LEVEL: Record<Exclude<Wear, 'off'>, Level> = {
+const LEVEL: Record<Exclude<Wear, 'new'>, Level> = {
   light: { strength: 0.3, fade: 0.05, stain: false, cut: 0.5 },
   heavy: { strength: 1, fade: 0.25, stain: true, cut: 1 },
 };
 
-export const wearLevel = (w: Wear) => (w === 'off' ? null : LEVEL[w]);
+export const wearLevel = (w: Wear) => (w === 'new' ? null : LEVEL[w]);
 
 // The parts, each a piece of a 400 x 600 cover: [x, y, width, height].
 // Corners are all drawn as the top-right one; turned upside down they're the
@@ -157,43 +163,133 @@ export function wearArt(title: string, author: string, aspect: number, wear: Wea
 
 // --- Share images ----------------------------------------------------------
 
-// A worn copy of a cover, as an image the share renderer can draw like any other.
-const baked = new Map<string, Promise<HTMLImageElement>>();
-export function wornCover(img: HTMLImageElement, title: string, author: string, wear: Wear): Promise<HTMLImageElement> {
-  const lv = wearLevel(wear);
-  if (!lv || !img.naturalWidth) return Promise.resolve(img);
-  const key = `${img.src}|${title}|${author}|${wear}`;
-  let p = baked.get(key);
+// --- New books ---
+
+// The marks of a freshly made paperback, drawn over a cover: the card rolling
+// into the spine, and the clean cut of the other three edges. No line runs
+// beside the spine on purpose: a fold there reads as a hardcover's groove.
+function finishEdges(x: CanvasRenderingContext2D, w: number, h: number) {
+  const u = h / 1200;
+  x.save();
+  x.globalCompositeOperation = 'source-atop';
+  const roll = w * 0.031;
+  const g = x.createLinearGradient(0, 0, roll, 0);
+  g.addColorStop(0, 'rgba(0,0,0,0.153)'); g.addColorStop(0.35, 'rgba(0,0,0,0.045)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, roll, h);
+  x.fillStyle = 'rgba(255,255,255,0.336)'; x.fillRect(0, 0, w, 3 * u);
+  x.fillStyle = 'rgba(0,0,0,0.176)'; x.fillRect(w - 3 * u, 0, 3 * u, h); x.fillRect(0, h - 4 * u, w, 4 * u);
+  x.restore();
+}
+
+// Small covers are drawn bigger first (at least `min` tall), so the fine edges
+// stay fine.
+function newCanvas(img: HTMLImageElement, min = 900) {
+  const h = Math.min(1200, Math.max(Math.round(min), img.naturalHeight)), w = Math.round(h * img.naturalWidth / img.naturalHeight);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d')!;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, 0, 0, w, h);
+  finishEdges(x, w, h);
+  return { c, x };
+}
+
+// Finished covers have their gloss drawn in, lit as they lie flat. In 3D the
+// light is worked out as the book turns, so a book there needs the same cover
+// without it. These remember what each finished cover was made from.
+const newFrom = new WeakMap<HTMLImageElement, HTMLImageElement>();
+const wornFrom = new WeakMap<HTMLImageElement, { img: HTMLImageElement; art: FaceWear }>();
+const bare = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+// A cover without its gloss, for a book drawn h pixels tall: from a finished
+// cover, or a New book's plain one. Made the first time it's wanted.
+export function glossless(img: HTMLImageElement, h: number, wear?: Wear): HTMLImageElement | HTMLCanvasElement {
+  const worn = wornFrom.get(img), src = newFrom.get(img) ?? img;
+  if (!worn && src === img && wear !== 'new') return img; // not finished (yet)
+  let c = bare.get(src);
+  if (!c) bare.set(src, c = worn ? wornCanvas(worn.img, worn.art, false) : newCanvas(src, Math.min(900, h * 1.5)).c);
+  return c;
+}
+// The cover a spine takes its color from: no gloss, and none of the shading
+// New adds along the spine.
+export const spineSource = (img: HTMLImageElement) => newFrom.get(img) ?? glossless(img, 0);
+
+const fresh = new WeakMap<HTMLImageElement, Promise<HTMLImageElement>>();
+function newCover(img: HTMLImageElement): Promise<HTMLImageElement> {
+  let p = fresh.get(img);
   if (!p) {
     p = (async () => {
-      const art = await wearArt(title, author, img.naturalWidth / img.naturalHeight, wear);
-      const [overlay, mask] = art ? await Promise.all([loadImg(art.overlay), loadImg(art.mask)]) : [null, null];
       try {
-        const scale = Math.min(1, 1200 / img.naturalHeight);
-        const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
-        const c = document.createElement('canvas');
-        c.width = w; c.height = h;
-        const x = c.getContext('2d')!;
-        x.drawImage(img, 0, 0, w, h);
-        // Faded color.
-        x.globalCompositeOperation = 'saturation';
-        x.globalAlpha = lv.fade;
-        x.fillStyle = '#808080';
-        x.fillRect(0, 0, w, h);
-        x.globalCompositeOperation = 'source-over';
-        x.globalAlpha = lv.strength;
-        if (overlay) x.drawImage(overlay, 0, 0, w, h);
-        // Cut the worn corners away (PNG, so they stay see-through).
-        if (mask) {
-          x.globalAlpha = 1;
-          x.globalCompositeOperation = 'destination-in';
-          x.drawImage(mask, 0, 0, w, h);
-        }
+        const { c, x } = newCanvas(img);
+        laminateFlat(x, c.width, c.height);
         const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/png'));
+        c.width = c.height = 0;
         if (!blob) return img;
         const out = new Image();
         out.src = URL.createObjectURL(blob);
         await out.decode();
+        newFrom.set(out, img);
+        return out;
+      } catch {
+        return img; // e.g. a cover from a site that doesn't allow it
+      }
+    })();
+    fresh.set(img, p);
+  }
+  return p;
+}
+
+// --- Worn books ---
+
+// A cover with its wear, and with or without its gloss.
+function wornCanvas(img: HTMLImageElement, art: FaceWear, gloss: boolean) {
+  const scale = Math.min(1, 1200 / img.naturalHeight);
+  const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d')!;
+  x.drawImage(img, 0, 0, w, h);
+  // Faded color.
+  x.globalCompositeOperation = 'saturation';
+  x.globalAlpha = art.fade;
+  x.fillStyle = '#808080';
+  x.fillRect(0, 0, w, h);
+  // The gloss goes under the wear: creases and rubbed patches don't shine.
+  x.globalAlpha = 1;
+  if (gloss) laminateFlat(x, w, h);
+  x.globalCompositeOperation = 'source-over';
+  x.globalAlpha = art.strength;
+  if (art.overlay) x.drawImage(art.overlay, 0, 0, w, h);
+  x.globalAlpha = 1;
+  // Cut the worn corners away (PNG, so they stay see-through).
+  if (art.mask) {
+    x.globalCompositeOperation = 'destination-in';
+    x.drawImage(art.mask, 0, 0, w, h);
+  }
+  return c;
+}
+
+// A copy of a cover at a wear level, as an image the share renderer can draw
+// like any other.
+const baked = new Map<string, Promise<HTMLImageElement>>();
+export function wornCover(img: HTMLImageElement, title: string, author: string, wear: Wear): Promise<HTMLImageElement> {
+  if (!img.naturalWidth) return Promise.resolve(img);
+  const lv = wearLevel(wear);
+  if (!lv) return newCover(img);
+  const key = `${img.src}|${title}|${author}|${wear}`;
+  let p = baked.get(key);
+  if (!p) {
+    p = (async () => {
+      const art = await loadFaceWear(title, author, img.naturalWidth / img.naturalHeight, wear)
+        ?? { overlay: null, mask: null, spine: null, strength: lv.strength, fade: lv.fade };
+      try {
+        const c = wornCanvas(img, art, true);
+        const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/png'));
+        c.width = c.height = 0;
+        if (!blob) return img;
+        const out = new Image();
+        out.src = URL.createObjectURL(blob);
+        await out.decode();
+        wornFrom.set(out, { img, art });
         return out;
       } catch {
         return img; // e.g. a cover from a site that doesn't allow it
@@ -265,7 +361,7 @@ const faceWear = new Map<string, FaceWear | null>();
 const faceWearP = new Map<string, Promise<FaceWear | null>>();
 const fwKey = (title: string, author: string, aspect: number, wear: Wear) => `${title.toLowerCase()}|${author.toLowerCase()}|${aspect.toFixed(3)}|${wear}`;
 export function faceWearNow(title: string, author: string, aspect: number, wear: Wear): FaceWear | null | undefined {
-  if (wear === 'off') return null;
+  if (wear === 'new') return null;
   const k = fwKey(title, author, aspect, wear);
   if (!faceWear.has(k)) void loadFaceWear(title, author, aspect, wear);
   return faceWear.get(k);
@@ -371,7 +467,7 @@ export function drawEdgeWear(ctx: CanvasRenderingContext2D, len: number, dep: nu
 // art runs top to bottom (tall); top and bottom run left to right (wide).
 const edgeCache = new Map<string, string>();
 export function edgeWear(title: string, author: string, wear: Wear, face: EdgeFace): string | null {
-  if (wear === 'off') return null;
+  if (wear === 'new') return null;
   const key = `${title}|${author}|${wear}|${face}`;
   const hit = edgeCache.get(key);
   if (hit) return hit;

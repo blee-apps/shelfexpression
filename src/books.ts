@@ -157,9 +157,10 @@ export const NAMED_SHELVES: string[] = ['billy', 'athenaeum', 'ledge'];
 export const shelfLabel = (s: string) => SHELF_OPTIONS.find(o => o.value === s)?.label ?? 'Vitsoe';
 export const BAY_SHELF: boolean = SHELF_STYLE === 'billy' || SHELF_STYLE === 'athenaeum';
 
-// Worn covers: off, light, or heavy (Well-loved).
+// Covers: new, light, or heavy (Well-loved). New took over from Off, so a
+// saved off, or no setting at all, is new.
 const wearSetting = (content as { wear?: string }).wear;
-export const WEAR: Wear = isWear(wearSetting) ? wearSetting : 'off';
+export const WEAR: Wear = isWear(wearSetting) ? wearSetting : 'new';
 
 // Light, dark, or auto (follows each visitor's device setting).
 export type ColorMode = 'light' | 'dark' | 'auto';

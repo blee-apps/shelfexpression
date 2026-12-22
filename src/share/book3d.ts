@@ -3,7 +3,7 @@
 // vertical strips, each scaled for its distance, which gives true
 // perspective without WebGL. The book turns about its own vertical center.
 
-import { faceWearNow, drawEdgeWear, type FaceWear, type Wear } from '../wear';
+import { faceWearNow, drawEdgeWear, glossless, spineSource, type FaceWear, type Wear } from '../wear';
 import { layoutBlurb, drawBlurb } from '../blurb';
 import { spineStyle, type SpineStyle } from '../spineStyle';
 import { drawBookGL, bookBounds, forgetTexture, type GLBookFaces } from './book3dgl';
@@ -14,15 +14,16 @@ const SANS = '"Scoutie Sans Variable", "Helvetica Neue", Arial, sans-serif';
 // 0.05 mm a page, over a 13 cm wide cover. Default 300 pages.
 export const depthRatio = (pages?: number) => (0.2 + (pages && pages > 0 ? pages : 300) * 0.005) / 13;
 
-type Faces = { spine: HTMLCanvasElement; back: HTMLCanvasElement; pages: HTMLCanvasElement; color: string; top?: HTMLCanvasElement; bottom?: HTMLCanvasElement };
+type Faces = { wear?: FaceWear | null; spine: HTMLCanvasElement; back: HTMLCanvasElement; pages: HTMLCanvasElement; color: string; top?: HTMLCanvasElement; bottom?: HTMLCanvasElement };
 const faceCache = new WeakMap<HTMLImageElement, Map<string, Faces>>();
 
 // The spine's color: the cover's left edge, a touch darker (as on the site).
-function spineColor(img: HTMLImageElement) {
+function spineColor(img: HTMLImageElement | HTMLCanvasElement) {
+  const [w, h] = img instanceof HTMLImageElement ? [img.naturalWidth, img.naturalHeight] : [img.width, img.height];
   const c = document.createElement('canvas');
   c.width = 4; c.height = 64;
   const x = c.getContext('2d')!;
-  x.drawImage(img, 0, 0, Math.max(1, img.naturalWidth * 0.03), img.naturalHeight, 0, 0, 4, 64);
+  x.drawImage(img, 0, 0, Math.max(1, w * 0.03), h, 0, 0, 4, 64);
   const d = x.getImageData(0, 0, 4, 64).data;
   let r = 0, g = 0, b = 0;
   for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
@@ -102,7 +103,7 @@ function drawSpineText(s: CanvasRenderingContext2D, W: number, H: number, title:
 }
 
 function makeFaces(img: HTMLImageElement, title: string, author: string, w: number, h: number, d: number, wear?: FaceWear | null, synopsis = '', wearOf?: Wear): Faces {
-  const color = spineColor(img);
+  const color = spineColor(spineSource(img));
   const S = 2; // draw faces at twice size so strips stay sharp
   // Spine: title then author, reading top to bottom, shrunk to fit.
   const spine = document.createElement('canvas');
@@ -159,7 +160,7 @@ function makeFaces(img: HTMLImageElement, title: string, author: string, w: numb
   for (let x = 1 + rnd() * 2; x < pages.width - 1; x += 1.5 + rnd() * 3) p.fillRect(x, 0, 0.8, ph);
   // The page edges age with the cover (same drawing as the site's).
   if (wear && wearOf) { p.save(); p.translate(pages.width, 0); p.rotate(Math.PI / 2); drawEdgeWear(p, ph, pages.width, title, author, wearOf, 'fore'); p.restore(); }
-  return { spine, back, pages, color };
+  return { spine, back, pages, color, wear };
 }
 
 // The top and bottom page edges, for the book in 3D: cream, with faint lines
@@ -178,7 +179,7 @@ function makeEnds(w: number, d: number, title: string, author: string, wearOf?: 
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     p.fillStyle = 'rgba(110,92,64,0.12)';
     for (let y = 1 + rnd() * 2; y < c.height - 1; y += 1.5 + rnd() * 3) p.fillRect(0, y, c.width, 0.8);
-    if (wearOf && wearOf !== 'off') drawEdgeWear(p, c.width, c.height, title, author, wearOf, face);
+    if (wearOf && wearOf !== 'new') drawEdgeWear(p, c.width, c.height, title, author, wearOf, face);
     return c;
   };
   return { top: make('top'), bottom: make('bottom') };
@@ -192,7 +193,7 @@ function makeEnds(w: number, d: number, title: string, author: string, wearOf?: 
 function facesFor(img: HTMLImageElement, w: number, h: number, d: number,
   opts: { title?: string; author?: string; synopsis?: string; wear?: Wear }): Faces {
   // The spine and back take the book's wear once it's ready (until then, plain).
-  const fw = opts.wear && opts.wear !== 'off' && img.naturalWidth
+  const fw = opts.wear && opts.wear !== 'new' && img.naturalWidth
     ? faceWearNow(opts.title || '', opts.author || '', img.naturalWidth / img.naturalHeight, opts.wear) : null;
   const key = `${Math.round(w)}|${Math.round(h)}|${Math.round(d)}|${opts.title}|${fw ? opts.wear : 'plain'}|${opts.synopsis ? opts.synopsis.length : 0}`;
   let m = faceCache.get(img); if (!m) faceCache.set(img, m = new Map());
@@ -214,7 +215,7 @@ function facesFor(img: HTMLImageElement, w: number, h: number, d: number,
 export function glFacesFor(img: HTMLImageElement, w: number, h: number, d: number,
   opts: { title?: string; author?: string; synopsis?: string; wear?: Wear }): GLBookFaces & { color: string } {
   const f = facesFor(img, w, h, d, opts);
-  return { front: img, back: f.back, spine: f.spine, fore: f.pages, top: f.top!, bottom: f.bottom!, color: f.color };
+  return { front: glossless(img, h, opts.wear), back: f.back, spine: f.spine, fore: f.pages, top: f.top!, bottom: f.bottom!, wear: f.wear, color: f.color };
 }
 
 // Draws the book turned `deg` degrees (0 = cover facing forward; positive
@@ -245,7 +246,7 @@ export function drawBook3D(ctx: CanvasRenderingContext2D, img: HTMLImageElement,
     ctx.closePath(); ctx.fill();
     ctx.restore();
   }
-  if (drawBookGL(ctx, { front: img, back: f.back, spine: f.spine, fore: f.pages, top: f.top!, bottom: f.bottom! }, x, y, w, h, d, deg, tilt, D)) return;
+  if (drawBookGL(ctx, glFacesFor(img, w, h, d, opts), x, y, w, h, d, deg, tilt, D)) return;
 
   const th = (deg * Math.PI) / 180, cos = Math.cos(th), sin = Math.sin(th);                 // camera distance: a gentle perspective
   const cx = x + w / 2, cy = y + h / 2;

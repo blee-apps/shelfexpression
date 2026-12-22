@@ -240,7 +240,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
       if (NAMED_SHELVES.includes(data.shelf)) setShelfStyle(data.shelf);
       else if (typeof data.useVitsoeShelf === 'boolean') setShelfStyle(data.useVitsoeShelf ? 'vitsoe' : 'minimal');
       setColorMode(data.colorMode === 'dark' || data.colorMode === 'auto' ? data.colorMode : 'light');
-      setWear(isWear(data.wear) ? data.wear : 'off');
+      setWear(isWear(data.wear) ? data.wear : 'new');
       setSortOrder(isSortOrder(data.sort) ? data.sort : 'manual');
       if (typeof data.share?.footer === 'string') setShareFooter(data.share.footer);
     }
@@ -940,7 +940,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     });
     // useVitsoeShelf stays for older builds; Billy is a Vitsoe-style layout.
     const data: Record<string, unknown> = { useVitsoeShelf, ...(NAMED_SHELVES.includes(shelfStyle) ? { shelf: shelfStyle } : {}), colorMode, books };
-    if (wear !== 'off') data.wear = wear;
+    if (wear !== 'new') data.wear = wear;
     if (sortOrder !== 'manual') data.sort = sortOrder;
     if (shareFooter !== undefined) data.share = { footer: shareFooter };
     return JSON.stringify(data, null, 2) + '\n';
@@ -1592,7 +1592,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
             items={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }]}
             title="Auto follows each visitor's device setting" />
           <LookSwitch label="Wear" value={wear} onChange={v => setWear(v as Wear)} items={WEAR_OPTIONS}
-            title="Makes the covers look read and handled" />
+            title="How used the covers look" />
           <LookSwitch label="Sort" value={sortOrder.startsWith('year') ? 'year' : sortOrder}
             onChange={v => setSortOrder(v === 'year' ? (sortOrder.startsWith('year') ? sortOrder : 'year-desc') : v as SortOrder)}
             items={SORT_OPTIONS} title="How visitors see your books ordered. Decorations stay where you put them." />

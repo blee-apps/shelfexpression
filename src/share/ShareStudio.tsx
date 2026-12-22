@@ -61,6 +61,8 @@ const loadOptions = (): ShareOptions => {
   const base = { ...DEFAULT_OPTIONS, wear: WEAR };
   try {
     const o = { ...base, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) || '{}'), heading: '' };
+    // New took over from Off, so a saved Off opens as New, whatever the shelf has.
+    if ((o.wear as string) === 'off') o.wear = 'new';
     if (!isWear(o.wear)) o.wear = WEAR;
     // Featured Text took over from the two Show synopsis switches (the
     // feature's and the carousel's).
@@ -71,6 +73,7 @@ const loadOptions = (): ShareOptions => {
     }
     if (!['off', 'synopsis', 'quote'].includes(o.featured)) o.featured = 'off';
     delete (o as any).synopsis;
+    if (!['off', 'titles', 'ratings'].includes(o.shelfCard)) o.shelfCard = 'off';
     if (!['mark', 'dropcap', 'pull'].includes(o.quoteStyle)) o.quoteStyle = 'mark';
     if (typeof o.featureTitles !== 'boolean') o.featureTitles = true;
     if (o.stackPose !== 'pile' && o.stackPose !== 'held') o.stackPose = 'held';
@@ -119,6 +122,10 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const [videoStep, setVideoStep] = useState<[number, number] | null>(null);
   const [outputs, setOutputs] = useState<{ file: File; url: string }[] | null>(null);
   const [opts, setOpts] = useState<ShareOptions>(loadOptions);
+  const optsRef = useRef(opts);
+  useEffect(() => { optsRef.current = opts; }, [opts]);
+  // The covers at each Wear setting used so far.
+  const [worn, setWorn] = useState<Map<string, HTMLImageElement>>(() => new Map());
   // Quotes by book id, kept on this device until cleared.
   const [quotes, setQuotes] = useState<Record<string, string>>(loadQuotes);
   const setQuote = (id: string, text: string) => setQuotes(prev => {
@@ -208,16 +215,19 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
         // come from the picture you just picked.
         // So does a cover you picked while editing a shelf book.
         await ((isTemp(b) && (isDecor(b) ? b.decor === 'custom' : true)) || b.coverUrl?.startsWith('blob:') ? loadDirect(isDecor(b) ? b.src : b.coverUrl) : loadCover(b)).catch(() => null)] as const));
+      // Dressed for the current Wear before they first show, so the bare
+      // covers never flash up.
+      const wear = optsRef.current.wear;
+      const done = await Promise.all(missing.map(async (b, i) => { const img = entries[i][1]; return img && !isDecor(b) ? [`${b.id}|${wear}`, await wornCover(img, b.title, b.author, wear)] as const : null; }));
+      setWorn(prev => { const next = new Map(prev); done.forEach(e => e && next.set(e[0], e[1])); return next; });
       setImgs(prev => { const next = new Map(prev); entries.forEach(([id, img]) => next.set(id, img)); return next; });
       setBusy(false);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order]);
 
-  // Worn copies of the covers, made when Wear is on.
-  const [worn, setWorn] = useState<Map<string, HTMLImageElement>>(() => new Map());
+  // Covers for a newly picked Wear setting.
   useEffect(() => {
-    if (opts.wear === 'off') return;
     let cancelled = false;
     const todo = order.filter(b => !isDecor(b) && imgs.get(b.id) && !worn.has(`${b.id}|${opts.wear}`));
     if (!todo.length) return;
@@ -228,7 +238,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order, imgs, opts.wear]);
-  const coverOf = (b: Book) => (opts.wear !== 'off' && !isDecor(b) && worn.get(`${b.id}|${opts.wear}`)) || imgs.get(b.id) || null;
+  const coverOf = (b: Book) => (!isDecor(b) && worn.get(`${b.id}|${opts.wear}`)) || imgs.get(b.id) || null;
 
   const shareBooks: ShareBook[] = order.map(b => ({
     title: b.title, author: b.author, year: b.year, synopsis: b.synopsis, blurb: b.blurb, rating: normRating(b.rating), pages: b.pages, img: coverOf(b),
@@ -543,7 +553,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     stopMorph.current = null;
     const saveBlob = () => { blobRef.current = null; canvas.toBlob(b => { blobRef.current = b; }, 'image/jpeg', 0.92); };
     const moved = prev && prev.opts.bg === next.bg && (
-      prev.opts.size !== next.size || prev.opts.layout !== next.layout || prev.opts.align !== next.align || prev.opts.titles !== next.titles
+      prev.opts.size !== next.size || prev.opts.layout !== next.layout || prev.opts.align !== next.align || prev.opts.titles !== next.titles || prev.opts.shelfCard !== next.shelfCard || prev.opts.ratings !== next.ratings
       || !same(prev.books, shareBooks));
     // While the twirl plays, it takes over the canvas, so no glide.
     if (!moved || videoOn || prev?.opts.layout === 'stack' || next.layout === 'stack' || prev?.opts.layout === 'fan' || next.layout === 'fan' || (prev && !posed(prev.books, shareBooks)) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
@@ -963,6 +973,13 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                   ? { value: l, label: stackOK ? 'Stack' : `Stack (max ${STACK_MAX})`, disabled: !stackOK }
                   : l === 'fan' ? { value: l, label: fanOK ? 'Fan' : `Fan (max ${FAN_MAX})`, disabled: !fanOK }
                   : { value: l, label: shelfLabel(l === 'shelf' ? 'vitsoe' : l) })} />
+            )}
+            {(layout === 'shelf' || layout === 'billy' || layout === 'athenaeum' || layout === 'ledge') && (
+              <>
+                {/* One card under each book has room for one or the other. */}
+                <Toggle label="Show titles and authors" checked={opts.shelfCard === 'titles'} onChange={v => set('shelfCard', v ? 'titles' : 'off')} />
+                {anyRated && <Toggle label="Show ratings" checked={opts.shelfCard === 'ratings'} onChange={v => set('shelfCard', v ? 'ratings' : 'off')} />}
+              </>
             )}
             {layout === 'grid' && (
               <>

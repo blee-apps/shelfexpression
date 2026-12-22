@@ -1,7 +1,8 @@
 import { BOOK_ASPECT } from '../decor';
 import { plainText, backTextOf } from '../books';
 import { drawBook3D, glFacesFor, depthRatio } from './book3d';
-import { drawStackGL, stackBounds, viewMatrix, type StackItem } from './book3dgl';
+import { lampFor } from '../laminate';
+import { mul, drawStackGL, stackBounds, viewMatrix, type StackItem } from './book3dgl';
 // Draws the share images: Instagram-ready pictures of books you pick.
 // Everything is drawn on a canvas at full size (1080 px wide).
 
@@ -33,7 +34,7 @@ export interface ShareOptions {
   layout: ShareLayout;
   bg: ShareBg;
   custom: string;             // the color for bg 'custom'
-  wear: Wear;                 // worn covers (drawn into the images beforehand)
+  wear: Wear;                 // New, Light or Well-loved covers (drawn into the images beforehand)
   align: 'left' | 'center';   // feature layout
   featured: FeaturedText;     // feature layout: the text under the book
   quoteStyle: QuoteStyle;     // how a quote is set, on every feature slide
@@ -45,6 +46,7 @@ export interface ShareOptions {
   stackTilt?: number;
   stackZoom?: number;         // stack layout: how far you've pinched it bigger or smaller (this visit only)
   titles: boolean;            // grid layout
+  shelfCard: 'off' | 'titles' | 'ratings';  // shelf layouts: what the card under each book says
   ratings: boolean;           // star ratings, under the titles (grid and feature)
   pattern: boolean;           // feature layout: contour lines traced from the cover
   heading: string;
@@ -87,8 +89,8 @@ export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hin
 };
 
 export const DEFAULT_OPTIONS: ShareOptions = {
-  size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'off', align: 'center',
-  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', fanPose: 'hand', stackTitles: true, titles: false, ratings: true, pattern: true, heading: '', headingFont: 'serif', largeText: false,
+  size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'new', align: 'center',
+  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', fanPose: 'hand', stackTitles: true, titles: false, shelfCard: 'off', ratings: true, pattern: true, heading: '', headingFont: 'serif', largeText: false,
   photoBlur: 40, photoLight: -20, photoKey: 0, photoX: 0.5, photoY: 0.5, photoZoom: 100, footerOn: true, footer: '',
 };
 
@@ -444,7 +446,7 @@ function slotLayout(books: ShareBook[], boxW: number, boxH: number, gap: number,
     if (used < cols && !FORCE_COLS) break; // more columns than any row fills: no bigger
     const r = rows.length;
     const byWidth = (boxW - gap * (cols - 1)) / cols;
-    const byHeight = ((boxH - (r - 1) * rowGap - r * extraPerRow) / r) * BOOK_ASPECT;
+    const byHeight = ((boxH - (r - 1) * rowGap - r * extraPerRow) / (r * (1 + TAG_ROOM))) * BOOK_ASPECT;
     const slotW = Math.min(byWidth, byHeight, maxSlotH * BOOK_ASPECT);
     if (slotW <= 0) continue;
     // Prefer bigger slots; between near-equal ones, the one with fewer empty slots.
@@ -619,6 +621,10 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   // Full shelves: the heading and footer go on a layer drawn over the shelf
   // after it, with the shelf faded out beneath them.
   const full = layout === 'shelf' || layout === 'billy' || layout === 'athenaeum' || layout === 'ledge';
+  // Ratings with no rated book counts as off: its switch is hidden then.
+  TAG_STARS = o.shelfCard === 'ratings';
+  SHELF_TAGS = full && (o.shelfCard === 'titles' || (TAG_STARS && books.some(b => b.rating)));
+  TAG_ROOM = !SHELF_TAGS ? 0 : TAG_STARS ? 0.15 : 0.3;
   const layer = full ? document.createElement('canvas') : null;
   if (layer) { layer.width = W; layer.height = H; }
   const main = ctx;
@@ -721,6 +727,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
   // above it and the tracks are cut off just above the books, like the site.
   const open = layout === 'shelf';
   const slotW = L0.slotW, slotH = slotW / BOOK_ASPECT;
+  spec.pitch += slotH * TAG_ROOM;
   const C0 = L0.cols, R0 = L0.rows.length;
   // Floating shelves aren't a continuous unit, so there's no wall of them:
   // just a plank under each row of books, longer than the row so there's
@@ -782,6 +789,7 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
     const shelfLayer = shelfCanvas.getContext('2d')!;
     let shelvesDone = false;
     if (layout === 'shelf') { WALL_PASS = 1; TRACK_CUT = true; }
+    LATE = [];
     try {
       for (let k = 0; k < nb; k++) {
         const box = { x: x0 + k * step, y: top, w: bayW, h: bh };
@@ -796,7 +804,9 @@ function drawFullShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
         else drawAthenaeum(target, sub, p, box, W);
       }
       if (shelvesDone) target.drawImage(shelfCanvas, 0, 0);
-    } finally { FORCE_COLS = 0; WALL_PASS = 0; TRACK_CUT = false; }
+      const late = LATE, td = TAG_DARK, paint = TAG_STARS ? paintStarTags : paintTags;
+      later(() => paint(target, late, td));
+    } finally { FORCE_COLS = 0; WALL_PASS = 0; TRACK_CUT = false; LATE = null; }
   };
   // Measure first: books centered on their area, unless they're taller than
   // it, in which case they start just below the heading and the overflow
@@ -1155,6 +1165,7 @@ function drawGridSide(ctx: CanvasRenderingContext2D, books: ShareBook[], o: Shar
 }
 
 function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, box: Box, W: number, H: number) {
+  TAGS = [];
   // A Vitsoe 606, matching the site: slim aluminium tracks up both sides and
   // thin powder-coated steel shelves with a folded front lip. The books stand
   // on the front of each shelf's top surface, so no cover is hidden.
@@ -1235,9 +1246,12 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
       if (it.b.ghost) continue;
       if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true, true); continue; }
       drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark, true, true, it.b.pages);
+      { const lip = Math.round(Math.min(LIP_MAX, Math.max(22, L.slotH * 0.08))), seat = Math.round(lip * 0.4);
+        tagOf(it, y + L.slotH - Math.round(seat * 0.55) + Math.round(lip * 0.8)); }
     }
     y += L.slotH + reserve;
   }
+  drawTags(ctx, p.dark);
 }
 
 // Ledge (floating shelves): wooden planks on the wall with no visible brackets, seen
@@ -1245,7 +1259,142 @@ function drawShelf(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
 // at the middle of the image, like the old Leopard dock. Light oak, or walnut
 // on dark backgrounds.
 const FL_GAP = 40, FL_INSET = 64, FL_PITCH = 120;
+
+// Shelf tags: a small card under each book with its title and author, or
+// its star rating, like a bookshop shelf label. Collected while books are
+// placed and drawn after, so they sit over the shelf front.
+type Tag = { x: number; w: number; y: number; b: ShareBook };
+let TAGS: Tag[] | null = null;
+let SHELF_TAGS = false;          // set per render from o.shelfCard on shelf layouts
+let TAG_STARS = false;          // the cards show star ratings (unrated books get none)
+let TAG_ROOM = 0;               // extra room under each row for the tags, as a share of the book height
+let LATE: Tag[] | null = null;  // full shelves: tags drawn after the shelving
+let TAG_DARK = false;
+const tagOf = (it: { x: number; w: number; y: number; h: number; b: ShareBook }, y: number) => {
+  if (TAGS && SHELF_TAGS && !it.b.ghost && (!TAG_STARS || it.b.rating)) TAGS.push({ x: it.x, w: it.w, y, b: it.b });
+};
+function drawTags(ctx: CanvasRenderingContext2D, dark: boolean) {
+  if (!TAGS) return;
+  const list = TAGS; TAGS = null;
+  const stars = TAG_STARS;
+  if (list.length) {
+    // The cards' real height, so the shelves are placed clear of the footer.
+    ctx.save();
+    const h = stars ? Math.max(...list.map(t => t.w)) * 0.25 : textCards(ctx, list).h;
+    ctx.restore();
+    for (const t of list) mark(t.y, h);
+  }
+  if (LATE) { LATE.push(...list); TAG_DARK = dark; return; }
+  later(() => (stars ? paintStarTags : paintTags)(ctx, list, dark));
+}
+// The card itself, in every shelf layout and for both kinds of text.
+function paintCard(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, dark: boolean) {
+  mark(y, h);
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+  ctx.fillStyle = dark ? '#ece6d8' : '#fbf8f1';
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.max(2, w * 0.02)); ctx.fill();
+  ctx.restore();
+}
+// Star cards: the same width as the text cards, as tall as the stars need.
+function paintStarTags(ctx: CanvasRenderingContext2D, list: Tag[], dark: boolean) {
+  if (!list.length) return;
+  const w = Math.max(...list.map(t => t.w)) * 0.92, pad = Math.round(w * 0.07);
+  const size = w * 0.13, h = size + pad * 2;
+  for (const t of list) {
+    paintCard(ctx, t.x + (t.w - w) / 2, t.y, w, h, dark);
+    ctx.fillStyle = '#1d1a16';
+    drawStars(ctx, t.b.rating!, t.x + (t.w - starsWidth(size)) / 2, t.y + pad, size);
+  }
+}
+// Card text: a word too wide for the card on its own is hyphenated, and past
+// `max` lines the text ends with an ellipsis.
+const TITLE_LINES = 3, AUTHOR_LINES = 2;
+// Where to break a word, at or before `fit` letters. The canvas can't
+// hyphenate, so this takes the nearest likely syllable break (between two
+// consonants, or before a consonant and vowel), else just what fits.
+function breakAt(word: string, fit: number) {
+  const vowel = (c = '') => /[aeiouy\u00e0-\u00ff]/i.test(c) && !/[\u00e7\u00f1\u00f0\u00fe\u00df\u00d7\u00f7]/i.test(c);
+  for (let i = fit; i >= Math.max(3, fit - 4); i--) {
+    if (word.length - i < 3) continue;
+    const a = word[i - 1], b = word[i];
+    if (word[i - 1] === '-') return i;
+    if (/(th|ch|sh|ph|ck|gh|wh|qu)/i.test(a + b)) continue;
+    if ((!vowel(a) && !vowel(b) && vowel(word[i - 2])) || (vowel(a) && !vowel(b) && vowel(word[i + 1]))) return i;
+  }
+  return fit;
+}
+function cardLines(ctx: CanvasRenderingContext2D, text: string, maxW: number, max: number): string[] {
+  const fits = (t: string) => ctx.measureText(t).width <= maxW;
+  // `cut`: this line stops partway through a word; `added`: with our hyphen.
+  const lines: { text: string; cut: boolean; added: boolean }[] = [];
+  let line = '';
+  for (let word of text.normalize('NFC').split(/\s+/).filter(Boolean)) {
+    if (line && fits(line + ' ' + word)) { line += ' ' + word; continue; }
+    if (line) lines.push({ text: line, cut: false, added: false });
+    // Only Latin, Greek and Cyrillic take a hyphen; other scripts just break.
+    const hyphen = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u.test(word) ? '-' : '';
+    let parts = graphemes(word);
+    while (!fits(word) && parts.length > 1) {
+      let n = parts.length - 1;
+      while (n > 1 && !fits(parts.slice(0, n).join('') + hyphen)) n--;
+      // The syllable guess counts letters, so only where each is one unit.
+      if (hyphen && parts.length === word.length) n = breakAt(word, n);
+      const head = parts.slice(0, n).join('');
+      const added = !!hyphen && !head.endsWith('-');
+      lines.push({ text: added ? head + '-' : head, cut: true, added });
+      parts = parts.slice(n);
+      word = parts.join('');
+    }
+    line = word;
+  }
+  if (line) lines.push({ text: line, cut: false, added: false });
+  if (lines.length <= max) return lines.map(l => l.text);
+  const kept = lines.slice(0, max).map(l => l.text);
+  const { cut, added } = lines[max - 1];
+  const rest = (!cut ? kept[max - 1] + ' ' : added ? kept[max - 1].slice(0, -1) : kept[max - 1]) + lines[max].text;
+  // Always marked as cut, even when the joined text happens to fit.
+  let end = rest;
+  if (!fits(end + '\u2026')) {
+    // Back to the last whole word, unless the line is all one word.
+    const short = ellipsize(ctx, rest, maxW).slice(0, -1);
+    const space = short.lastIndexOf(' ');
+    end = rest[short.length] !== ' ' && space > 0 ? short.slice(0, space) : short;
+  }
+  kept[max - 1] = end.replace(/[\s,;:.\-\u2013\u2014]+$/, '') + '\u2026';
+  return kept;
+}
+// Every card in an image is the same size, that of the largest: as wide as the
+// widest book calls for, then as tall as the longest text needs at that width.
+// The type sizes follow the width, so they match too.
+function textCards(ctx: CanvasRenderingContext2D, list: Tag[]) {
+  const w = Math.max(...list.map(t => t.w)) * 0.92, pad = Math.round(w * 0.07);
+  const ts = Math.max(11, Math.round(w * 0.085)), as = Math.max(10, Math.round(w * 0.072));
+  const cards = list.map(t => {
+    setFont(ctx, ts, SANS, 650); const tl = cardLines(ctx, t.b.title || '', w - pad * 2, TITLE_LINES);
+    setFont(ctx, as, SANS, 400); const al = t.b.author ? cardLines(ctx, t.b.author, w - pad * 2, AUTHOR_LINES) : [];
+    const textH = tl.length * ts * 1.15 + (al.length ? as * 0.3 + al.length * as * 1.2 : 0);
+    return { t, tl, al, textH };
+  });
+  return { w, pad, ts, as, cards, h: pad * 1.6 + Math.max(...cards.map(c => c.textH)) };
+}
+function paintTags(ctx: CanvasRenderingContext2D, list: Tag[], dark: boolean) {
+  if (!list.length) return;
+  const { w, ts, as, cards, h } = textCards(ctx, list);
+  for (const { t, tl, al, textH } of cards) {
+    const x = t.x + (t.w - w) / 2;
+    paintCard(ctx, x, t.y, w, h, dark);
+    ctx.fillStyle = '#1d1a16'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    let yy = t.y + (h - textH) / 2;    // centered in the card
+    setFont(ctx, ts, SANS, 650); for (const l of tl) { ctx.fillText(l, x + w / 2, yy); yy += ts * 1.15; }
+    yy += as * 0.3; ctx.fillStyle = '#5c554b';
+    setFont(ctx, as, SANS, 400); for (const l of al) { ctx.fillText(l, x + w / 2, yy); yy += as * 1.2; }
+  }
+  ctx.textAlign = 'left';
+}
+
 function drawLedge(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, box: Box, inset = FL_INSET) {
+  TAGS = [];
   const dark = p.dark;
   const C = dark
     ? { top: '#5b3b25', topBack: '#3a2416', face: '#4a2e1c', faceLo: '#2c190e', edge: 'rgba(255,214,170,0.22)', shadow: 'rgba(0,0,0,0.6)' }
@@ -1301,9 +1450,11 @@ function drawLedge(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
       if (it.b.ghost) continue;
       if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true, true); continue; }
       drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark, true, true, it.b.pages);
+      tagOf(it, front);
     }
     y += L.slotH + FL_PITCH;
   }
+  drawTags(ctx, dark);
 }
 
 // A book standing on a shelf: a tight contact shadow where it stands, and a
@@ -1447,6 +1598,7 @@ function drawStanding(ctx: CanvasRenderingContext2D, img: HTMLImageElement | nul
 }
 
 function drawBilly(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, box: Box, W: number) {
+  TAGS = [];
   // An IKEA Billy, matching the site: a closed white box (black-brown when
   // dark) with thick sides, a back panel, inner walls seen as slivers with
   // their pin holes, shelves showing their top surface, and a plinth.
@@ -1547,8 +1699,10 @@ function drawBilly(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette
       if (it.b.ghost) continue;
       if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true); continue; }
       drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, dark, true, false, it.b.pages);
+      { const bot = it.y + it.h; const t = shelfTops.reduce((a, v) => Math.abs(v - bot) < Math.abs(a - bot) ? v : a, bot + 1e9); tagOf(it, t + SURFACE); }
     }
   });
+  drawTags(ctx, p.dark);
 }
 
 // Walnut grain: thin, slightly wavy streaks, drawn once and tiled. Horizontal
@@ -1604,6 +1758,7 @@ function vgrad(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
 }
 
 function drawAthenaeum(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Palette, box: Box, W: number) {
+  TAGS = [];
   // A Georgian library bookcase in dark walnut, matching the site: a crown
   // cornice with dentils and a gold bead, fluted posts, a boarded back, shelves
   // with forest green leather dust edging, and a molded plinth. One bay.
@@ -1733,8 +1888,10 @@ function drawAthenaeum(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
       if (it.b.ghost) continue;
       if (it.b.decor) { drawDecor(ctx, it.b, it.x, it.y, it.w, it.h, p, true); continue; }
       drawStanding(ctx, it.b.img, it.x, it.y, it.w, it.h, true, true, false, it.b.pages);
+      { const bot = it.y + it.h; const t = shelfTops.reduce((a, v) => Math.abs(v - bot) < Math.abs(a - bot) ? v : a, bot + 1e9); tagOf(it, t + SURFACE); }
     }
   });
+  drawTags(ctx, true);
 }
 
 // --- Quotes -------------------------------------------------------------------
@@ -2152,7 +2309,7 @@ function drawStack(ctx: CanvasRenderingContext2D, all: ShareBook[], o: ShareOpti
   const scaled = items.map(sc);
   const cx = W / 2 - ((b0.x0 + b0.x1) / 2) * kz;
   const cy = midY - ((b0.y0 + b0.y1) / 2) * kz;
-  const spot: StackSpot = { items: scaled, cx, cy, D: D * kz, shadow: p.shadow, pose, mid: W / 2 };
+  const spot: StackSpot = { items: scaled, cx, cy, D: D * kz, shadow: p.shadow, pose, mid: W / 2, lamp: lampFor(mul(V0, items[0].R)) };
   // The list first, so the books go over it.
   drawList();
   if (stackHide) stackSpot = spot;
@@ -2195,7 +2352,7 @@ export function stackView(pose: StackPose, turn: number, tilt: number) {
 
 // Where a stack sits on its slide, for redrawing only the stack while you
 // turn it (the rest of the slide is drawn once, without it).
-export type StackSpot = { items: StackItem[]; cx: number; cy: number; D: number; shadow: number; pose: StackPose; mid: number };
+export type StackSpot = { items: StackItem[]; cx: number; cy: number; D: number; shadow: number; pose: StackPose; mid: number; lamp: number[] };
 let stackHide = false;
 let stackSpot: StackSpot | null = null;
 export function renderStackBase(canvas: HTMLCanvasElement, books: ShareBook[], o: ShareOptions, tint: [number, number, number] | null): StackSpot | null {
@@ -2225,7 +2382,7 @@ export function drawStackAt(ctx: CanvasRenderingContext2D, sp0: StackSpot, V: nu
   bb.outline.forEach(([px, py], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, mx + (px - mx) * 0.985 - 10000, my + (py - my) * 0.985));
   ctx.closePath(); ctx.fill();
   ctx.restore();
-  if (!drawStackGL(ctx, sp.items, sp.cx, sp.cy, V, sp.D)) return null;
+  if (!drawStackGL(ctx, sp.items, sp.cx, sp.cy, V, sp.D, sp.lamp)) return null;
   const m = blur * 2 + off;
   return { x: bb.x0 - m, y: bb.y0 - m, w: bb.x1 - bb.x0 + m * 2, h: bb.y1 - bb.y0 + m * 2 };
 }
