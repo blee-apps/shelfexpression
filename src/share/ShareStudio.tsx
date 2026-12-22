@@ -1,7 +1,7 @@
 // Full-screen share studio: a live preview of the share image, with options
 // for size, layout, background and text, and a button to share or save it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { X, Share2, Download, GripVertical, ChevronLeft, ChevronRight, Plus, Camera, Image as ImageIcon } from 'lucide-react';
+import { X, Share2, Download, GripVertical, ChevronLeft, ChevronRight, Plus, Camera, Shuffle, Image as ImageIcon } from 'lucide-react';
 import { zipSync } from 'fflate';
 import { isDecor, normRating, WEAR, shelfLabel, backTextOf, type Book } from '../books';
 import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
@@ -79,6 +79,7 @@ const loadOptions = (): ShareOptions => {
     if (o.stackPose !== 'pile' && o.stackPose !== 'held') o.stackPose = 'held';
     if (o.fanPose !== 'hand' && o.fanPose !== 'center') o.fanPose = 'hand';
     if (typeof o.stackTitles !== 'boolean') o.stackTitles = true;
+    if (!Number.isInteger(o.stillLifeMix) || o.stillLifeMix < 0) o.stillLifeMix = 0;
     if (typeof o.largeText !== 'boolean') o.largeText = false;
     delete o.stackTurn; delete o.stackTilt; delete o.stackZoom;
     // Your photo isn't kept between visits.
@@ -257,7 +258,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const stackOK = features.length > 0 && features.length <= STACK_MAX;
   const fanOK = features.length > 0 && features.length <= FAN_MAX;
   const layout: ShareLayout = single && opts.layout === 'grid' ? 'feature' : !single && opts.layout === 'feature' && !features.length ? 'grid'
-    : (opts.layout === 'stack' && !stackOK) || (opts.layout === 'fan' && !fanOK) ? (features.length ? 'shelf' : 'grid') : opts.layout;
+    : (opts.layout === 'stack' && !stackOK) || (opts.layout === 'fan' && !fanOK) || (opts.layout === 'stillLife' && !features.length) ? (features.length ? 'shelf' : 'grid') : opts.layout;
   const featureSet = layout === 'feature' && !single;
   // A stack and a fan are drawn alike: one 3D scene that turns as a whole.
   const stacky = layout === 'stack' || layout === 'fan';
@@ -556,7 +557,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       prev.opts.size !== next.size || prev.opts.layout !== next.layout || prev.opts.align !== next.align || prev.opts.titles !== next.titles || prev.opts.shelfCard !== next.shelfCard || prev.opts.ratings !== next.ratings
       || !same(prev.books, shareBooks));
     // While the twirl plays, it takes over the canvas, so no glide.
-    if (!moved || videoOn || prev?.opts.layout === 'stack' || next.layout === 'stack' || prev?.opts.layout === 'fan' || next.layout === 'fan' || (prev && !posed(prev.books, shareBooks)) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (!moved || videoOn || is3D(prev?.opts.layout) || is3D(next.layout) || (prev && !posed(prev.books, shareBooks)) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       canvas.style.aspectRatio = `${SIZES[next.size].w} / ${SIZES[next.size].h}`;
       renderShare(canvas, shareBooks, next, tint);
       saveBlob();
@@ -972,6 +973,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                 items={SHELF_LAYOUTS.map(l => l === 'stack'
                   ? { value: l, label: stackOK ? 'Stack' : `Stack (max ${STACK_MAX})`, disabled: !stackOK }
                   : l === 'fan' ? { value: l, label: fanOK ? 'Fan' : `Fan (max ${FAN_MAX})`, disabled: !fanOK }
+                  : l === 'stillLife' ? { value: l, label: 'Still Life', disabled: !features.length }
                   : { value: l, label: shelfLabel(l === 'shelf' ? 'vitsoe' : l) })} />
             )}
             {(layout === 'shelf' || layout === 'billy' || layout === 'athenaeum' || layout === 'ledge') && (
@@ -992,6 +994,11 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                 <Segmented value={opts.stackPose} onChange={v => setMany({ stackPose: v as StackPose, stackTurn: 0, stackTilt: 0, stackZoom: 1 })}
                   items={[{ value: 'held', label: 'Held' }, { value: 'pile', label: 'Pile' }]} />
                 <Toggle label="List titles and authors" checked={opts.stackTitles} onChange={v => set('stackTitles', v)} />
+              </div>
+            )}
+            {layout === 'stillLife' && (
+              <div style={{ marginTop: 8 }}>
+                <button onClick={() => set('stillLifeMix', opts.stillLifeMix + 1)} style={btn(true)}><Shuffle size={14} /> Shuffle</button>
               </div>
             )}
             {layout === 'fan' && (
@@ -1247,7 +1254,9 @@ function TintArrow({ dir, onClick }: { dir: 1 | -1; onClick: () => void }) {
 }
 
 // Share layouts that are shelves, in picker order. 'shelf' is Vitsoe.
-const SHELF_LAYOUTS: ShareLayout[] = ['shelf', 'billy', 'athenaeum', 'ledge', 'stack', 'fan'];
+const SHELF_LAYOUTS: ShareLayout[] = ['shelf', 'billy', 'athenaeum', 'ledge', 'stack', 'fan', 'stillLife'];
+// Drawn as one 3D scene, so covers don't glide to and from them.
+const is3D = (l?: ShareLayout) => l === 'stack' || l === 'fan' || l === 'stillLife';
 
 // A dropdown under the Shelf tab. A native select under the styling, so
 // phones show their own menu.

@@ -8,11 +8,12 @@ import { mul, drawStackGL, stackBounds, viewMatrix, type StackItem } from './boo
 
 import type { Wear } from '../wear';
 import { noWidow } from '../noWidow';
+import { drawStillLife } from './stillLife';
 import { fillPhoto, panFill } from '../photoFill';
 
 export type ShareSize = 'story' | 'post' | 'square';
 // 'shelf' is the Vitsoe 606 (its saved name from before Billy).
-export type ShareLayout = 'grid' | 'shelf' | 'billy' | 'athenaeum' | 'ledge' | 'feature' | 'stack' | 'fan';
+export type ShareLayout = 'grid' | 'shelf' | 'billy' | 'athenaeum' | 'ledge' | 'feature' | 'stack' | 'fan' | 'stillLife';
 // Stack: a pile lying flat with the spines out, or held at an angle like a
 // handful of books, the first one's cover showing.
 export type StackPose = 'pile' | 'held' | FanPose;
@@ -42,6 +43,7 @@ export interface ShareOptions {
   stackPose: StackPose;       // stack layout
   fanPose: FanPose;           // fan layout
   stackTitles: boolean;       // stack layout: the titles and authors listed under it
+  stillLifeMix: number;       // Still Life layout: how many times it's been shuffled
   stackTurn?: number;         // stack layout: how you've turned it (this visit only)
   stackTilt?: number;
   stackZoom?: number;         // stack layout: how far you've pinched it bigger or smaller (this visit only)
@@ -90,7 +92,7 @@ export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hin
 
 export const DEFAULT_OPTIONS: ShareOptions = {
   size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'new', align: 'center',
-  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', fanPose: 'hand', stackTitles: true, titles: false, shelfCard: 'off', ratings: true, pattern: true, heading: '', headingFont: 'serif', largeText: false,
+  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', fanPose: 'hand', stackTitles: true, stillLifeMix: 0, titles: false, shelfCard: 'off', ratings: true, pattern: true, heading: '', headingFont: 'serif', largeText: false,
   photoBlur: 40, photoLight: -20, photoKey: 0, photoX: 0.5, photoY: 0.5, photoZoom: 100, footerOn: true, footer: '',
 };
 
@@ -625,7 +627,9 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   TAG_STARS = o.shelfCard === 'ratings';
   SHELF_TAGS = full && (o.shelfCard === 'titles' || (TAG_STARS && books.some(b => b.rating)));
   TAG_ROOM = !SHELF_TAGS ? 0 : TAG_STARS ? 0.15 : 0.3;
-  const layer = full ? document.createElement('canvas') : null;
+  // Still Life covers the whole slide too, its text on top.
+  const stillLife = layout === 'stillLife';
+  const layer = full || stillLife ? document.createElement('canvas') : null;
   if (layer) { layer.width = W; layer.height = H; }
   const main = ctx;
   let top = pad + (story ? 60 : 0);
@@ -681,6 +685,12 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   const box = { x: pad, y: top, w: W - pad * 2, h: bottom - top };
   const tbox = { ...box, x: padX, w: W - padX * 2 };
   if (full) { drawFullShelf(ctx, books, p, box, W, H, layout, headEnd, footStart, pad); ctx.drawImage(layer!, 0, 0); }
+  else if (stillLife) {
+    const mid = (story ? 110 : 56), y0 = headEnd ? headEnd + (story ? 40 : 24) : mid, y1 = footStart < H ? footStart - (story ? 56 : 34) : H - mid;
+    if (!drawStillLife(ctx, books, { size: o.size, wear: o.wear, mix: o.stillLifeMix, color: surface(p.bg), dark: p.dark }, { x: 48, y: y0, w: W - 96, h: y1 - y0 }, headEnd, footStart, W, H))
+      drawGrid(ctx, books.some(b => !b.decor) ? books.filter(b => !b.decor) : books, { ...o, titles: false, ratings: false }, p, { ...box, x: 52, w: W - 104 });
+    ctx.drawImage(layer!, 0, 0);
+  }
   else if (layout === 'feature') drawFeature(ctx, books[0], o, p, tbox, W);
   else if (layout === 'stack') drawStack(ctx, books, o, p, tbox, W);
   else if (layout === 'fan') drawStack(ctx, books, { ...o, stackPose: o.fanPose === 'center' ? 'center' : 'hand' }, p, tbox, W);
@@ -695,6 +705,15 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
 }
 
 type Box = { x: number; y: number; w: number; h: number };
+
+// The Still Life layout's surface: the background color, or, when that's nearly
+// black, a lighter shade of it, since a shadow can't show on black.
+function surface(bg: string): string {
+  const [r, g, b] = hexToRgb(bg)!, l = luminance(r, g, b), least = 0.16;
+  if (l >= least) return bg;
+  const k = (least - l) / (1 - l);
+  return hex(r + (255 - r) * k, g + (248 - g) * k, b + (240 - b) * k);
+}
 
 // A wall of shelving: units side by side running off every edge, the books
 // in the middle bay and the other spots empty. The shelving fades out at the
