@@ -3,6 +3,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, use
 import { X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { Book, BOOKS, SHELF_ITEMS, MANUAL_ITEMS, USE_VITSOE_SHELF, BAY_SHELF, SHELF_STYLE, COLOR_MODE, WEAR, isDecor, normRating, linksOf, backTextOf, styledRuns } from './src/books';
 import { wearArt, wearLevel, spineWear, edgeWear, type WearArt } from './src/wear';
+import { coverLight, heldSpot, lightVars, shelfSpot, turnSpot, withLight, BACK_TURN, LIGHT_PROPERTIES, PICKED_UP, WALL } from './src/shelfLight';
 import { layoutBlurb, BLURB_FONT } from './src/blurb';
 import { decorDefOf, BOOK_ASPECT, DecorDef } from './src/decor';
 import { SITE, coverInfo, EDITOR_AVAILABLE } from './src/shelfData';
@@ -209,11 +210,12 @@ const DynamicCover = ({ book, eager = false }: { book: Book; eager?: boolean }) 
           className={`absolute inset-0 w-full h-full transition-opacity duration-300 ease-out ${ready ? 'opacity-100' : 'opacity-0'}`}
         />
       )}
-      {ready && <div className={`absolute inset-0 ${instant ? '' : 'wear-in'}`}><WearLayers art={wear ?? null} /></div>}
+      {ready && <div className={`absolute inset-0 ${instant ? '' : 'wear-in'}`}><WearLayers art={wear ?? null} light={<CoverLight aspect={aspectRatio} edges={!WEAR_LV} />} /></div>}
       {failed && (
         <div className="absolute inset-0 flex flex-col justify-between p-5 border border-white/10 shadow-[inset_0_0_40px_rgba(0,0,0,0.5)]">
           <div className="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent pointer-events-none" />
           <span className="font-serif text-white text-2xl leading-tight drop-shadow-md z-10">{book.title}</span>
+          <CoverLight aspect={aspectRatio} edges={!WEAR_LV} />
         </div>
       )}
     </div>
@@ -256,11 +258,18 @@ const useSpineWear = (book: Book): string | null => {
   return WEAR_LV ? url : null;
 };
 
-const WearLayers = ({ art }: { art: WearArt | null }) => {
-  if (!WEAR_LV) return null;
+// The lamp's light on a cover (see src/shelfLight.ts).
+const CoverLight = ({ aspect, edges }: { aspect: number; edges?: boolean }) => (
+  <div aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: coverLight(aspect, { edges, bookcase: BAY_SHELF }) }} />
+);
+
+// The light goes under the wear: creases and rubbed patches don't shine.
+const WearLayers = ({ art, light }: { art: WearArt | null; light: React.ReactNode }) => {
+  if (!WEAR_LV) return <>{light}</>;
   return (
     <div aria-hidden className="absolute inset-0" style={{ pointerEvents: 'none' }}>
       <div style={{ position: 'absolute', inset: 0, background: '#808080', mixBlendMode: 'saturation', opacity: WEAR_LV.fade }} />
+      {light}
       {art && <img src={art.overlay} alt="" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: WEAR_LV.strength }} />}
     </div>
   );
@@ -647,7 +656,7 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
     {/* Sometimes the open book comes to rest turned a few degrees, not square on. */}
     <div ref={outerRef} className="absolute inset-0" style={{ transformStyle: 'preserve-3d', transform: `rotateY(${rest}deg)`,
       transition: `transform ${rest ? 900 : 420}ms cubic-bezier(0.22, 1, 0.36, 1)` }}>
-    <div ref={setCore} className="book3d absolute inset-0" style={{ transform: tiltCss(tilt), transformStyle: 'preserve-3d' }}>
+    <div ref={setCore} className="book3d absolute inset-0" style={{ transform: tiltCss(tilt), transformStyle: 'preserve-3d', ...turnSpot(tilt.ry, tilt.rx) } as React.CSSProperties}>
       {/* Spine on the left, turned back from the cover's edge */}
       <div aria-hidden style={{ ...face, left: -depth, top: 0, width: depth, height: '100%', background: spine,
         transformOrigin: 'right center', transform: 'rotateY(-90deg)', overflow: 'hidden',
@@ -669,7 +678,7 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
       {/* Back cover: a darker shade of the spine, with the ISBN's barcode. Its
           wear is the cover's, mirrored, so the creases sit along the spine and
           the worn corners at the fore edge. */}
-      <div aria-hidden style={{ ...face, inset: 0, transform: `translateZ(${-depth}px) rotateY(180deg)` }}>
+      <div aria-hidden style={{ ...face, inset: 0, transform: `translateZ(${-depth}px) rotateY(180deg)`, '--turn-x': BACK_TURN } as React.CSSProperties}>
         <div style={{ position: 'absolute', inset: 0, transform: 'scaleX(-1)', borderRadius: 2, overflow: 'hidden',
           background: `color-mix(in srgb, ${spine} 72%, black)`,
           ...(backWear ? { WebkitMaskImage: `url(${backWear.mask})`, maskImage: `url(${backWear.mask})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : {}) }}>
@@ -677,7 +686,7 @@ const Book3D = ({ book, width, innerRef, tilt, noShadow, onShelf, shadowMs, rest
           <div style={{ position: 'absolute', inset: 0, transform: 'scaleX(-1)' }}>
             <BackBlurb text={backTextOf(book)} w={width ?? 0} h={(width ?? 0) / aspect} ink={backInk(spine)} />
           </div>
-          {backWear && <WearLayers art={backWear} />}
+          <WearLayers art={backWear ?? null} light={<CoverLight aspect={aspect} />} />
         </div>
         <Barcode isbn={book.isbn} />
       </div>
@@ -904,7 +913,6 @@ const useOverscrollTail = (wallRef: React.RefObject<HTMLDivElement | null>, rows
         ? 'linear-gradient(to right, #3e3f42 0, #6d6f73 1px, #7a7c80 50%, #66686c calc(100% - 1px), #3e3f42 100%)'
         : 'linear-gradient(to right, #c3c5c8 0, #dcdee0 1px, #e6e7e9 50%, #d6d8db calc(100% - 1px), #b9bbbe 100%)';
       const slots = `repeating-linear-gradient(to bottom, ${dark ? 'rgba(0,0,0,0.45)' : 'rgba(40,42,46,0.32)'} 0 7px, transparent 7px 16px)`;
-      const wallColor = dark ? '#1b1b1c' : '#F4F2EE';
       const layers: string[] = [];
       const pos: string[] = [];
       const size: string[] = [];
@@ -913,7 +921,7 @@ const useOverscrollTail = (wallRef: React.RefObject<HTMLDivElement | null>, rows
       xs.forEach(x => { layers.push(slots); pos.push(`${x + 4}px 100%`); size.push(`2px ${TAIL_H}`); });
       xs.forEach(x => { layers.push(tube); pos.push(`${x}px 100%`); size.push(`10px ${TAIL_H}`); });
       // The wall runs edge to edge, so its strip does too.
-      layers.push(`linear-gradient(${wallColor}, ${wallColor})`); pos.push('0 100%'); size.push(`100% ${TAIL_H}`);
+      layers.push(dark ? WALL.dark : WALL.light); pos.push('0 100%'); size.push(`100% ${TAIL_H}`);
       box.style.backgroundImage = layers.join(', ');
       box.style.backgroundPosition = pos.join(', ');
       box.style.backgroundSize = size.join(', ');
@@ -1088,6 +1096,7 @@ const pivotFor = (book: Book) => (getTiltAngle(book) > 0 ? 'right bottom' : 'lef
 
 export default function App() {
   const dark = useDarkMode();
+  const light = useMemo(() => lightVars(SHELF_STYLE, dark), [dark]);
 
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [originRect, setOriginRect] = useState<DOMRect | null>(null);
@@ -1122,8 +1131,9 @@ export default function App() {
     tiltRef.current = t;
     const el = book3dRef.current;
     if (!el) return;
-    el.style.transition = transition;
+    el.style.transition = withLight(transition);
     el.style.transform = tiltCss(t);
+    for (const [k, v] of Object.entries(turnSpot(t.ry, t.rx))) el.style.setProperty(k, v);
   };
   const bookElRef = useRef<HTMLDivElement | null>(null);
   const navElRef = useRef<HTMLDivElement | null>(null);
@@ -1181,8 +1191,10 @@ export default function App() {
     // A leaning book straightens as it's picked up, and tips back as it's put down.
     const leanEl = leanRefs.current[id];
     if (leanEl) {
-      leanEl.style.transition = instant ? 'none' : `transform ${LEAN_EASE}${lift ? '' : ' 60ms'}`;
+      const ease = `${LEAN_EASE}${lift ? '' : ' 60ms'}`;
+      leanEl.style.transition = instant ? 'none' : `transform ${ease}, --turn-y ${ease}`;
       leanEl.style.transform = leanCss(!lift);
+      leanEl.style.setProperty('--turn-y', lift ? `${PICKED_UP}` : '0');
     }
     // The resting shadow on the shelf and wall goes as the book leaves, and
     // comes back as it lands.
@@ -1249,7 +1261,7 @@ export default function App() {
       shelfRefs.current[id]?.animate?.(
         [{ translate: `0 -${LANDING_PX}px` }, { translate: '0 1px', offset: 0.6 }, { translate: '0 0' }],
         { duration: 300, easing: 'cubic-bezier(0.3, 0, 0.3, 1)' });
-      leanRefs.current[id]?.animate?.([{ transform: leanCss(false) }, { transform: leanCss(true) }],
+      leanRefs.current[id]?.animate?.([{ transform: leanCss(false), '--turn-y': PICKED_UP }, { transform: leanCss(true), '--turn-y': 0 }],
         { duration: 420, delay: 120, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'backwards' });
       restShadowRefs.current[id]?.animate?.([{ transform: leanCss(false) }, { transform: leanCss(true) }],
         { duration: 420, delay: 120, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'backwards' });
@@ -1618,7 +1630,7 @@ export default function App() {
       else if (kind === 'turn') ry = dir * 34 * arc;
       else if (kind === 'rock') ry = t < 0.82 ? dir * 42 * Math.sin(Math.PI * t / 0.82) : -dir * 5 * Math.sin(Math.PI * (t - 0.82) / 0.18);
       else { ry = dir * 14 * arc; rx = -10 * arc; sc = t < 0.8 ? 1 + 0.12 * Math.sin(Math.PI * t / 0.8) : 1 - 0.025 * Math.sin(Math.PI * (t - 0.8) / 0.2); }
-      turn.push({ transform: `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(${sc.toFixed(4)})` });
+      turn.push({ transform: `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(${sc.toFixed(4)})`, ...turnSpot(ry, rx) });
     }
     const a = fly.animate(path, { duration: ms, easing });
     // The shadow starts as the shelf's own (small, tight and faint) and grows
@@ -1629,11 +1641,11 @@ export default function App() {
     // would smooth it into a gentle swell: it rises toward you as it arrives,
     // then falls fast onto the surface and bounces once.
     if (kind === 'drop') inner.animate([
-      { transform: 'rotateX(0deg) rotateY(0deg) scale(1)', easing: 'cubic-bezier(0.3, 0, 0.4, 1)' },
-      { transform: `rotateX(-9deg) rotateY(${dir * 6}deg) scale(1.24)`, offset: 0.55, easing: 'cubic-bezier(0.6, 0, 1, 0.5)' },
-      { transform: `rotateX(2deg) rotateY(${-dir}deg) scale(0.965)`, offset: 0.74, easing: 'ease-out' },
-      { transform: 'rotateX(-1deg) rotateY(0deg) scale(1.02)', offset: 0.87, easing: 'ease-in-out' },
-      { transform: 'rotateX(0deg) rotateY(0deg) scale(1)' },
+      { transform: 'rotateX(0deg) rotateY(0deg) scale(1)', ...turnSpot(0, 0), easing: 'cubic-bezier(0.3, 0, 0.4, 1)' },
+      { transform: `rotateX(-9deg) rotateY(${dir * 6}deg) scale(1.24)`, ...turnSpot(dir * 6, -9), offset: 0.55, easing: 'cubic-bezier(0.6, 0, 1, 0.5)' },
+      { transform: `rotateX(2deg) rotateY(${-dir}deg) scale(0.965)`, ...turnSpot(-dir, 2), offset: 0.74, easing: 'ease-out' },
+      { transform: 'rotateX(-1deg) rotateY(0deg) scale(1.02)', ...turnSpot(0, -1), offset: 0.87, easing: 'ease-in-out' },
+      { transform: 'rotateX(0deg) rotateY(0deg) scale(1)', ...turnSpot(0, 0) },
     ], { duration: ms });
     else inner.animate(turn, { duration: ms, easing });
     a.onfinish = a.oncancel = () => { flightRef.current = false; };
@@ -1661,7 +1673,7 @@ export default function App() {
       flyOpen(kind);
     } else if (animState === 'closing') {
       applyTilt(NO_TILT, 'none');
-      el.animate([{ transform: tiltCss(NO_TILT) }, { transform: 'rotateY(7deg)', offset: 0.5 }, { transform: tiltCss(NO_TILT) }],
+      el.animate([{ transform: tiltCss(NO_TILT), ...turnSpot(0, 0) }, { transform: 'rotateY(7deg)', ...turnSpot(7, 0), offset: 0.5 }, { transform: tiltCss(NO_TILT), ...turnSpot(0, 0) }],
         { duration: MOTION.closeMs, easing: 'ease-in-out' });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1783,18 +1795,27 @@ export default function App() {
       if (def) decorEls[item.id] = <DecorOnShelf key={item.id} def={def} height={height} slotHeight={bookW / BOOK_ASPECT} slotStyle={style} />;
       col = (col + span) % cols;
     }
-  }
+  } else BOOKS.forEach((b, i) => { colOf[b.id] = i % (slot.cols || 1); });
+
+  // Where the lamp catches a book on the shelf, and the open one: as it flies
+  // up or back it goes from one to the other.
+  const spotOf = (book: Book) => shelfSpot(book.title, colOf[book.id] ?? 0, slot.cols) as React.CSSProperties;
+  const openSpot = (selectedBook && (animState === 'opening' || animState === 'closing')
+    ? shelfSpot(selectedBook.title, colOf[selectedBook.id] ?? 0, slot.cols, LEANING ? PICKED_UP : 0)
+    : heldSpot(animState === 'open' && navPhase !== 'exit' ? restAngle : 0)) as React.CSSProperties;
 
   return (
     <div
       ref={scrollerRef}
-      className={`${dark ? 'dark ' : ''}h-screen w-screen bg-[#FDFDFD] dark:bg-[#121212] text-gray-900 dark:text-neutral-100 overflow-x-hidden ${selectedBook ? 'overflow-y-hidden' : 'overflow-y-auto'} font-sans relative selection:bg-gray-900 dark:selection:bg-neutral-100 selection:text-white dark:selection:text-neutral-900 flex flex-col`}
-      style={{ scrollbarGutter: 'stable' }}
+      className={`${dark ? 'dark ' : ''}${SHELF_STYLE === 'athenaeum' ? 'in-athenaeum ' : ''}h-screen w-screen bg-[#FDFDFD] dark:bg-[#121212] text-gray-900 dark:text-neutral-100 overflow-x-hidden ${selectedBook ? 'overflow-y-hidden' : 'overflow-y-auto'} font-sans relative selection:bg-gray-900 dark:selection:bg-neutral-100 selection:text-white dark:selection:text-neutral-900 flex flex-col`}
+      style={{ scrollbarGutter: 'stable', ...light } as React.CSSProperties}
     >
 
       <style>{`
         .font-serif { font-family: 'DM Serif Text', serif; }
         .font-sans { font-family: 'Scoutie Sans Variable', sans-serif; }
+
+        ${LIGHT_PROPERTIES}
 
         @media (max-width: 768px) {
           :root {
@@ -1995,7 +2016,7 @@ export default function App() {
           position: absolute; inset: 0; width: 100%; height: 100%; display: block;
           -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
           /* A soft shadow on the wall behind, like the books' */
-          filter: drop-shadow(3px -2px 8px rgba(0,0,0,0.10));
+          filter: drop-shadow(5px 2px 8px rgba(0,0,0,0.16));
           pointer-events: none;
         }
         /* A tight, soft shadow where it touches the shelf */
@@ -2003,11 +2024,13 @@ export default function App() {
           position: absolute; bottom: -3px; height: 8px; border-radius: 50%; pointer-events: none;
           background: radial-gradient(ellipse at center, rgba(0,0,0,0.30) 0%, rgba(0,0,0,0.12) 45%, rgba(0,0,0,0) 72%);
         }
-        .dark .decor-img { filter: drop-shadow(3px -2px 8px rgba(0,0,0,0.35)); }
+        /* No gloss or wear, but dimmed with the room like the books. */
+        .in-athenaeum .decor-img { filter: brightness(0.86) drop-shadow(5px 2px 8px rgba(0,0,0,0.4)); }
+        .dark .decor-img { filter: brightness(0.84) drop-shadow(5px 2px 8px rgba(0,0,0,0.4)); }
         /* Ledge and Vitsoe: the same strength, blur and reach as the books'
            shadow, following the decoration's own shape (no lean). */
         .decor-img.decor-lean { filter: drop-shadow(6px 2px 10px rgba(0,0,0,0.17)); }
-        .dark .decor-img.decor-lean { filter: drop-shadow(6px 2px 10px rgba(0,0,0,0.23)); }
+        .dark .decor-img.decor-lean { filter: brightness(0.84) drop-shadow(6px 2px 10px rgba(0,0,0,0.23)); }
         .dark .decor-contact { background: radial-gradient(ellipse at center, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.25) 45%, rgba(0,0,0,0) 72%); }
 
         .book3d { will-change: transform; }
@@ -2016,8 +2039,8 @@ export default function App() {
         .open-book-shadow { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
         .open-book-shadow-fill { position: absolute; top: 0; bottom: 0; left: -4000px; width: 100%; border-radius: 2px; }
         /* The same shadows the books have standing on the shelf */
-        .flyer-cover.on-shelf-vitsoe { box-shadow: 0 1px 1px rgba(0,0,0,0.18), 3px -2px 10px rgba(0,0,0,0.10); }
-        .dark .flyer-cover.on-shelf-vitsoe { box-shadow: 0 1px 1px rgba(0,0,0,0.5), 3px -2px 10px rgba(0,0,0,0.35); }
+        .flyer-cover.on-shelf-vitsoe { box-shadow: 0 1px 1px rgba(0,0,0,0.18), 4px 2px 10px rgba(0,0,0,0.12); }
+        .dark .flyer-cover.on-shelf-vitsoe { box-shadow: 0 1px 1px rgba(0,0,0,0.5), 4px 2px 10px rgba(0,0,0,0.35); }
         .flyer-cover.on-shelf-minimal { box-shadow: 0 4px 12px rgba(0,0,0,0.12); }
 
         /* Text in the book view eases in when you move to another book */
@@ -2044,14 +2067,16 @@ export default function App() {
         }
 
         /* ── Ledge (floating shelves): oak planks, walnut in dark mode ─────────────── */
-        .ledge-wall { position: absolute; bottom: 0; pointer-events: none; z-index: 0; background: linear-gradient(to bottom, rgba(244,242,238,0), #F4F2EE 64px); }
-        .dark .ledge-wall { background: linear-gradient(to bottom, rgba(27,27,28,0), #1b1b1c 64px); }
-        /* The wall is painted edge to edge, not just behind the shelves: the same
-           paint carries on to both sides of the window. */
+        .ledge-wall { position: absolute; bottom: 0; pointer-events: none; z-index: 0; }
+        /* The wall is painted edge to edge, not just behind the shelves. It's
+           brightest at the left, by the lamp, and the page's own color fades into
+           it at the top. */
         .ledge-wall::before, .shelf-wall::before {
           content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 100vw;
-          transform: translateX(-50%); background: inherit; z-index: -1; pointer-events: none;
+          transform: translateX(-50%); z-index: -1; pointer-events: none;
+          background: linear-gradient(#FDFDFD, rgba(253,253,253,0) 64px), ${WALL.light};
         }
+        .dark .ledge-wall::before, .dark .shelf-wall::before { background: linear-gradient(#121212, rgba(18,18,18,0) 64px), ${WALL.dark}; }
         .plank { position: absolute; left: 0; right: 0; z-index: 2; --wood-top: #d2a777; --wood-face: #c08e5e; --wood-lo: #9c6c42; --wood-edge: rgba(255,244,226,0.75); }
         @media (max-width: 767px) { .plank { left: 10px; right: 10px; } }
         .dark .plank { --wood-top: #6a4730; --wood-face: #4f321f; --wood-lo: #2c190e; --wood-edge: rgba(255,214,170,0.25); }
@@ -2076,16 +2101,13 @@ export default function App() {
         }
         .dark .plank-face { background: linear-gradient(to bottom, rgba(255,255,255,0.03), rgba(0,0,0,0.35)), url(/wood-grain.png) 37px 11px / 512px auto, var(--wood-face); box-shadow: 0 10px 18px -6px rgba(0,0,0,0.65), 0 26px 34px -14px rgba(0,0,0,0.5); }
 
-        /* Wall: a plain, faintly warm plaster colour, square at the edges */
+        /* Wall: plain, faintly warm plaster (painted above, with Ledge's) */
         .shelf-wall {
           position: absolute;
           bottom: 0;
           pointer-events: none;
           z-index: 0;
-          background: #F4F2EE;
         }
-        .shelf-wall { background: linear-gradient(to bottom, rgba(244,242,238,0), #F4F2EE 64px); }
-        .dark .shelf-wall { background: linear-gradient(to bottom, rgba(27,27,28,0), #1b1b1c 64px); }
 
         /* E-Track: a slim satin aluminium upright with a column of slots */
         /* The tracks are cut to length: each ends cleanly a little below the
@@ -2292,7 +2314,7 @@ export default function App() {
                   type="button"
                   ref={el => { bookButtonRefs.current[book.id] = el; }}
                   aria-label={`${book.title} by ${book.author}`}
-                  style={{ width: coverWidth, ...(LEANING ? { '--cw': coverWidth, translate: `0 calc(${coverWidth} * ${backsOffset(book.pages).toFixed(4)})` } : {}) } as React.CSSProperties}
+                  style={{ width: coverWidth, ...spotOf(book), ...(LEANING ? { '--cw': coverWidth, translate: `0 calc(${coverWidth} * ${backsOffset(book.pages).toFixed(4)})` } : {}) } as React.CSSProperties}
                   className="vitsoe-book-wrapper block shrink-0 p-0 bg-transparent border-0 text-left cursor-pointer rounded-xs focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gray-900 dark:focus-visible:outline-neutral-100"
                   onClick={(e) => handleSelect(book, e)}
                   onPointerEnter={(e) => {
@@ -2359,7 +2381,7 @@ export default function App() {
                   // Pointer events rather than CSS :hover, so it also works with an iPad trackpad.
                   onPointerEnter={(e) => { if (e.pointerType !== 'touch') setGrownId(book.id); }}
                   onPointerLeave={() => setGrownId(id => (id === book.id ? null : id))}
-                  style={{ transition: closingFade ? 'opacity 0s' : `scale ${MOTION.hoverMs}ms ${MOTION.hover}, filter ${MOTION.hoverMs}ms ${MOTION.hover}, opacity 0.3s ease-out` } as React.CSSProperties}
+                  style={{ ...spotOf(book), transition: closingFade ? 'opacity 0s' : `scale ${MOTION.hoverMs}ms ${MOTION.hover}, filter ${MOTION.hoverMs}ms ${MOTION.hover}, opacity 0.3s ease-out` } as React.CSSProperties}
                 >
                   <DynamicCover book={book} />
                 </button>
@@ -2399,6 +2421,7 @@ export default function App() {
               className="fixed top-0 left-0 z-[70] pointer-events-none"
               style={{
                 perspective: '1600px',
+                ...heldSpot(),
                 ...(exitReady ? getExitStyle() : getExitInitStyle()),
                 opacity: exitReady ? 0 : 1,
                 transition: `transform ${MOTION.navMs}ms ${MOTION.exit}, opacity ${MOTION.navMs}ms ${MOTION.exit}`,
@@ -2416,13 +2439,14 @@ export default function App() {
                 perspective: '1600px',
                 touchAction: 'none',
                 cursor: animState === 'open' ? 'grab' : undefined,
+                ...openSpot,
                 // While the sliding copy gets ready, hold the old cover exactly where
                 // it is (originRect already points at the next book, so the normal
                 // style would start resizing it in place).
                 ...(navPhase === 'exit' ? { ...getExitInitStyle(), transition: 'none' }
                   : navPhase === 'enter' && !enterReady ? getEnterInitStyle() : getFlyingBookStyle()),
                 opacity: closingFade ? 0 : 1,
-                ...(navPhase === 'exit' || (navPhase === 'enter' && !enterReady) ? {} : { transition: flyerTransition }),
+                ...(navPhase === 'exit' || (navPhase === 'enter' && !enterReady) ? {} : { transition: `${flyerTransition}, ${['--spot-x', '--spot-y', '--under'].map(p => `${p} ${animState === 'closing' ? MOTION.closeMs : MOTION.openMs}ms ${MOTION.move}`).join(', ')}` }),
               } as React.CSSProperties}
               onTransitionEnd={(e) => {
                 // Close is finished when the cover has actually landed on the shelf.

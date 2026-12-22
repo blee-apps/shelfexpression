@@ -1,7 +1,8 @@
 import { BOOK_ASPECT } from '../decor';
 import { plainText, backTextOf } from '../books';
 import { drawBook3D, glFacesFor, depthRatio } from './book3d';
-import { drawStackGL, stackBounds, viewMatrix, type StackItem } from './book3dgl';
+import { lampFor } from '../laminate';
+import { mul, drawStackGL, stackBounds, viewMatrix, type StackItem } from './book3dgl';
 // Draws the share images: Instagram-ready pictures of books you pick.
 // Everything is drawn on a canvas at full size (1080 px wide).
 
@@ -33,7 +34,7 @@ export interface ShareOptions {
   layout: ShareLayout;
   bg: ShareBg;
   custom: string;             // the color for bg 'custom'
-  wear: Wear;                 // worn covers (drawn into the images beforehand)
+  wear: Wear;                 // New, Light or Well-loved covers (drawn into the images beforehand)
   align: 'left' | 'center';   // feature layout
   featured: FeaturedText;     // feature layout: the text under the book
   quoteStyle: QuoteStyle;     // how a quote is set, on every feature slide
@@ -88,7 +89,7 @@ export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hin
 };
 
 export const DEFAULT_OPTIONS: ShareOptions = {
-  size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'off', align: 'center',
+  size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'new', align: 'center',
   featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', fanPose: 'hand', stackTitles: true, titles: false, shelfCard: 'off', ratings: true, pattern: true, heading: '', headingFont: 'serif', largeText: false,
   photoBlur: 40, photoLight: -20, photoKey: 0, photoX: 0.5, photoY: 0.5, photoZoom: 100, footerOn: true, footer: '',
 };
@@ -2308,7 +2309,7 @@ function drawStack(ctx: CanvasRenderingContext2D, all: ShareBook[], o: ShareOpti
   const scaled = items.map(sc);
   const cx = W / 2 - ((b0.x0 + b0.x1) / 2) * kz;
   const cy = midY - ((b0.y0 + b0.y1) / 2) * kz;
-  const spot: StackSpot = { items: scaled, cx, cy, D: D * kz, shadow: p.shadow, pose, mid: W / 2 };
+  const spot: StackSpot = { items: scaled, cx, cy, D: D * kz, shadow: p.shadow, pose, mid: W / 2, lamp: lampFor(mul(V0, items[0].R)) };
   // The list first, so the books go over it.
   drawList();
   if (stackHide) stackSpot = spot;
@@ -2351,7 +2352,7 @@ export function stackView(pose: StackPose, turn: number, tilt: number) {
 
 // Where a stack sits on its slide, for redrawing only the stack while you
 // turn it (the rest of the slide is drawn once, without it).
-export type StackSpot = { items: StackItem[]; cx: number; cy: number; D: number; shadow: number; pose: StackPose; mid: number };
+export type StackSpot = { items: StackItem[]; cx: number; cy: number; D: number; shadow: number; pose: StackPose; mid: number; lamp: number[] };
 let stackHide = false;
 let stackSpot: StackSpot | null = null;
 export function renderStackBase(canvas: HTMLCanvasElement, books: ShareBook[], o: ShareOptions, tint: [number, number, number] | null): StackSpot | null {
@@ -2381,7 +2382,7 @@ export function drawStackAt(ctx: CanvasRenderingContext2D, sp0: StackSpot, V: nu
   bb.outline.forEach(([px, py], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, mx + (px - mx) * 0.985 - 10000, my + (py - my) * 0.985));
   ctx.closePath(); ctx.fill();
   ctx.restore();
-  if (!drawStackGL(ctx, sp.items, sp.cx, sp.cy, V, sp.D)) return null;
+  if (!drawStackGL(ctx, sp.items, sp.cx, sp.cy, V, sp.D, sp.lamp)) return null;
   const m = blur * 2 + off;
   return { x: bb.x0 - m, y: bb.y0 - m, w: bb.x1 - bb.x0 + m * 2, h: bb.y1 - bb.y0 + m * 2 };
 }

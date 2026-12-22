@@ -32,7 +32,7 @@ export async function makeFeatureVideo(book: ShareBook, o: ShareOptions, tint: [
   if (!spot || !book.img) throw new Error('No cover to turn.');
   // The blurb's type face and the spine and back wear must be ready before the first frame.
   await blurbFontReady();
-  if (o.wear !== 'off' && book.img.naturalWidth) await loadFaceWear(book.title, book.author, book.img.naturalWidth / book.img.naturalHeight, o.wear);
+  if (o.wear !== 'new' && book.img.naturalWidth) await loadFaceWear(book.title, book.author, book.img.naturalWidth / book.img.naturalHeight, o.wear);
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext('2d')!;

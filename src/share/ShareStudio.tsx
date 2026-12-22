@@ -61,6 +61,8 @@ const loadOptions = (): ShareOptions => {
   const base = { ...DEFAULT_OPTIONS, wear: WEAR };
   try {
     const o = { ...base, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) || '{}'), heading: '' };
+    // New took over from Off, so a saved Off opens as New, whatever the shelf has.
+    if ((o.wear as string) === 'off') o.wear = 'new';
     if (!isWear(o.wear)) o.wear = WEAR;
     // Featured Text took over from the two Show synopsis switches (the
     // feature's and the carousel's).
@@ -120,6 +122,10 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   const [videoStep, setVideoStep] = useState<[number, number] | null>(null);
   const [outputs, setOutputs] = useState<{ file: File; url: string }[] | null>(null);
   const [opts, setOpts] = useState<ShareOptions>(loadOptions);
+  const optsRef = useRef(opts);
+  useEffect(() => { optsRef.current = opts; }, [opts]);
+  // The covers at each Wear setting used so far.
+  const [worn, setWorn] = useState<Map<string, HTMLImageElement>>(() => new Map());
   // Quotes by book id, kept on this device until cleared.
   const [quotes, setQuotes] = useState<Record<string, string>>(loadQuotes);
   const setQuote = (id: string, text: string) => setQuotes(prev => {
@@ -209,16 +215,19 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
         // come from the picture you just picked.
         // So does a cover you picked while editing a shelf book.
         await ((isTemp(b) && (isDecor(b) ? b.decor === 'custom' : true)) || b.coverUrl?.startsWith('blob:') ? loadDirect(isDecor(b) ? b.src : b.coverUrl) : loadCover(b)).catch(() => null)] as const));
+      // Dressed for the current Wear before they first show, so the bare
+      // covers never flash up.
+      const wear = optsRef.current.wear;
+      const done = await Promise.all(missing.map(async (b, i) => { const img = entries[i][1]; return img && !isDecor(b) ? [`${b.id}|${wear}`, await wornCover(img, b.title, b.author, wear)] as const : null; }));
+      setWorn(prev => { const next = new Map(prev); done.forEach(e => e && next.set(e[0], e[1])); return next; });
       setImgs(prev => { const next = new Map(prev); entries.forEach(([id, img]) => next.set(id, img)); return next; });
       setBusy(false);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order]);
 
-  // Worn copies of the covers, made when Wear is on.
-  const [worn, setWorn] = useState<Map<string, HTMLImageElement>>(() => new Map());
+  // Covers for a newly picked Wear setting.
   useEffect(() => {
-    if (opts.wear === 'off') return;
     let cancelled = false;
     const todo = order.filter(b => !isDecor(b) && imgs.get(b.id) && !worn.has(`${b.id}|${opts.wear}`));
     if (!todo.length) return;
@@ -229,7 +238,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order, imgs, opts.wear]);
-  const coverOf = (b: Book) => (opts.wear !== 'off' && !isDecor(b) && worn.get(`${b.id}|${opts.wear}`)) || imgs.get(b.id) || null;
+  const coverOf = (b: Book) => (!isDecor(b) && worn.get(`${b.id}|${opts.wear}`)) || imgs.get(b.id) || null;
 
   const shareBooks: ShareBook[] = order.map(b => ({
     title: b.title, author: b.author, year: b.year, synopsis: b.synopsis, blurb: b.blurb, rating: normRating(b.rating), pages: b.pages, img: coverOf(b),

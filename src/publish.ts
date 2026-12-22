@@ -141,7 +141,7 @@ export function describeChanges(before: Shelf, after: Shelf): { summary: string;
   const modeBefore = before.colorMode || 'light', modeAfter = after.colorMode || 'light';
   const modeChanged = modeBefore !== modeAfter;
   if (modeChanged) details.push(`Color mode: ${modeAfter}`);
-  const wearName = (w?: string) => ({ light: 'Light', heavy: 'Well-loved' } as Record<string, string>)[w || ''] || 'Off';
+  const wearName = (w?: string) => ({ light: 'Light', heavy: 'Well-loved' } as Record<string, string>)[w || ''] || 'New';
   const wearChanged = wearName(before.wear) !== wearName(after.wear);
   if (wearChanged) details.push(`Wear: ${wearName(after.wear)}`);
 
@@ -191,7 +191,7 @@ export const canonicalShelf = (json: string) => {
       if (b.blurb === false) e.blurb = false;
       return e;
     });
-    return JSON.stringify({ useVitsoeShelf: d.useVitsoeShelf !== false, shelf: d.shelf && NAMED_SHELVES.includes(d.shelf) ? d.shelf : null, colorMode: d.colorMode || 'light', wear: d.wear === 'light' || d.wear === 'heavy' ? d.wear : 'off', books, footer: d.share?.footer ?? null });
+    return JSON.stringify({ useVitsoeShelf: d.useVitsoeShelf !== false, shelf: d.shelf && NAMED_SHELVES.includes(d.shelf) ? d.shelf : null, colorMode: d.colorMode || 'light', wear: d.wear === 'light' || d.wear === 'heavy' ? d.wear : 'new', books, footer: d.share?.footer ?? null });
   } catch { return json; }
 };
 const normalize = canonicalShelf;

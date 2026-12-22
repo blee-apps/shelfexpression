@@ -5,12 +5,15 @@
 // Returns false when WebGL 2 isn't available, so the caller can fall back to
 // the flat strip drawing.
 
+import { LAMINATE_GLSL, STUDIO_LAMP } from '../laminate';
+import type { FaceWear } from '../wear';
+
 export type GLFace = { tex: TexImageSource & { width: number; height: number } | HTMLImageElement; key: object };
 
 const VS = `#version 300 es
 in vec3 aPos; in vec2 aUv; in vec3 aN;
 uniform mat3 uR; uniform float uD; uniform vec2 uC; uniform vec4 uView;
-out vec2 vUv; out float vShade;
+out vec2 vUv; out float vShade; out vec3 vPos; out vec3 vN;
 void main() {
   vec3 p = uR * aPos;
   float w = (uD - p.z) / uD;
@@ -22,17 +25,43 @@ void main() {
   float k = clamp(dot(n, L) / L.z, 0.0, 1.0);
   vShade = 0.45 + 0.55 * k;
   vUv = aUv;
+  // For the sheen: where this point is, about the view's center.
+  vPos = vec3(uC.x - (uView.x + uView.z * 0.5) + p.x, uC.y - (uView.y + uView.w * 0.5) + p.y, p.z);
+  vN = n;
 }`;
 const FS = `#version 300 es
 precision highp float;
-in vec2 vUv; in float vShade;
+in vec2 vUv; in float vShade; in vec3 vPos; in vec3 vN;
 uniform sampler2D uTex;
+uniform float uD; uniform float uSheen; uniform vec3 uLight;
+uniform float uDim;
+uniform sampler2D uScuffs; uniform vec2 uScuffed;
 out vec4 o;
-void main() { vec4 t = texture(uTex, vUv); if (t.a < 0.004) discard; o = vec4(t.rgb * vShade, t.a); }`;
+${LAMINATE_GLSL}
+void main() {
+  vec4 t = texture(uTex, vUv); if (t.a < 0.004) discard;
+  vec3 N = normalize(vN), L = normalize(uLight - vPos);
+  vec3 c = t.rgb * vShade;
+  // Sheen (0 on page edges): laminated gloss (laminate.ts) from a light at
+  // uLight, seen from the camera, so it slides as a face turns. Wear
+  // sits on top and doesn't shine, so what the overlay (already in the
+  // picture) added is set aside and put back over the gloss. uScuffed: how
+  // strong the wear is, and 1 if it runs the other way (the back).
+  if (uSheen > 0.0) {
+    vec3 V = normalize(vec3(0.0, 0.0, uD) - vPos);
+    vec4 scuff = uScuffed.x > 0.0 ? texture(uScuffs, vec2(mix(vUv.x, 1.0 - vUv.x, uScuffed.y), vUv.y)) : vec4(0.0);
+    float dim = uDim > 0.0 ? uDim * unlit(N, L, V) : 0.0;
+    float a = scuff.a * uScuffed.x;
+    vec3 wear = min(scuff.rgb * a * vShade, c), cover = c - wear;
+    float gloss = laminate(N, L, V) * uSheen;
+    c = min(cover * (1.0 - dim) + gloss * (1.0 - a), max(vec3(1.0 - a), cover)) + wear;
+  }
+  o = vec4(min(c, vec3(1.0)), t.a);
+}`;
 
 type State = {
   canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; prog: WebGLProgram; buf: WebGLBuffer;
-  loc: { R: WebGLUniformLocation; D: WebGLUniformLocation; C: WebGLUniformLocation; View: WebGLUniformLocation; Tex: WebGLUniformLocation };
+  loc: { R: WebGLUniformLocation; D: WebGLUniformLocation; C: WebGLUniformLocation; View: WebGLUniformLocation; Sheen: WebGLUniformLocation; Light: WebGLUniformLocation; Dim: WebGLUniformLocation; Scuffed: WebGLUniformLocation };
   tex: Map<object, { t: WebGLTexture; bytes: number }>; texBytes: number; aniso: number; ext: EXT_texture_filter_anisotropic | null;
 };
 let st: State | null | undefined;
@@ -55,13 +84,16 @@ function init(): State | null {
     gl.bindAttribLocation(prog, 0, 'aPos'); gl.bindAttribLocation(prog, 1, 'aUv'); gl.bindAttribLocation(prog, 2, 'aN');
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || 'link');
+    // The face's picture is texture 0, its wear overlay texture 1.
+    gl.useProgram(prog);
+    gl.uniform1i(gl.getUniformLocation(prog, 'uTex'), 0); gl.uniform1i(gl.getUniformLocation(prog, 'uScuffs'), 1);
     const buf = gl.createBuffer()!;
     const ext = gl.getExtension('EXT_texture_filter_anisotropic');
     const u = (n: string) => gl.getUniformLocation(prog, n)!;
     st = {
       canvas, gl, prog, buf, tex: new Map(), texBytes: 0, ext,
       aniso: ext ? Math.min(8, gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 0,
-      loc: { R: u('uR'), D: u('uD'), C: u('uC'), View: u('uView'), Tex: u('uTex') },
+      loc: { R: u('uR'), D: u('uD'), C: u('uC'), View: u('uView'), Sheen: u('uSheen'), Light: u('uLight'), Dim: u('uDim'), Scuffed: u('uScuffed') },
     };
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); st = undefined; });
   } catch { st = null; }
@@ -74,7 +106,7 @@ export const glAvailable = () => !!init();
 // up to about 64 MB (iPhones close a page that holds much more), and freed
 // oldest first.
 const TEX_BUDGET = 64 * 1024 * 1024, MAX_TEX = 1280;
-function texFor(s: State, src: TexImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number }, key: object, maxTex = MAX_TEX) {
+function texFor(s: State, src: TexImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number }, key: object, maxTex = MAX_TEX, sharp = true) {
   const hit = s.tex.get(key);
   if (hit) { s.tex.delete(key); s.tex.set(key, hit); return hit.t; }
   const { gl } = s;
@@ -107,7 +139,7 @@ function texFor(s: State, src: TexImageSource & { width?: number; height?: numbe
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  if (s.ext && s.aniso) gl.texParameterf(gl.TEXTURE_2D, s.ext.TEXTURE_MAX_ANISOTROPY_EXT, s.aniso);
+  if (sharp && s.ext && s.aniso) gl.texParameterf(gl.TEXTURE_2D, s.ext.TEXTURE_MAX_ANISOTROPY_EXT, s.aniso);
   s.tex.set(key, { t, bytes }); s.texBytes += bytes;
   return t;
 }
@@ -179,7 +211,32 @@ function paper() {
 
 export type GLBookFaces = {
   front: TexImageSource; back: TexImageSource; spine: TexImageSource; fore: TexImageSource; top: TexImageSource; bottom: TexImageSource;
+  wear?: FaceWear | null; // a worn book's, to break up its gloss
 };
+
+// Readies a face to be drawn: its picture, and its gloss, k strong (covers and
+// spine only, never page edges). max: the size its pictures are kept at, for
+// books that are small on the slide.
+function dress(s: State, f: GLBookFaces, tex: TexImageSource, k: number, max?: number) {
+  const { gl } = s;
+  const cover = tex === f.front || tex === f.back, glossy = k > 0 && (cover || tex === f.spine);
+  const scuffs = glossy ? (cover ? f.wear?.overlay : f.wear?.spine) : null;
+  const main = max ? texFor(s, tex, smallKey(tex as object), max) : texFor(s, tex, tex as object);
+  // Where the shine breaks is soft enough to be kept small, and read cheaply.
+  const over = scuffs && texFor(s, scuffs, smallKey(scuffs), max ?? STACK_TEX, false);
+  gl.uniform1f(s.loc.Sheen, glossy ? k : 0);
+  gl.uniform2f(s.loc.Scuffed, scuffs ? f.wear!.strength : 0, tex === f.back ? 1 : 0);
+  if (over) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, over); gl.activeTexture(gl.TEXTURE0); }
+  gl.bindTexture(gl.TEXTURE_2D, main);
+}
+
+// The studio's lamp, for a book or stack centered (dx, dy) left and above
+// the view's center, which is what the shader measures from.
+function studioLight(s: State, dx: number, dy: number, D: number, [x, y, z] = [STUDIO_LAMP.x, STUDIO_LAMP.y, STUDIO_LAMP.z] as number[]) {
+  const { gl } = s, u = D / 3.2; // one book height
+  gl.uniform3f(s.loc.Light, x * u - dx, y * u - dy, z * u);
+  gl.uniform1f(s.loc.Dim, STUDIO_LAMP.dim);
+}
 
 // Draws the book (cover box x, y, w, h; depth d) onto ctx. False if it can't.
 export function drawBookGL(ctx: CanvasRenderingContext2D, faces: GLBookFaces, x: number, y: number, w: number, h: number, d: number,
@@ -209,7 +266,7 @@ export function drawBookGL(ctx: CanvasRenderingContext2D, faces: GLBookFaces, x:
   // Column-major for GLSL.
   gl.uniformMatrix3fv(s.loc.R, false, [m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2]]);
   gl.uniform1f(s.loc.D, D); gl.uniform2f(s.loc.C, cx, cy); gl.uniform4f(s.loc.View, vx, vy, vw, vh);
-  gl.uniform1i(s.loc.Tex, 0); gl.activeTexture(gl.TEXTURE0);
+  studioLight(s, vx + vw / 2 - cx, vy + vh / 2 - cy, D);
 
   const hw = w / 2, hh = h / 2, hd = d / 2;
   // Each face as seen from outside: its top-left, top-right, bottom-left
@@ -240,7 +297,7 @@ export function drawBookGL(ctx: CanvasRenderingContext2D, faces: GLBookFaces, x:
     // Two triangles, clockwise on screen when facing you (y down).
     const data = new Float32Array([...v(q.tl, 0, 0), ...v(q.tr, 1, 0), ...v(br, 1, 1), ...v(q.tl, 0, 0), ...v(br, 1, 1), ...v(q.bl, 0, 1)]);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
-    gl.bindTexture(gl.TEXTURE_2D, texFor(s, q.tex, q.tex as object));
+    dress(s, faces, q.tex, STUDIO_LAMP.k);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
   gl.disable(gl.SCISSOR_TEST);
@@ -257,7 +314,7 @@ export function drawBookGL(ctx: CanvasRenderingContext2D, faces: GLBookFaces, x:
 // in the picture's plane) as one.
 
 type M3 = number[][];
-const mul = (a: M3, b: M3): M3 => a.map(r => [0, 1, 2].map(j => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j]));
+export const mul = (a: M3, b: M3): M3 => a.map(r => [0, 1, 2].map(j => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j]));
 const app = (m: M3, v: number[]) => [0, 1, 2].map(i => m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2]);
 
 // Turn and tip as for one book, then roll `roll` degrees (positive turns it
@@ -306,8 +363,9 @@ export function stackBounds(items: StackItem[], cx: number, cy: number, V: M3, D
   return { x0, x1, y0, y1, outline: hull(pts) };
 }
 
-// Draws the stack about (cx, cy) onto ctx. False if WebGL isn't there.
-export function drawStackGL(ctx: CanvasRenderingContext2D, items: StackItem[], cx: number, cy: number, V: M3, D: number): boolean {
+// Draws the stack about (cx, cy) onto ctx, under a lamp (in book
+// heights from the stack's center). False if WebGL isn't there.
+export function drawStackGL(ctx: CanvasRenderingContext2D, items: StackItem[], cx: number, cy: number, V: M3, D: number, lamp: number[]): boolean {
   const s = init();
   if (!s || !items.length) return false;
   const { gl } = s;
@@ -329,7 +387,7 @@ export function drawStackGL(ctx: CanvasRenderingContext2D, items: StackItem[], c
   gl.useProgram(s.prog);
   gl.uniformMatrix3fv(s.loc.R, false, [V[0][0], V[1][0], V[2][0], V[0][1], V[1][1], V[2][1], V[0][2], V[1][2], V[2][2]]);
   gl.uniform1f(s.loc.D, D); gl.uniform2f(s.loc.C, cx, cy); gl.uniform4f(s.loc.View, vx, vy, vw, vh);
-  gl.uniform1i(s.loc.Tex, 0); gl.activeTexture(gl.TEXTURE0);
+  studioLight(s, vx + vw / 2 - cx, vy + vh / 2 - cy, D, lamp);
   gl.bindBuffer(gl.ARRAY_BUFFER, s.buf);
   gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
   gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
@@ -359,7 +417,7 @@ export function drawStackGL(ctx: CanvasRenderingContext2D, items: StackItem[], c
       // Pinched big, the top book's cover gets its full-size picture; the
       // rest stay small to keep within the graphics memory budget.
       const sharp = idx === 0 && q.tex === f.front && it.h > STACK_TEX * 1.25;
-      gl.bindTexture(gl.TEXTURE_2D, sharp ? texFor(s, q.tex, q.tex as object) : texFor(s, q.tex, smallKey(q.tex as object), STACK_TEX));
+      dress(s, f, q.tex, STUDIO_LAMP.k, sharp ? undefined : STACK_TEX);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
   }
