@@ -13,9 +13,11 @@ export type Spot = { x: number; z: number; turn: number; pose: Pose };
 export type Size = { w: number; h: number; d: number };
 
 const RAD = Math.PI / 180;
-// How far the camera looks down, how far standing books lean back toward it
-// (so their covers aren't squashed), and how wide an ajar one opens.
-const PITCH = 48, LEAN = 14 * RAD;
+// How far the camera looks down, and how wide an ajar book opens. Standing books
+// stand upright, as real ones do: the camera is low enough that their covers
+// read tall, and lying ones read as lying.
+const PITCH = 36;
+export const SIN = Math.sin(PITCH * Math.PI / 180);
 export const AJAR = 13 * RAD;
 // Toward the lamp: low, to the right and in front, so covers catch the light
 // and shadows run back to the left.
@@ -48,9 +50,8 @@ export function placer(b: Size, p: Spot) {
   const c = Math.cos(p.turn * RAD), s = Math.sin(p.turn * RAD);
   const at = (x: number, y: number, z: number): Vec => [x * c + z * s + p.x, y, z * c - x * s + p.z];
   if (p.pose === 'flat') return (v: Vec) => at(v[0], v[2] + b.d / 2, -v[1]);
-  const cl = Math.cos(LEAN), sl = Math.sin(LEAN);
-  // Leaning back about its bottom back edge.
-  return (v: Vec) => { const y = v[1] + b.h / 2, z = v[2] + b.d / 2; return at(v[0], y * cl + z * sl, z * cl - y * sl); };
+  // Standing on its bottom edge, the back cover at its spot.
+  return (v: Vec) => at(v[0], v[1] + b.h / 2, v[2] + b.d / 2);
 }
 
 function hull(p: Pt[]): Pt[] {
@@ -94,6 +95,21 @@ export function bounds(shapes: Pt[][]) {
 
 // The least room between two books, in book heights.
 const GAP = 0.07;
+// The owner's rule: books at the left and right edges face inward, or the whole
+// set faces front or right. Books of odd shapes can end up further over than
+// their arrangement had them, so any that then break the rule are turned in.
+// True if it turned one.
+function faceIn(spots: Spot[]): boolean {
+  if (spots.every(p => p.turn >= -4)) return false;
+  const xs = spots.map(p => p.x), lo = Math.min(...xs), span = Math.max(...xs) - lo || 1;
+  let turned = false;
+  for (const p of spots) {
+    const u = (p.x - lo) / span * 2 - 1;
+    if ((u < -0.5 && p.turn < 4) || (u > 0.5 && p.turn > -4)) { p.turn = u < 0 ? 6 : -6; turned = true; }
+  }
+  return turned;
+}
+
 // Sizes an arrangement to the space for it. Books that would touch are moved
 // apart, and the whole set spreads to fill a space that's taller or wider than
 // the one it was made for.
@@ -108,8 +124,8 @@ export function settle(spots: Spot[], sizes: Size[], box: Box): { cam: Camera; s
   let wide = 1, tall = 1, s = 400, cam = camera(s, cx, cy);
   const shapes = () => out.map((p, i) => outline(cam, sizes[i], p));
   for (let k = 0; k < 24; k++) {
+    let hit = k > 8 && faceIn(out);
     const hs = shapes();
-    let hit = false;
     for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) {
       const a = apart(hs[i], hs[j]);
       if (a.gap >= GAP * s) continue;

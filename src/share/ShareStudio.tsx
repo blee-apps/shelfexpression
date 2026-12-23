@@ -1,7 +1,8 @@
 // Full-screen share studio: a live preview of the share image, with options
 // for size, layout, background and text, and a button to share or save it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { X, Share2, Download, GripVertical, ChevronLeft, ChevronRight, Plus, Camera, Shuffle, Image as ImageIcon } from 'lucide-react';
+import { WINDOW_SCENES } from './stillLifeLights';
+import { X, Share2, Download, GripVertical, ChevronLeft, ChevronRight, Plus, Camera, Shuffle, Sun, Cloud, Grid2x2, Image as ImageIcon } from 'lucide-react';
 import { zipSync } from 'fflate';
 import { isDecor, normRating, WEAR, shelfLabel, backTextOf, type Book } from '../books';
 import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
@@ -80,6 +81,8 @@ const loadOptions = (): ShareOptions => {
     if (o.fanPose !== 'hand' && o.fanPose !== 'center') o.fanPose = 'hand';
     if (typeof o.stackTitles !== 'boolean') o.stackTitles = true;
     if (!Number.isInteger(o.stillLifeMix) || o.stillLifeMix < 0) o.stillLifeMix = 0;
+    if (!STILL_LIFE_LIGHTS.some(l => l.value === o.stillLifeLight)) o.stillLifeLight = 'lamp';
+    if (!Number.isInteger(o.stillLifeScene) || o.stillLifeScene < 0 || o.stillLifeScene >= WINDOW_SCENES) o.stillLifeScene = 0;
     if (typeof o.largeText !== 'boolean') o.largeText = false;
     delete o.stackTurn; delete o.stackTilt; delete o.stackZoom;
     // Your photo isn't kept between visits.
@@ -997,8 +1000,21 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               </div>
             )}
             {layout === 'stillLife' && (
-              <div style={{ marginTop: 8 }}>
+              <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <button onClick={() => set('stillLifeMix', opts.stillLifeMix + 1)} style={btn(true)}><Shuffle size={14} /> Shuffle</button>
+                <div role="group" aria-label="Light" style={{ display: 'flex', background: 'var(--ui-fill)', borderRadius: 9, padding: 3, gap: 3 }}>
+                  {STILL_LIFE_LIGHTS.map(({ value, label, Icon }) => (
+                    <button key={value} onClick={() => {
+                      // Pressing the window again looks out of another one.
+                      if (value === 'window' && opts.stillLifeLight === 'window') set('stillLifeScene', (opts.stillLifeScene + 1) % WINDOW_SCENES);
+                      else set('stillLifeLight', value);
+                    }} aria-label={label} title={label} aria-pressed={opts.stillLifeLight === value} style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 30, border: 'none', borderRadius: 7, padding: 0, cursor: 'pointer',
+                      color: 'var(--ui-text)', background: opts.stillLifeLight === value ? 'var(--ui-seg-on)' : 'transparent',
+                      boxShadow: opts.stillLifeLight === value ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
+                    }}><Icon size={16} /></button>
+                  ))}
+                </div>
               </div>
             )}
             {layout === 'fan' && (
@@ -1253,6 +1269,12 @@ function TintArrow({ dir, onClick }: { dir: 1 | -1; onClick: () => void }) {
   );
 }
 
+// Still Life's lights, in button order.
+const STILL_LIFE_LIGHTS = [
+  { value: 'lamp', label: 'Low sun', Icon: Sun },
+  { value: 'soft', label: 'Soft light', Icon: Cloud },
+  { value: 'window', label: 'Window light', Icon: Grid2x2 },
+] as const;
 // Share layouts that are shelves, in picker order. 'shelf' is Vitsoe.
 const SHELF_LAYOUTS: ShareLayout[] = ['shelf', 'billy', 'athenaeum', 'ledge', 'stack', 'fan', 'stillLife'];
 // Drawn as one 3D scene, so covers don't glide to and from them.

@@ -8,18 +8,16 @@
 
 import { LAMINATE_GLSL, STUDIO_LAMP } from '../laminate';
 import { init, paper, sceneTex, type GLBookFaces, type State } from './book3dgl';
-import { LAMP, cross, dot, unit, type Camera, type Vec } from './stillLifeLayout';
+import { cross, dot, unit, type Camera, type Vec } from './stillLifeLayout';
+import type { Light } from './stillLifeLights';
 
 // One sheet of a book: triangles of 8 numbers a corner (place, picture, normal).
 // tex: 'plain' is the cover's color, seen inside the back cover.
 export type Sheet = { tex: 'front' | 'spine' | 'fore' | 'top' | 'bottom' | 'paper' | 'plain'; gloss: boolean; verts: number[]; faces?: GLBookFaces & { color: string } };
 
-// Points on the lamp and in the sky, how finely each sees, and the lamp's
-// size (degrees from its middle to its edge).
-const KEY = { n: 48, size: 768 }, SKY = { n: 48, size: 256 }, DISC = 4.6;
+// Points on the lamp and in the sky, and how finely each sees.
+const KEY = { n: 48, size: 768 }, SKY = { n: 48, size: 256 };
 const N = KEY.n + SKY.n;
-// How much of the light comes from all around.
-const AMBIENT = { light: 0.44, dark: 0.3 };
 
 const DEPTH_VS = `#version 300 es
 in vec3 aPos; uniform mat4 uM;
@@ -40,11 +38,13 @@ void main() {
 const FS = `#version 300 es
 precision highp float; precision highp sampler2DArrayShadow;
 in vec3 vPos; in vec3 vN; in vec2 vUv;
-uniform sampler2D uTex, uScuffs;
+uniform sampler2D uTex, uScuffs, uScreen;
 // Four rows a light: three of its view, then the way toward it.
 layout(std140) uniform Lights { vec4 uLights[${N * 4}]; };
 uniform sampler2DArrayShadow uKey, uSky;
-uniform vec3 uToward, uColor; uniform vec4 uCam; uniform vec2 uSlide, uText;
+uniform vec3 uToward, uColor, uLamp, uKeyColor, uShade, uAcross, uUpward, uMiddle; uniform vec3 uScreenAt; uniform vec4 uCam; uniform vec2 uSlide;
+// Where standing books touch the surface: middle and turn, then half sizes and flare.
+uniform vec4 uFoot[24]; uniform int uFeet;
 uniform float uSheen, uScuffed, uAmbient; uniform bool uSurface;
 out vec4 o;
 ${LAMINATE_GLSL}
@@ -53,6 +53,15 @@ float reach(sampler2DArrayShadow map, int i, int layer, vec3 p, float bias) {
   vec3 at = vec3(dot(uLights[i * 4], q), dot(uLights[i * 4 + 1], q), dot(uLights[i * 4 + 2], q)) * 0.5 + 0.5;
   if (any(lessThan(at.xy, vec2(0.0))) || any(greaterThan(at.xy, vec2(1.0)))) return 1.0;
   return texture(map, vec4(at.xy, float(layer), at.z - bias));
+}
+// How much of the lamp's light the screen lets by, on the way from p along d.
+// The picture is soft already, so one look serves for the whole lamp.
+float through(vec3 p, vec3 d) {
+  if (uScreenAt.x <= 0.0) return 1.0;
+  vec3 r = p - uMiddle;
+  vec3 q = r + d * (uScreenAt.x - dot(r, uLamp)) / dot(d, uLamp);
+  vec2 at = vec2(dot(q, uAcross), -dot(q, uUpward)) / uScreenAt.y + 0.5;
+  return mix(uScreenAt.z, 1.0, texture(uScreen, at).r);
 }
 void main() {
   vec3 V = normalize(uToward * uCam.w - vPos), n = normalize(vN);
@@ -63,22 +72,29 @@ void main() {
     float k = dot(n, uLights[i * 4 + 3].xyz);
     if (k > 0.0) key += k * reach(uKey, i, i, p, 0.0015);
   }
-  key /= ${KEY.n}.0;
+  key *= through(p, uLamp) / ${KEY.n}.0;
   for (int i = 0; i < ${SKY.n}; i++) {
     float k = dot(n, uLights[(i + ${KEY.n}) * 4 + 3].xyz);
     if (k > 0.0) { all += k; sky += k * reach(uSky, i + ${KEY.n}, i, p, 0.004); }
   }
   sky /= max(all, 0.001);
-  const vec3 L = vec3(${LAMP.map(v => v.toFixed(5)).join(', ')});
-  const vec3 WARM = vec3(1.03, 0.97, 0.9);
+  vec3 L = uLamp;
   if (uSurface) {
-    // Fully lit, the surface is exactly the background color. Shadows give
-    // way to the heading and footer.
-    float sy = uCam.y - dot(vPos, vec3(0.0, uToward.z, -uToward.y)) * uCam.z * uCam.w / (uCam.w - dot(vPos, uToward));
-    float clear = max(uText.x > 0.0 ? 1.0 - smoothstep(uText.x - 20.0, uText.x + 110.0, sy) : 0.0, uText.y > 0.0 ? smoothstep(uText.y - 60.0, uText.y - 10.0, sy) : 0.0);
-    float lit = mix(clamp(key / L.y * 1.02, 0.0, 1.0), 1.0, clear);
-    sky = mix(smoothstep(0.1, 0.93, sky), 1.0, clear);
-    vec3 light = mix(WARM, vec3(1.0), lit) * uAmbient * sky + (1.0 - uAmbient) * lit;
+    // Fully lit, the surface is exactly the background color under the lamp's
+    // own tint. Shadows run on behind the heading and footer.
+    float lit = clamp(key / L.y * 1.02, 0.0, 1.0);
+    sky = smoothstep(0.1, 0.93, sky);
+    vec3 light = mix(uShade, vec3(1.0), lit) * uAmbient * sky + (1.0 - uAmbient) * lit * uKeyColor;
+    // A thin dark line where a book stands on it, so it looks planted. Painted:
+    // the lights are too broad to find it.
+    float near = 0.0;
+    for (int i = 0; i < uFeet; i++) {
+      vec4 a = uFoot[i * 2], b = uFoot[i * 2 + 1];
+      vec2 q = vPos.xz - a.xy, l = vec2(q.x * a.z - q.y * a.w, q.x * a.w + q.y * a.z);
+      float deep = b.y + b.z * clamp(l.x / b.x * 0.5 + 0.5, 0.0, 1.0);
+      near = max(near, exp(-length(max(abs(l) - vec2(b.x, deep), 0.0)) / 0.028));
+    }
+    light *= mix(vec3(1.0), uShade * 0.55, near);
     o = vec4(pow(pow(uColor, vec3(2.2)) * light, vec3(1.0 / 2.2)), 1.0);
     return;
   }
@@ -87,12 +103,12 @@ void main() {
   float facing = dot(n, L), seen = clamp(key / max(facing, 0.05), 0.0, 1.0) * step(0.0, facing);
   // A cover square to the lamp shows its own colors.
   float face = 0.42 + 0.62 * clamp(facing / 0.8, 0.0, 1.0);
-  vec3 light = WARM * uAmbient * (0.35 + 0.65 * sky) * (0.75 + 0.25 * n.y) + (1.0 - uAmbient) * 1.08 * face * seen;
+  vec3 light = uShade * uAmbient * (0.35 + 0.65 * sky) * (0.75 + 0.25 * n.y) + (1.0 - uAmbient) * 1.08 * face * seen * uKeyColor;
   vec3 c = pow(min(pow(t.rgb, vec3(2.2)) * light * 1.06, vec3(1.0)), vec3(1.0 / 2.2));
   if (uSheen > 0.0) {
     // Wear sits on top of the gloss and stays matte.
     float matte = uScuffed > 0.0 ? texture(uScuffs, vUv).a * uScuffed : 0.0;
-    c += laminate(n, L, V) * uSheen * seen * (1.0 - matte) * (1.0 - c);
+    c += laminate(n, L, V) * uSheen * seen * (1.0 - matte) * (1.0 - c) * min(uKeyColor, vec3(1.0));
   }
   o = vec4(c, 1.0);
 }`;
@@ -126,11 +142,11 @@ function programs(gl: WebGL2RenderingContext): Programs {
 }
 
 // The ways toward the light: points spread evenly over the lamp, then the sky.
-function lights(): Vec[] {
-  const u = unit(cross(LAMP, [0, 1, 0])), v = cross(u, LAMP), out: Vec[] = [], turn = 2.39996;
+function lights(light: Light): Vec[] {
+  const L = light.toward, u = unit(cross(L, [0, 1, 0])), v = cross(u, L), out: Vec[] = [], turn = 2.39996;
   for (let i = 0; i < KEY.n; i++) {
-    const r = Math.sqrt((i + 0.5) / KEY.n) * Math.tan(DISC * Math.PI / 180), a = i * turn, c = Math.cos(a) * r, s = Math.sin(a) * r;
-    out.push(unit([LAMP[0] + u[0] * c + v[0] * s, LAMP[1] + u[1] * c + v[1] * s, LAMP[2] + u[2] * c + v[2] * s]));
+    const r = Math.sqrt((i + 0.5) / KEY.n) * Math.tan(light.disc * Math.PI / 180), a = i * turn, c = Math.cos(a) * r, s = Math.sin(a) * r;
+    out.push(unit([L[0] + u[0] * c + v[0] * s, L[1] + u[1] * c + v[1] * s, L[2] + u[2] * c + v[2] * s]));
   }
   for (let i = 0; i < SKY.n; i++) {
     const y = 1 - (i + 0.5) / SKY.n * 0.72, r = Math.sqrt(1 - y * y), a = i * turn + 1;
@@ -151,14 +167,14 @@ function plainOf(color: string) {
   return c;
 }
 
-export function paintStillLife(ctx: CanvasRenderingContext2D, sheets: Sheet[], cam: Camera, color: string, dark: boolean, head: number, foot: number, W: number, H: number): boolean {
+export function paintStillLife(ctx: CanvasRenderingContext2D, sheets: Sheet[], feet: number[], cam: Camera, light: Light, window: number, color: string, dark: boolean, W: number, H: number): boolean {
   const s = init();
   if (!s) return false;
-  try { return paint(s, ctx, sheets, cam, color, dark, head, foot, W, H); }
+  try { return paint(s, ctx, sheets, feet, cam, light, window, color, dark, W, H); }
   catch { return false; }
 }
 
-function paint(s: State, ctx: CanvasRenderingContext2D, sheets: Sheet[], cam: Camera, color: string, dark: boolean, head: number, foot: number, W: number, H: number): boolean {
+function paint(s: State, ctx: CanvasRenderingContext2D, sheets: Sheet[], feet: number[], cam: Camera, light: Light, window: number, color: string, dark: boolean, W: number, H: number): boolean {
   const { gl } = s, { depth, scene, depthM, at } = programs(gl);
   if (s.canvas.width < W || s.canvas.height < H) { s.canvas.width = Math.max(s.canvas.width, W); s.canvas.height = Math.max(s.canvas.height, H); }
 
@@ -190,7 +206,7 @@ function paint(s: State, ctx: CanvasRenderingContext2D, sheets: Sheet[], cam: Ca
     gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clearDepth(1);
-    lights().forEach((d, i) => {
+    lights(light).forEach((d, i) => {
       const u = unit(cross(Math.abs(d[1]) > 0.99 ? [1, 0, 0] : [0, 1, 0], d)), v = cross(d, u), away: Vec = [-d[0], -d[1], -d[2]];
       const axes = [u, v, away], lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
       for (let j = 0; j < k; j += 8) {
@@ -224,10 +240,21 @@ function paint(s: State, ctx: CanvasRenderingContext2D, sheets: Sheet[], cam: Ca
     ['uTex', 'uScuffs', 'uKey', 'uSky'].forEach((n, i) => gl.uniform1i(at(n), i));
     gl.uniform3fv(at('uUp'), cam.up); gl.uniform3fv(at('uToward'), cam.toward);
     gl.uniform4f(at('uCam'), cam.cx, cam.cy, cam.s, cam.D); gl.uniform2f(at('uSlide'), W, H);
-    gl.uniform2f(at('uText'), head, foot < H ? foot : 0);
-    gl.uniform1f(at('uAmbient'), dark ? AMBIENT.dark : AMBIENT.light);
+    gl.uniform1f(at('uAmbient'), dark ? light.ambient.dark : light.ambient.light);
     const rgb = parseInt(color.slice(1), 16);
     gl.uniform3f(at('uColor'), (rgb >> 16) / 255, ((rgb >> 8) & 255) / 255, (rgb & 255) / 255);
+    const L = light.toward, u = unit(cross([0, 1, 0], L)), v = cross(L, u), sc = light.screen, wide = W / cam.s;
+    gl.uniform3fv(at('uLamp'), L); gl.uniform3fv(at('uKeyColor'), light.key); gl.uniform3fv(at('uShade'), light.shade);
+    gl.uniform3fv(at('uAcross'), u); gl.uniform3fv(at('uUpward'), v);
+    const screenAt = (least: number) => gl.uniform3f(at('uScreenAt'), sc ? sc.far * wide : 0, sc ? sc.wide * wide : 1, least);
+    // The window is centered on the slide: the spot on the surface seen there.
+    const t = (H / 2 - cam.cy) / cam.s;
+    gl.uniform3f(at('uMiddle'), (W / 2 - cam.cx) / cam.s, 0, t * cam.D / (cam.D * cam.toward[1] + t * cam.toward[2]));
+    screenAt(sc?.onBooks ?? 1);
+    if (sc) { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, sceneTex(s, sc.draw(H / W, window), false)); gl.activeTexture(gl.TEXTURE0); }
+    gl.uniform1i(at('uScreen'), 4);
+    gl.uniform1i(at('uFeet'), feet.length / 8);
+    if (feet.length) gl.uniform4fv(at('uFoot[0]'), feet);
     // The books first, so the surface behind them isn't lit for nothing.
     gl.uniform1i(at('uSurface'), 0);
     const large = cam.s > 560;
@@ -243,6 +270,7 @@ function paint(s: State, ctx: CanvasRenderingContext2D, sheets: Sheet[], cam: Ca
       gl.drawArrays(gl.TRIANGLES, starts[i], q.verts.length / 8);
     });
     gl.uniform1i(at('uSurface'), 1);
+    screenAt(sc?.least ?? 1);
     gl.drawArrays(gl.TRIANGLES, k / 8, 6);
     ctx.drawImage(s.canvas, 0, 0, W, H, 0, 0, W, H);
   } finally {
