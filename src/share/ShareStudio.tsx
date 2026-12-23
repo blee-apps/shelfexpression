@@ -1,8 +1,8 @@
 // Full-screen share studio: a live preview of the share image, with options
 // for size, layout, background and text, and a button to share or save it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { WINDOW_SCENES } from './stillLifeLights';
-import { X, Share2, Download, GripVertical, ChevronLeft, ChevronRight, Plus, Camera, Shuffle, Sun, Cloud, Grid2x2, Image as ImageIcon } from 'lucide-react';
+import { NEON_SETUPS, WINDOW_SCENES } from './stillLifeLights';
+import { X, Share2, Download, GripVertical, ChevronLeft, ChevronRight, Plus, Camera, Shuffle, Sun, Cloud, Grid2x2, Palette, Image as ImageIcon } from 'lucide-react';
 import { zipSync } from 'fflate';
 import { isDecor, normRating, WEAR, shelfLabel, backTextOf, type Book } from '../books';
 import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
@@ -83,6 +83,7 @@ const loadOptions = (): ShareOptions => {
     if (!Number.isInteger(o.stillLifeMix) || o.stillLifeMix < 0) o.stillLifeMix = 0;
     if (!STILL_LIFE_LIGHTS.some(l => l.value === o.stillLifeLight)) o.stillLifeLight = 'lamp';
     if (!Number.isInteger(o.stillLifeScene) || o.stillLifeScene < 0 || o.stillLifeScene >= WINDOW_SCENES) o.stillLifeScene = 0;
+    if (!Number.isInteger(o.stillLifeNeon) || o.stillLifeNeon < 0 || o.stillLifeNeon >= NEON_SETUPS) o.stillLifeNeon = 0;
     if (typeof o.largeText !== 'boolean') o.largeText = false;
     delete o.stackTurn; delete o.stackTilt; delete o.stackZoom;
     // Your photo isn't kept between visits.
@@ -1002,18 +1003,24 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
             {layout === 'stillLife' && (
               <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <button onClick={() => set('stillLifeMix', opts.stillLifeMix + 1)} style={btn(true)}><Shuffle size={14} /> Shuffle</button>
-                <div role="group" aria-label="Light" style={{ display: 'flex', background: 'var(--ui-fill)', borderRadius: 9, padding: 3, gap: 3 }}>
-                  {STILL_LIFE_LIGHTS.map(({ value, label, Icon }) => (
-                    <button key={value} onClick={() => {
-                      // Pressing the window again looks out of another one.
+                <div role="group" aria-label="Light" style={{ display: 'flex', background: 'var(--ui-fill)', borderRadius: 9, padding: '3px 3px 7px', gap: 3 }}>
+                  {STILL_LIFE_LIGHTS.map(({ value, label, Icon }) => {
+                    const on = opts.stillLifeLight === value;
+                    // Window and neon change on a second press, so a card's edge shows
+                    // under them, selected or not.
+                    const stacked = value === 'window' || value === 'neon';
+                    const edge = stacked ? `0 4px 0 -3px var(--ui-fill), 0 7px 0 -3px var(${on ? '--ui-faint' : '--ui-dot'})` : '';
+                    return <button key={value} onClick={() => {
+                      // Pressing the window again looks out of another one; neon, other colors.
                       if (value === 'window' && opts.stillLifeLight === 'window') set('stillLifeScene', (opts.stillLifeScene + 1) % WINDOW_SCENES);
+                      else if (value === 'neon' && opts.stillLifeLight === 'neon') set('stillLifeNeon', (opts.stillLifeNeon + 1) % NEON_SETUPS);
                       else set('stillLifeLight', value);
-                    }} aria-label={label} title={label} aria-pressed={opts.stillLifeLight === value} style={{
+                    }} aria-label={label} title={label} aria-pressed={on} style={{
                       display: 'flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 30, border: 'none', borderRadius: 7, padding: 0, cursor: 'pointer',
-                      color: 'var(--ui-text)', background: opts.stillLifeLight === value ? 'var(--ui-seg-on)' : 'transparent',
-                      boxShadow: opts.stillLifeLight === value ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
-                    }}><Icon size={16} /></button>
-                  ))}
+                      color: 'var(--ui-text)', background: on ? 'var(--ui-seg-on)' : stacked ? 'var(--ui-seg-idle)' : 'transparent',
+                      boxShadow: [edge, on ? '0 1px 3px rgba(0,0,0,0.12)' : ''].filter(Boolean).join(', ') || 'none',
+                    }}><Icon size={16} /></button>;
+                  })}
                 </div>
               </div>
             )}
@@ -1274,6 +1281,7 @@ const STILL_LIFE_LIGHTS = [
   { value: 'lamp', label: 'Low sun', Icon: Sun },
   { value: 'soft', label: 'Soft light', Icon: Cloud },
   { value: 'window', label: 'Window light', Icon: Grid2x2 },
+  { value: 'neon', label: 'Neon light', Icon: Palette },
 ] as const;
 // Share layouts that are shelves, in picker order. 'shelf' is Vitsoe.
 const SHELF_LAYOUTS: ShareLayout[] = ['shelf', 'billy', 'athenaeum', 'ledge', 'stack', 'fan', 'stillLife'];

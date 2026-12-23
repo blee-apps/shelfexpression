@@ -3,7 +3,9 @@
 
 import { LAMP, SIN, cross, unit, type Vec } from './stillLifeLayout';
 
-export type StillLifeLight = 'lamp' | 'soft' | 'window';
+export type StillLifeLight = 'lamp' | 'soft' | 'window' | 'neon';
+
+export type Lamp = { toward: Vec; color: Vec };
 
 export type Light = {
   toward: Vec;            // the way to the lamp
@@ -12,6 +14,10 @@ export type Light = {
   key: Vec; shade: Vec;   // the color of the lamp's light, and of the light in its shadows
   // Whether its shadows are broad enough that the footer needs stronger ink.
   inkFooter?: boolean;
+  // Colored lamps in place of the one, each throwing its own shadow, so one's
+  // shadow holds the other's color. Several setups; the lamps share the points
+  // on the one.
+  setups?: Lamp[][];
   // Something between the lamp and the books, as a picture: white lets light
   // through. far: how far off it is and wide: how much it covers, in slide widths.
   // least: the light that still gets through it, on the surface and on books,
@@ -28,7 +34,25 @@ export const LIGHTS: Record<StillLifeLight, Light> = {
   // Late sun: gold where it lands, brown where it doesn't.
   window: { toward: toward(36, 32), disc: 0.9, ambient: { light: 0.46, dark: 0.34 }, key: [1.42, 0.93, 0.46], shade: [1.16, 0.83, 0.57], inkFooter: true,
     screen: { draw: (tall, scene) => screen(tall, scene), far: 1.1, wide: 2.8, least: 0.16, onBooks: 0.45 } },
+  // Two colored lamps standing close by (setups). The covers take their color,
+  // on purpose. toward and key aren't used.
+  neon: { toward: toward(38, 38), disc: 4, ambient: { light: 0.14, dark: 0.09 }, key: [1, 1, 1], shade: [1, 1, 1], inkFooter: true,
+    get setups() { return NEON; } },
 };
+
+// How far off the neon lamps stand, in slide widths.
+export const NEON_FAR = 2.8;
+
+// One lamp to the right and one to the left, both forward, so covers catch them.
+// Their light adds up: each pair was picked for what the two make together.
+const pair = (right: Vec, left: Vec): Lamp[] => [{ toward: toward(42, 56), color: right }, { toward: toward(42, 124), color: left }];
+const NEON: Lamp[][] = [
+  pair([1, 0.01, 0.03], [0.01, 0.08, 1]),   // red and blue: magenta
+  pair([1, 0.02, 0.45], [0, 0.6, 1]),       // pink and azure: white
+  pair([1, 0.38, 0], [1, 0, 0.55]),         // amber and magenta: coral
+  pair([0.5, 0, 1], [0, 0.75, 0.5]),        // violet and teal: ice blue
+];
+export const NEON_SETUPS = NEON.length;
 
 // --- The window -----------------------------------------------------------------
 

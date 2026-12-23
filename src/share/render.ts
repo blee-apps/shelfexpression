@@ -47,6 +47,7 @@ export interface ShareOptions {
   stillLifeMix: number;       // Still Life layout: how many times it's been shuffled
   stillLifeLight: StillLifeLight;
   stillLifeScene: number;     // Still Life layout: which window the window light comes through
+  stillLifeNeon: number;      // Still Life layout: which colors the neon light uses
   stackTurn?: number;         // stack layout: how you've turned it (this visit only)
   stackTilt?: number;
   stackZoom?: number;         // stack layout: how far you've pinched it bigger or smaller (this visit only)
@@ -95,7 +96,7 @@ export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hin
 
 export const DEFAULT_OPTIONS: ShareOptions = {
   size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'new', align: 'center',
-  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', fanPose: 'hand', stackTitles: true, stillLifeMix: 0, stillLifeLight: 'lamp', stillLifeScene: 0, titles: false, shelfCard: 'off', ratings: true, pattern: true, heading: '', headingFont: 'serif', largeText: false,
+  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', fanPose: 'hand', stackTitles: true, stillLifeMix: 0, stillLifeLight: 'lamp', stillLifeScene: 0, stillLifeNeon: 0, titles: false, shelfCard: 'off', ratings: true, pattern: true, heading: '', headingFont: 'serif', largeText: false,
   photoBlur: 40, photoLight: -20, photoKey: 0, photoX: 0.5, photoY: 0.5, photoZoom: 100, footerOn: true, footer: '',
 };
 
@@ -262,7 +263,8 @@ function palette(o: ShareOptions, tint: [number, number, number] | null, layout:
   // dark to suit it.
   if (o.bg === 'custom') tint = hexToRgb(o.custom);
   if ((o.bg === 'cover' || o.bg === 'custom') && tint) {
-    const light = luminance(...tint) > 0.55;
+    // The neon lamps leave a surface darker than its own color, at the heading most.
+    const light = luminance(...tint) > (layout === 'stillLife' && o.stillLifeLight === 'neon' ? 0.8 : 0.55);
     return {
       bg: hex(...tint),
       text: light ? '#1c1b19' : '#fbfaf7',
@@ -691,8 +693,9 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   if (full) { drawFullShelf(ctx, books, p, box, W, H, layout, headEnd, footStart, pad); ctx.drawImage(layer!, 0, 0); }
   else if (stillLife) {
     const mid = (story ? 110 : 56), y0 = headEnd ? headEnd + (story ? 40 : 24) : mid, y1 = footStart < H ? footStart - (story ? 56 : 34) : H - mid;
-    if (!drawStillLife(ctx, books, { size: o.size, wear: o.wear, mix: o.stillLifeMix, light: o.stillLifeLight, scene: o.stillLifeScene, color: surface(p.bg), dark: p.dark }, { x: 48, y: y0, w: W - 96, h: y1 - y0 }, W, H))
+    if (!drawStillLife(ctx, books, { size: o.size, wear: o.wear, mix: o.stillLifeMix, light: o.stillLifeLight, scene: o.stillLifeLight === 'neon' ? o.stillLifeNeon : o.stillLifeScene, color: surface(p.bg), dark: p.dark }, { x: 48, y: y0, w: W - 96, h: y1 - y0 }, W, H))
       drawGrid(ctx, books.some(b => !b.decor) ? books.filter(b => !b.decor) : books, { ...o, titles: false, ratings: false }, p, { ...box, x: 52, w: W - 104 });
+    else if (o.stillLifeLight === 'neon' && footStart < H) inkFooterFor(ctx, layer!, footStart);
     ctx.drawImage(layer!, 0, 0);
   }
   else if (layout === 'feature') drawFeature(ctx, books[0], o, p, tbox, W);
@@ -709,6 +712,26 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
 }
 
 type Box = { x: number; y: number; w: number; h: number };
+
+// The neon lamps make the foot of the slide far lighter or darker than the
+// background color, so the footer takes whichever ink reads better on what was
+// drawn there. layer holds the footer; only its letters are repainted.
+function inkFooterFor(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement, top: number) {
+  const { width: W, height: H } = layer, y = Math.round(top);
+  const d = ctx.getImageData(Math.round(W * 0.3), y, Math.round(W * 0.4), H - 40 - y).data;
+  const lin = (v: number) => Math.pow(v / 255, 2.2);
+  let sum = 0;
+  for (let i = 0; i < d.length; i += 4) sum += 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
+  const under = sum / (d.length / 4);
+  // Contrast with near-black against contrast with near-white.
+  const ink = (under + 0.05) / 0.061 > 1.005 / (under + 0.05) ? '#1c1b19' : '#fbfaf7';
+  const l = layer.getContext('2d')!;
+  l.save();
+  l.globalCompositeOperation = 'source-atop';
+  l.fillStyle = ink;
+  l.fillRect(0, y - 8, W, H - y + 8);
+  l.restore();
+}
 
 // The Still Life layout's surface: the background color, or, when that's nearly
 // black, a lighter shade of it, since a shadow can't show on black.
