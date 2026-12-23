@@ -1,6 +1,6 @@
 import { BOOK_ASPECT } from '../decor';
 import { plainText, backTextOf } from '../books';
-import { drawBook3D, glFacesFor, depthRatio } from './book3d';
+import { drawBook3D, glFacesFor, depthRatio, bookShape } from './book3d';
 import { lampFor } from '../laminate';
 import { mul, drawStackGL, stackBounds, viewMatrix, type StackItem } from './book3dgl';
 // Draws the share images: Instagram-ready pictures of books you pick.
@@ -9,6 +9,7 @@ import { mul, drawStackGL, stackBounds, viewMatrix, type StackItem } from './boo
 import type { Wear } from '../wear';
 import { noWidow } from '../noWidow';
 import { drawStillLife } from './stillLife';
+import { LIGHTS, type StillLifeLight } from './stillLifeLights';
 import { fillPhoto, panFill } from '../photoFill';
 
 export type ShareSize = 'story' | 'post' | 'square';
@@ -44,6 +45,8 @@ export interface ShareOptions {
   fanPose: FanPose;           // fan layout
   stackTitles: boolean;       // stack layout: the titles and authors listed under it
   stillLifeMix: number;       // Still Life layout: how many times it's been shuffled
+  stillLifeLight: StillLifeLight;
+  stillLifeScene: number;     // Still Life layout: which window the window light comes through
   stackTurn?: number;         // stack layout: how you've turned it (this visit only)
   stackTilt?: number;
   stackZoom?: number;         // stack layout: how far you've pinched it bigger or smaller (this visit only)
@@ -92,7 +95,7 @@ export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hin
 
 export const DEFAULT_OPTIONS: ShareOptions = {
   size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'new', align: 'center',
-  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', fanPose: 'hand', stackTitles: true, stillLifeMix: 0, titles: false, shelfCard: 'off', ratings: true, pattern: true, heading: '', headingFont: 'serif', largeText: false,
+  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', fanPose: 'hand', stackTitles: true, stillLifeMix: 0, stillLifeLight: 'lamp', stillLifeScene: 0, titles: false, shelfCard: 'off', ratings: true, pattern: true, heading: '', headingFont: 'serif', largeText: false,
   photoBlur: 40, photoLight: -20, photoKey: 0, photoX: 0.5, photoY: 0.5, photoZoom: 100, footerOn: true, footer: '',
 };
 
@@ -666,7 +669,8 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
     // Pinned near the bottom edge, well clear of the books and text.
     let size = large ? 34 : 26;
     setFont(ctx, size, SANS, 500);
-    ctx.fillStyle = p.sub;
+    // Window shadows run under the footer, so there it takes the stronger ink.
+    ctx.fillStyle = stillLife && LIGHTS[o.stillLifeLight].inkFooter ? p.text : p.sub;
     ctx.textAlign = featureLeft ? 'left' : 'center';
     if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '1.5px';
     // Large text never cuts a footer the normal size would show whole: it
@@ -687,7 +691,7 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
   if (full) { drawFullShelf(ctx, books, p, box, W, H, layout, headEnd, footStart, pad); ctx.drawImage(layer!, 0, 0); }
   else if (stillLife) {
     const mid = (story ? 110 : 56), y0 = headEnd ? headEnd + (story ? 40 : 24) : mid, y1 = footStart < H ? footStart - (story ? 56 : 34) : H - mid;
-    if (!drawStillLife(ctx, books, { size: o.size, wear: o.wear, mix: o.stillLifeMix, color: surface(p.bg), dark: p.dark }, { x: 48, y: y0, w: W - 96, h: y1 - y0 }, headEnd, footStart, W, H))
+    if (!drawStillLife(ctx, books, { size: o.size, wear: o.wear, mix: o.stillLifeMix, light: o.stillLifeLight, scene: o.stillLifeScene, color: surface(p.bg), dark: p.dark }, { x: 48, y: y0, w: W - 96, h: y1 - y0 }, W, H))
       drawGrid(ctx, books.some(b => !b.decor) ? books.filter(b => !b.decor) : books, { ...o, titles: false, ratings: false }, p, { ...box, x: 52, w: W - 104 });
     ctx.drawImage(layer!, 0, 0);
   }
@@ -2187,9 +2191,8 @@ function stackItems(books: ShareBook[], pose: StackPose, wear: Wear): StackItem[
   const items: StackItem[] = [];
   let acc = 0;
   books.forEach((b, i) => {
-    const h = U * (1 + quirk(b, 1) * 0.05);
-    const w = h * Math.max(0.55, Math.min(0.8, imgRatio(b)));
-    const d = Math.max(U * 0.045, w * depthRatio(b.pages));
+    const { w, h, wide } = bookShape(imgRatio(b), U * (1 + quirk(b, 1) * 0.05));
+    const d = Math.max(U * 0.045, wide * depthRatio(b.pages));
     const faces = glFacesFor(b.img!, w, h, d, { title: b.title, author: b.author, synopsis: backTextOf(b), wear });
     if (isFanPose(pose)) {
       items.push({ faces, w, h, d, R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], t: [0, 0, 0] });

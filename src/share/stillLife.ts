@@ -9,9 +9,10 @@
 import type { ShareBook, ShareSize } from './render';
 import type { Wear } from '../wear';
 import { backTextOf } from '../books';
-import { glFacesFor, depthRatio } from './book3d';
+import { glFacesFor, depthRatio, bookShape } from './book3d';
 import { AJAR, cross, placer, settle, unit, type Box, type Size, type Spot, type Vec } from './stillLifeLayout';
 import { SPOTS } from './stillLifeSpots';
+import { LIGHTS, type StillLifeLight } from './stillLifeLights';
 import { paintStillLife, type Sheet } from './stillLifegl';
 
 // The book as sheets, standing on the surface.
@@ -74,9 +75,9 @@ const hash = (t: string) => { let h = 2166136261; for (const c of t) h = Math.im
 
 function sizeOf(b: ShareBook): Size {
   const r = b.img!.naturalWidth / b.img!.naturalHeight || 2 / 3;
-  const h = 1 + ((hash(b.title + '|' + b.author) % 1000) / 1000 - 0.5) * 0.09;
-  const w = h * Math.max(0.55, Math.min(0.8, r));
-  return { w, h, d: Math.min(0.17, Math.max(0.05, w * depthRatio(b.pages))) };
+  const tall = 1 + ((hash(b.title + '|' + b.author) % 1000) / 1000 - 0.5) * 0.09;
+  const { w, h, wide } = bookShape(r, tall);
+  return { w, h, d: Math.min(0.17, Math.max(0.05, wide * depthRatio(b.pages))) };
 }
 
 // Which arrangement these books get: always the same one for the same books,
@@ -91,14 +92,13 @@ export function arrangement(books: ShareBook[], size: ShareSize, mix: number): S
 let last: { key: string; imgs: (HTMLImageElement | null)[]; canvas: HTMLCanvasElement } | null = null;
 
 // Draws the surface, the books and their shadows over the whole slide. box:
-// where the books may go. head, foot: where the text ends and starts (shadows
-// fade out toward it). False without WebGL.
-export function drawStillLife(ctx: CanvasRenderingContext2D, all: ShareBook[], o: { size: ShareSize; wear: Wear; mix: number; color: string; dark: boolean },
-  box: Box, head: number, foot: number, W: number, H: number): boolean {
+// where the books may go. False without WebGL.
+export function drawStillLife(ctx: CanvasRenderingContext2D, all: ShareBook[], o: { size: ShareSize; wear: Wear; mix: number; light: StillLifeLight; scene: number; color: string; dark: boolean },
+  box: Box, W: number, H: number): boolean {
   // Decorations sit this one out, as in Stack and Fan.
   const books = all.filter(b => !b.decor && b.img);
   if (!books.length) return false;
-  const key = JSON.stringify([o, box, head, foot, books.map(b => [b.title, b.author, b.pages])]);
+  const key = JSON.stringify([o, box, books.map(b => [b.title, b.author, b.pages])]);
   if (last && last.key === key && last.canvas.width && last.imgs.every((m, i) => m === books[i].img)) { ctx.drawImage(last.canvas, 0, 0); return true; }
   const sizes = books.map(sizeOf);
   const { cam, spots } = settle(arrangement(books, o.size, o.mix), sizes, box);
@@ -107,10 +107,15 @@ export function drawStillLife(ctx: CanvasRenderingContext2D, all: ShareBook[], o
   const scene = books.flatMap((b, i) => sheets(
     glFacesFor(b.img!, sizes[i].w * px, sizes[i].h * px, sizes[i].d * px, { title: b.title, author: b.author, synopsis: backTextOf(b), wear: o.wear }),
     sizes[i], spots[i]));
+  const feet = spots.flatMap((p, i) => {
+    if (p.pose === 'flat') return [];
+    const b = sizes[i], a = p.turn * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    return [p.x + s * b.d / 2, p.z + c * b.d / 2, c, s, b.w / 2, b.d / 2, p.pose === 'ajar' ? b.w * Math.sin(AJAR) : 0, 0];
+  });
   const canvas = last?.canvas ?? document.createElement('canvas');
   last = null;
   canvas.width = W; canvas.height = H;
-  if (!paintStillLife(canvas.getContext('2d')!, scene, cam, o.color, o.dark, head, foot, W, H)) return false;
+  if (!paintStillLife(canvas.getContext('2d')!, scene, feet, cam, LIGHTS[o.light], o.scene, o.color, o.dark, W, H)) return false;
   last = { key, imgs: books.map(b => b.img), canvas };
   ctx.drawImage(canvas, 0, 0);
   return true;

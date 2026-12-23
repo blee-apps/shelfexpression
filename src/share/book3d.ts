@@ -14,6 +14,16 @@ const SANS = '"Scoutie Sans Variable", "Helvetica Neue", Arial, sans-serif';
 // 0.05 mm a page, over a 13 cm wide cover. Default 300 pages.
 export const depthRatio = (pages?: number) => (0.2 + (pages && pages > 0 ? pages : 300) * 0.005) / 13;
 
+// A book in 3D is the shape of its own cover, so nothing is stretched or
+// cropped. tall: a paperback's height for it. A cover doesn't say how big its
+// book is: wider than a paperback, it's taken to be shorter too, as square and
+// landscape books usually are. Thickness goes by the pages, so d is measured on
+// no more than a paperback's width (wide).
+export function bookShape(ratio: number, tall: number) {
+  const h = tall * Math.min(1, Math.sqrt(0.75 / ratio)), w = h * ratio;
+  return { w, h, wide: Math.min(w, h * 0.68) };
+}
+
 type Faces = { wear?: FaceWear | null; spine: HTMLCanvasElement; back: HTMLCanvasElement; pages: HTMLCanvasElement; color: string; top?: HTMLCanvasElement; bottom?: HTMLCanvasElement };
 const faceCache = new WeakMap<HTMLImageElement, Map<string, Faces>>();
 
