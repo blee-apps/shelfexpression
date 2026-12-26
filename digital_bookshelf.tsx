@@ -385,7 +385,7 @@ const Barcode = ({ isbn }: { isbn: string }) => {
         {bits.split('').map((b, i) => b === '1'
           ? <rect key={i} x={i} y={0} width={1} height={guard(i) ? 34 : 29} fill="#111" /> : null)}
         <text x={47.5} y={41} textAnchor="middle" textLength={93} lengthAdjust="spacingAndGlyphs"
-          style={{ font: '500 7.5px "Scoutie Sans Variable", system-ui, sans-serif' }} fill="#111">{code}</text>
+          style={{ font: '500 7.5px "Google Sans Flex Variable", system-ui, sans-serif' }} fill="#111">{code}</text>
       </svg>
     </div>
   );
@@ -398,7 +398,7 @@ let measureCtx: CanvasRenderingContext2D | null = null;
 const textW = (text: string, size: number, weight: number) => {
   measureCtx ??= document.createElement('canvas').getContext('2d');
   if (!measureCtx) return text.length * size * 0.55;
-  measureCtx.font = `${weight} ${size}px "Scoutie Sans Variable", system-ui, sans-serif`;
+  measureCtx.font = `${weight} ${size}px "Google Sans Flex Variable", system-ui, sans-serif`;
   return measureCtx.measureText(text).width + text.length * size * 0.04;  // + letter-spacing
 };
 type SpineFit = { size: number; lines: string[]; author: boolean; clip: boolean };
@@ -439,7 +439,7 @@ const fitSpine = (title: string, author: string, depth: number, length: number):
 // small spaced capitals at the foot (in rules, after a thin rule). Shrinks
 // both to fit, then drops the author, then trims the title.
 const SPINE_SERIF = '"DM Serif Text", Georgia, serif';
-const SPINE_SANS = '"Scoutie Sans Variable", system-ui, sans-serif';
+const SPINE_SANS = '"Google Sans Flex Variable", system-ui, sans-serif';
 const textWf = (text: string, size: number, font: string, spacing: number) => {
   measureCtx ??= document.createElement('canvas').getContext('2d');
   if (!measureCtx) return text.length * size * 0.6;
@@ -505,7 +505,7 @@ const SpineText = ({ book, depth, ink }: { book: Book; depth: number; ink: strin
   const fit = length ? fitSpine(book.title || '', book.author || '', depth, length) : null;
   return (
     <span ref={ref} style={{ writingMode: 'vertical-rl', color: ink,
-      font: `600 ${fit?.size ?? 6}px/1.1 "Scoutie Sans Variable", system-ui, sans-serif`, letterSpacing: '0.04em', textAlign: 'center',
+      font: `600 ${fit?.size ?? 6}px/1.1 "Google Sans Flex Variable", system-ui, sans-serif`, letterSpacing: '0.04em', textAlign: 'center',
       maxHeight: `${length * 0.88}px`, visibility: fit ? 'visible' : 'hidden',
       display: 'block' }}>
       {fit?.lines.map((line, i) => (
@@ -1813,7 +1813,7 @@ export default function App() {
 
       <style>{`
         .font-serif { font-family: 'DM Serif Text', serif; }
-        .font-sans { font-family: 'Scoutie Sans Variable', sans-serif; }
+        .font-sans { font-family: 'Google Sans Flex Variable', sans-serif; }
 
         ${LIGHT_PROPERTIES}
 

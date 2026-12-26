@@ -6,9 +6,9 @@
 import { faceWearNow, drawEdgeWear, glossless, spineSource, type FaceWear, type Wear } from '../wear';
 import { layoutBlurb, drawBlurb } from '../blurb';
 import { spineStyle, type SpineStyle } from '../spineStyle';
+import { SANS } from './fonts';
 import { drawBookGL, bookBounds, forgetTexture, type GLBookFaces } from './book3dgl';
 
-const SANS = '"Scoutie Sans Variable", "Helvetica Neue", Arial, sans-serif';
 
 // Same thickness as the open book on the site: 0.2 cm of covers plus
 // 0.05 mm a page, over a 13 cm wide cover. Default 300 pages.
