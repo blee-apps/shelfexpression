@@ -67,13 +67,24 @@ export function drawStretched(ctx: CanvasRenderingContext2D, line: StretchLine, 
 
 const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 // Which letters go wide: one in each word of two or more, a round or open one
-// if there is one. The same words always give the same letters.
+// if there is one, and not the same letter as the last two words' where the
+// word has another. The same words always give the same letters.
 function heroes(words: string[]): boolean[][] {
+  const used: string[] = [];
   return words.map((word, wi) => {
     const all = [...word].map((c, i) => [c, i] as const).filter(([c]) => /[\p{L}\p{N}]/u.test(c));
     const round = all.filter(([c]) => 'OAECSGRUD0'.includes(base(c)));
     const from = round.length ? round : all;
-    const pick = all.length < 2 ? -1 : from[hash(word + wi) % from.length][1];
+    let pick = -1;
+    if (all.length >= 2) {
+      const seed = hash(word + wi);
+      // Unlike both of the last two, failing that unlike the last one.
+      const fresh = [2, 1, 0].map(n => from.filter(([c]) => !used.slice(used.length - n).includes(base(c)))).find(f => f.length)!;
+      const usual = from[seed % from.length];
+      const [c, i] = fresh.includes(usual) ? usual : fresh[seed % fresh.length];
+      used.push(base(c));
+      pick = i;
+    }
     return [...word].map((_, i) => i === pick);
   });
 }
