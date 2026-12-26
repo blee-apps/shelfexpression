@@ -141,7 +141,7 @@ scripts/measure-covers.ts Measures saved covers at build time
 vite.config.ts            Local-only helpers for the editor (saving covers and books)
 ```
 
-Fonts (DM Serif Text and Manrope) are self-hosted, so no requests go to Google.
+Fonts (DM Serif Text, Google Sans Flex, Newsreader and Barlow Condensed) are self-hosted, so no requests go to Google.
 
 ## Full site or exported zip?
 

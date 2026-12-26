@@ -1,7 +1,7 @@
 {
   "name": "bookshelf",
   "private": true,
-  "version": "4.18.0",
+  "version": "4.19.0",
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
@@ -12,7 +12,9 @@
     "prebuild": "npm run measure-covers"
   },
   "dependencies": {
-    "@fontsource-variable/scoutie-sans": "^5.3.3",
+    "@fontsource-variable/google-sans-flex": "^5.3.5",
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/dm-serif-text": "^5.3.0",
     "fflate": "^0.8.3",
     "lucide-react": "^0.344.0",

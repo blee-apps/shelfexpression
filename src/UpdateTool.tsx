@@ -1213,7 +1213,7 @@ export default function UpdateTool({ onClose, books, onForgetKey, guest = false 
     <div className="ui-scope" style={{
       position: 'fixed', inset: 0, zIndex: 9999,
       background: 'var(--ui-page)', color: 'var(--ui-text)',
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "Scoutie Sans Variable", sans-serif',
+      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "Google Sans Flex Variable", sans-serif',
       display: 'flex', flexDirection: 'column', overflow: 'hidden',
     }}>
       {/* HEADER (Share Studio replaces it with its own) */}

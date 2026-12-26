@@ -9,6 +9,7 @@ import { wornCover, isWear, WEAR_OPTIONS, type Wear } from '../wear';
 import { decorDefOf } from '../decor';
 import { renderFeatureBase, featureRects, renderStackBase, drawStackAt, stackView, type StackSpot } from './render';
 import { drawBook3D, TWIRL, bookArea } from './book3d';
+import { FONTS, FONT_CHOICES, SANS, isFont, loadChosen, missingFonts, type FontChoice } from './fonts';
 import { renderShare, morphShare, coverColor, setSharePhoto, hasSharePhoto, panPhoto, SIZES, DEFAULT_OPTIONS, ShareOptions, ShareBook, ShareLayout, ShareBg, ShareSize } from './render';
 import AddForShare, { isTemp } from './AddForShare';
 import QuoteScan from './QuoteScan';
@@ -76,6 +77,10 @@ const loadOptions = (): ShareOptions => {
     delete (o as any).synopsis;
     if (!['off', 'titles', 'ratings'].includes(o.shelfCard)) o.shelfCard = 'off';
     if (!['mark', 'dropcap', 'pull'].includes(o.quoteStyle)) o.quoteStyle = 'mark';
+    // Google Sans took over from Scoutie, saved as 'sans'.
+    for (const k of ['headingFont', 'synopsisFont', 'quoteFont', 'stackTitleFont', 'stackAuthorFont'] as const) if ((o[k] as string) === 'sans') o[k] = 'google';
+    for (const k of ['headingFont', 'synopsisFont', 'quoteFont', 'stackTitleFont', 'stackAuthorFont'] as const) if (!isFont(o[k])) o[k] = DEFAULT_OPTIONS[k];
+    if (typeof o.stretchOn !== 'boolean') o.stretchOn = false;
     if (typeof o.featureTitles !== 'boolean') o.featureTitles = true;
     if (o.stackPose !== 'pile' && o.stackPose !== 'held') o.stackPose = 'held';
     if (o.fanPose !== 'hand' && o.fanPose !== 'center') o.fanPose = 'hand';
@@ -200,13 +205,27 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
       return next;
     });
 
-  // Fonts used on the image.
+  // The image's fonts: Google Sans always, DM Serif, and any chosen, loaded for
+  // the letters on the image as they're picked or typed. Saving waits for them.
+  const [fontTick, setFontTick] = useState(0);
+  const [fontsSettled, setFontsSettled] = useState('');
+  const fontText = [opts.heading, footer, ...order.flatMap(b => [b.title, b.author, b.synopsis ?? '', quotes[b.id] ?? ''])].join(' ');
+  const fontKey = [opts.headingFont, opts.stretchOn, opts.synopsisFont, opts.quoteFont, opts.stackTitleFont, opts.stackAuthorFont, fontText].join('|');
+  const fontsPending = fontsSettled !== fontKey && missingFonts(opts, fontText);
   useEffect(() => {
     Promise.race([
-      Promise.all(['72px "DM Serif Text"', 'italic 72px "DM Serif Text"', '400 30px "Scoutie Sans Variable"', '500 30px "Scoutie Sans Variable"', '600 30px "Scoutie Sans Variable"', '600 60px "Scoutie Sans Variable"', 'italic 400 30px "Scoutie Sans Variable"'].map(f => document.fonts.load(f))),
+      Promise.all([document.fonts.load('72px "DM Serif Text"'), document.fonts.load('italic 72px "DM Serif Text"'), loadChosen(opts, fontText)]),
       new Promise(r => setTimeout(r, 2500)),
     ]).finally(() => setFontsReady(true));
   }, []);
+  useEffect(() => {
+    if (!fontsReady) return;
+    loadChosen(opts, fontText).then(fetched => {
+      if (fetched) { lastDrawn.current = null; setFontTick(n => n + 1); }
+      // Done waiting even if a font failed to load, so you can still save.
+      setFontsSettled(fontKey);
+    });
+  }, [fontsReady, fontKey]);
 
   // Cover images, loaded as items join the set.
   const requested = useRef(new Set<string>());
@@ -500,6 +519,13 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   };
   const onCanvasCancel = () => { if (drag.current) return onPhotoUp(); onPoseUp(); onSwipeCancel(); };
 
+  const stackFonts = (
+    <>
+      <FontTiles label="Title" value={opts.stackTitleFont} onChange={v => set('stackTitleFont', v)} heading caption />
+      <FontTiles label="Author" value={opts.stackAuthorFont} onChange={v => set('stackAuthorFont', v)} caption />
+    </>
+  );
+
   // Zoom, blur and brightness for your photo, wherever it's the background.
   const photoControls = (
     <div style={{ marginTop: 12 }}>
@@ -570,11 +596,11 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     blobRef.current = null;
     stopMorph.current = morphShare(canvas, prev!.books, prev!.opts, shareBooks, next, tint, 480, () => { stopMorph.current = null; saveBlob(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy, fontsReady, order, opts, footer, imgs, worn, tintImg, current, carouselOn, carousel, poses, videoOn, quotes]);
+  }, [busy, fontsReady, fontTick, order, opts, footer, imgs, worn, tintImg, current, carouselOn, carousel, poses, videoOn, quotes]);
   useEffect(() => () => stopMorph.current?.(), []);
 
   // A made video goes stale when anything on the slide changes.
-  useEffect(() => { setVideoFiles(null); }, [videoOn, order, opts, footer, imgs, worn, tintImg, poses, carousel, quotes]);
+  useEffect(() => { setVideoFiles(null); }, [fontTick, videoOn, order, opts, footer, imgs, worn, tintImg, poses, carousel, quotes]);
   // The preview plays the twirl while Video is on: the slide is drawn once
   // without its book, then each frame draws only the turning book over it.
   useEffect(() => {
@@ -620,7 +646,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
     stopTwirl.current = stop;
     return () => { stop(); if (stopTwirl.current === stop) stopTwirl.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videoOn, making, busy, fontsReady, order, opts, footer, imgs, worn, tintImg, poses, current, carouselOn, carousel, quotes]);
+  }, [videoOn, making, busy, fontsReady, fontTick, order, opts, footer, imgs, worn, tintImg, poses, current, carouselOn, carousel, quotes]);
 
   // Makes the MP4 on this device. Sharing needs a fresh tap (the share sheet
   // won't open long after one), so the button then becomes Share video.
@@ -864,7 +890,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
   return (
     <div className="share-studio" style={{
       position: 'fixed', inset: 0, zIndex: 10001, background: 'var(--ui-bg)', display: 'flex', flexDirection: 'column',
-      fontFamily: '"Scoutie Sans Variable", system-ui, sans-serif', color: 'var(--ui-text)',
+      fontFamily: SANS, color: 'var(--ui-text)',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', paddingTop: 'max(10px, env(safe-area-inset-top))', background: 'var(--ui-surface)', borderBottom: '1px solid var(--ui-border)' }}>
         <button onClick={close} style={btn(true)} aria-label="Back to picking books"><ChevronLeft size={16} /></button>
@@ -873,15 +899,15 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
         <div style={{ flex: 1 }} />
         {canShareFiles && !carouselOn && !videoOn && <button onClick={download} style={btn(true)} title="Download"><Download size={15} /></button>}
         {videoOn && (
-          <button onClick={videoFiles ? shareVideo : makeVideo} style={{ ...btn(false), ...(busy || videoProgress !== null ? { opacity: 0.6 } : {}) }} disabled={busy}>
+          <button onClick={videoFiles ? shareVideo : makeVideo} style={{ ...btn(false), ...(busy || fontsPending || videoProgress !== null ? { opacity: 0.6 } : {}) }} disabled={busy || fontsPending}>
             {videoProgress !== null ? (videoStep && videoStep[1] > 1 ? `Making video ${videoStep[0]} of ${videoStep[1]}` : `Making video ${Math.round(videoProgress * 100)}%`)
               : videoFiles ? (canShareFiles ? <><Share2 size={14} /> {carouselOn ? `Share ${videoFiles.length} slides` : 'Share video'}</> : <><Download size={14} /> {carouselOn ? `Save ${videoFiles.length} slides` : 'Save video'}</>)
               : carouselOn ? 'Make videos' : 'Make video'}
           </button>
         )}
-        {canShareFiles && carouselOn && !videoOn && <button onClick={openOutputs} style={{ ...btn(true), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length} title="Save" aria-label="Save images"><Download size={15} /></button>}
+        {canShareFiles && carouselOn && !videoOn && <button onClick={openOutputs} style={{ ...btn(true), ...(busy || exporting || fontsPending || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || fontsPending || !order.length} title="Save" aria-label="Save images"><Download size={15} /></button>}
         {canShareFiles && carouselOn && videoOn && videoFiles && <button onClick={() => setOutputs(videoFiles.map(file => ({ file, url: URL.createObjectURL(file) })))} style={btn(true)} title="Save" aria-label="Save slides"><Download size={15} /></button>}
-        {!videoOn && <button onClick={carouselOn ? (canShareFiles ? shareAllImages : openOutputs) : canShareFiles ? share : download} style={{ ...btn(false), ...(busy || exporting || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || !order.length}>
+        {!videoOn && <button onClick={carouselOn ? (canShareFiles ? shareAllImages : openOutputs) : canShareFiles ? share : download} style={{ ...btn(false), ...(busy || exporting || fontsPending || !order.length ? { opacity: 0.5 } : {}) }} disabled={busy || exporting || fontsPending || !order.length}>
           {carouselOn
             ? (canShareFiles ? <><Share2 size={14} /> Share {slideCount} images</> : <><Download size={14} /> Save {slideCount} images</>)
             : canShareFiles ? <><Share2 size={14} /> Share</> : <><Download size={14} /> Download</>}
@@ -998,6 +1024,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                 <Segmented value={opts.stackPose} onChange={v => setMany({ stackPose: v as StackPose, stackTurn: 0, stackTilt: 0, stackZoom: 1 })}
                   items={[{ value: 'held', label: 'Held' }, { value: 'pile', label: 'Pile' }]} />
                 <Toggle label="List titles and authors" checked={opts.stackTitles} onChange={v => set('stackTitles', v)} />
+                {opts.stackTitles && stackFonts}
               </div>
             )}
             {layout === 'stillLife' && (
@@ -1029,6 +1056,7 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
                 <Segmented value={opts.fanPose} onChange={v => setMany({ fanPose: v as FanPose, stackTurn: 0, stackTilt: 0, stackZoom: 1 })}
                   items={[{ value: 'hand', label: 'Hand' }, { value: 'center', label: 'Center' }]} />
                 <Toggle label="List titles and authors" checked={opts.stackTitles} onChange={v => set('stackTitles', v)} />
+                {opts.stackTitles && stackFonts}
               </div>
             )}
             {(single || featureSet) && (
@@ -1046,10 +1074,8 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
           <Section label="Heading" hint={featureSet ? 'Optional, on the first image' : 'Optional'}>
             <input value={opts.heading} onChange={e => setOpts(o => ({ ...o, heading: e.target.value }))}
               placeholder="e.g. My favorite books of 2026" style={input} />
-            <div style={{ marginTop: 10 }}>
-              <Segmented value={opts.headingFont} onChange={v => set('headingFont', v as 'serif' | 'sans')}
-                items={[{ value: 'serif', label: 'Serif' }, { value: 'sans', label: 'Sans' }]} />
-            </div>
+            <FontTiles label="Heading font" value={opts.headingFont} onChange={v => set('headingFont', v)} heading />
+            {opts.headingFont === 'google' && <Toggle label="Stretch" checked={opts.stretchOn} onChange={v => set('stretchOn', v)} />}
           </Section>
 
           {layout === 'feature' && (
@@ -1135,8 +1161,10 @@ export default function ShareStudio({ books, loadCover, footer, onFooterChange, 
               <Segmented value={opts.featured}
                 onChange={v => { set('featured', v as FeaturedText); if (v === 'quote' && carouselOn && !featureSet && current === 0) setSlide(1); }}
                 items={[{ value: 'off', label: 'Off' }, { value: 'synopsis', label: 'Synopsis' }, { value: 'quote', label: 'Quote' }]} />
+              {opts.featured === 'synopsis' && <FontTiles label="Synopsis font" value={opts.synopsisFont} onChange={v => set('synopsisFont', v)} />}
               {opts.featured === 'quote' && (
                 <>
+                  <FontTiles label="Quote font" value={opts.quoteFont} onChange={v => set('quoteFont', v)} />
                   <div style={{ marginTop: 10 }}>
                     <Segmented value={opts.quoteStyle} onChange={v => set('quoteStyle', v as QuoteStyle)}
                       items={[{ value: 'mark', label: 'Quote mark' }, { value: 'dropcap', label: 'Drop cap' }, { value: 'pull', label: 'Pull quote' }]} />
@@ -1345,6 +1373,24 @@ function PhotoSwatch({ on, size, onPick, onFile }: { on: boolean; size: number; 
         onChange={e => { onFile(e.target.files?.[0]); e.target.value = ''; }}
         style={{ position: 'absolute', top: 0, left: 0, width: size, height: size, opacity: 0, cursor: 'pointer', border: 'none', padding: 0, display: have && !on ? 'none' : 'block' }} />
     </label>
+  );
+}
+
+// The four fonts, each shown in itself. heading: at its heading weight.
+function FontTiles({ label, value, onChange, heading, caption }: { label: string; value: FontChoice; onChange: (v: FontChoice) => void; heading?: boolean; caption?: boolean }) {
+  return (
+    <div role="group" aria-label={label} style={{ marginTop: 10 }}>
+      {caption && <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ui-text2)', margin: '4px 0 6px' }}>{label}</div>}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
+        {FONT_CHOICES.map(f => (
+          <button key={f} onClick={() => onChange(f)} aria-label={FONTS[f].label} aria-pressed={value === f} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit', textAlign: 'center', minWidth: 0 }}>
+            <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 52, borderRadius: 10, background: 'var(--ui-fill)', color: 'var(--ui-text)',
+              outline: value === f ? '2px solid var(--ui-text)' : 'none', outlineOffset: 2, fontFamily: FONTS[f].family, fontWeight: heading ? FONTS[f].head.weight : 400, fontSize: 24 }}>Ag</span>
+            <span style={{ display: 'block', fontSize: 11, marginTop: 6, whiteSpace: 'nowrap', color: value === f ? 'var(--ui-text)' : 'var(--ui-muted)' }}>{FONTS[f].label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

@@ -8,6 +8,8 @@ import { mul, drawStackGL, stackBounds, viewMatrix, type StackItem } from './boo
 
 import type { Wear } from '../wear';
 import { noWidow } from '../noWidow';
+import { FONTS, SANS, type FontChoice } from './fonts';
+import { canStretch, capHeight, stretch, drawStretched, type Stretched } from './stretch';
 import { drawStillLife } from './stillLife';
 import { LIGHTS, type StillLifeLight } from './stillLifeLights';
 import { fillPhoto, panFill } from '../photoFill';
@@ -56,7 +58,12 @@ export interface ShareOptions {
   ratings: boolean;           // star ratings, under the titles (grid and feature)
   pattern: boolean;           // feature layout: contour lines traced from the cover
   heading: string;
-  headingFont: 'serif' | 'sans';  // heading and feature titles
+  headingFont: FontChoice;    // heading and feature titles
+  stretchOn: boolean;         // headings and feature titles in Google Sans: capitals, some letters wide
+  synopsisFont: FontChoice;
+  quoteFont: FontChoice;
+  stackTitleFont: FontChoice; // the list under a stack or fan
+  stackAuthorFont: FontChoice;
   photoBlur: number;          // 0 to 100, for bg 'photo' (grid and feature)
   photoLight: number;         // -100 (darker) to 100 (lighter)
   photoKey: number;           // changes when a new photo is picked
@@ -96,18 +103,18 @@ export const SIZES: Record<ShareSize, { w: number; h: number; label: string; hin
 
 export const DEFAULT_OPTIONS: ShareOptions = {
   size: 'story', layout: 'grid', bg: 'paper', custom: '#3d4a5c', wear: 'new', align: 'center',
-  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', fanPose: 'hand', stackTitles: true, stillLifeMix: 0, stillLifeLight: 'lamp', stillLifeScene: 0, stillLifeNeon: 0, titles: false, shelfCard: 'off', ratings: true, pattern: true, heading: '', headingFont: 'serif', largeText: false,
+  featured: 'off', quoteStyle: 'mark', featureTitles: true, stackPose: 'held', fanPose: 'hand', stackTitles: true, stillLifeMix: 0, stillLifeLight: 'lamp', stillLifeScene: 0, stillLifeNeon: 0, titles: false, shelfCard: 'off', ratings: true, pattern: true, heading: '', headingFont: 'serif', stretchOn: false, synopsisFont: 'google', quoteFont: 'serif', stackTitleFont: 'serif', stackAuthorFont: 'google', largeText: false,
   photoBlur: 40, photoLight: -20, photoKey: 0, photoX: 0.5, photoY: 0.5, photoZoom: 100, footerOn: true, footer: '',
 };
 
-const SERIF = '"DM Serif Text", Georgia, serif';
-const SANS = '"Scoutie Sans Variable", "Helvetica Neue", Arial, sans-serif';
 
 type Palette = { bg: string; text: string; sub: string; shadow: number; dark: boolean; photo?: HTMLCanvasElement; lumAt?: (x: number, y: number, w: number, h: number) => number };
 
-// The heading font: DM Serif, or Scoutie Sans semibold.
-const display = (o: ShareOptions) => o.headingFont === 'sans'
-  ? { family: SANS, weight: 600, scale: 0.9 } : { family: SERIF, weight: 400, scale: 1 };
+// The heading and title font.
+const display = (o: ShareOptions) => ({ family: FONTS[o.headingFont].family, ...FONTS[o.headingFont].head });
+const stretches = (o: ShareOptions, text: string) => o.headingFont === 'google' && o.stretchOn && canStretch(text);
+// Stretched capitals stand a little taller than the same size set as usual.
+const STRETCH_CAP = 1.1;
 
 // --- Your own photo as the background (Grid and Feature) --------------------------
 // Kept in memory only, never saved or published.
@@ -323,8 +330,10 @@ function clampText(ctx: CanvasRenderingContext2D, text: string, maxW: number, ma
   return noWidow(lines, (_i, t) => ctx.measureText(t).width <= maxW);
 }
 
+// Google Sans's bold runs about 4% wider than Scoutie's did, at much the same
+// cap height, so it's set that much smaller: captions break where they used to.
 const setFont = (ctx: CanvasRenderingContext2D, size: number, family: string, weight = 400) => {
-  ctx.font = `${weight} ${size}px ${family}`;
+  ctx.font = `${weight} ${family === SANS && weight >= 600 ? size * 0.96 : size}px ${family}`;
 };
 
 // --- Drawing helpers --------------------------------------------------------
@@ -650,19 +659,24 @@ export function renderShare(canvas: HTMLCanvasElement, books: ShareBook[], o: Sh
     const df = display(o);
     const size = Math.round((story ? 66 : 58) * df.scale);
     setFont(ctx, size, df.family, df.weight);
-    if (df.family === SANS && 'letterSpacing' in ctx) (ctx as any).letterSpacing = '-0.5px';
+    if (o.headingFont === 'google' && 'letterSpacing' in ctx) (ctx as any).letterSpacing = '-0.5px';
     ctx.fillStyle = p.text;
     ctx.textAlign = featureLeft ? 'left' : 'center';
-    const lines = clampLines(ctx, heading, W - pad * 2, 2);
+    let lines = clampLines(ctx, heading, W - pad * 2, 2);
+    const wide = stretches(o, heading) ? stretch(lines, capHeight(size) * STRETCH_CAP, W - pad * 2) : null;
+    const lineH = size * 1.12 * (wide ? STRETCH_CAP : 1);
+    if (wide) lines = wide.lines.map(l => l.chars.join(''));
     lines.forEach((line, i) => {
-      const lw = ctx.measureText(line).width, x = featureLeft ? pad : W / 2, y = top + i * size * 1.12;
-      ink(ctx, p, 'text', featureLeft ? x : x - lw / 2, y, lw, size);
-      ctx.fillText(line, x, y + size * 0.82);
+      const lw = wide ? wide.lines[i].width : ctx.measureText(line).width;
+      const x = featureLeft ? pad : W / 2, y = top + i * lineH, x0 = featureLeft ? x : x - lw / 2;
+      ink(ctx, p, 'text', x0, y, lw, size);
+      if (wide) drawStretched(ctx, wide.lines[i], wide.size, x0, y + wide.size);
+      else ctx.fillText(line, x, y + size * 0.82);
     });
     if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '0px';
     noInk(ctx);
-    headEnd = top + lines.length * size * 1.12;
-    top += lines.length * size * 1.12 + (story ? 70 : 48);
+    headEnd = top + lines.length * lineH;
+    top += lines.length * lineH + (story ? 70 : 48);
   }
 
   // Footer at the bottom.
@@ -965,15 +979,16 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
   // already fit don't change.
   const authorLines = (b: ShareBook, w: number) => {
     setFont(ctx, lab.a, SANS, 400);
-    const cut = clampLines(ctx, b.author, w, 2);
+    const cut = capLines(ctx, b.author, w, 2, gap * reach);
     // Even the two lines out, but keep initials together (J. R. R. / Tolkien).
-    const lines = cut.length > 1 && /\.$/.test(cut[0]) ? cut : noWidow(cut, (_i, s) => ctx.measureText(s).width <= w);
+    // Initials stay together, and a hyphenated word stays where it was broken.
+    const lines = cut.length > 1 && /[-.]$/.test(cut[0]) ? cut : noWidow(cut, (_i, s) => ctx.measureText(s).width <= w);
     return lines.length ? lines.map(l => ellipsize(ctx, l, w)) : [''];
   };
   const titleLines = (b: ShareBook, w: number) => {
     const max = authorLines(b, w).length > 1 ? 2 : 3;
     setFont(ctx, lab.t, SANS, 600);
-    return clampLines(ctx, b.title, w, max);
+    return capLines(ctx, b.title, w, max, gap * reach);
   };
   const base = extra;
   let room = base;
@@ -1001,10 +1016,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
     // doesn't push the others' authors down.
     setFont(ctx, lab.t, SANS, 600);
     const lw = (it: (typeof items)[number]) => Math.min(labelW(it.w, it.slotW), box.x + box.w - it.x);
-    // Where long captions have narrowed the covers, a one-word title too wide
-    // for its cover is cut rather than left to run into the next book.
-    const fit = (lines: string[], w: number) => room > base ? lines.map(l => ctx.measureText(l).width > w + gap * 0.4 ? ellipsize(ctx, l, w) : l) : lines;
-    const titles = items.map(it => it.b.decor || !titled ? [] : fit(titleLines(it.b, lw(it)), lw(it)));
+    const titles = items.map(it => it.b.decor || !titled ? [] : titleLines(it.b, lw(it)));
     items.forEach((it, n) => {
       const b = it.b;
       if (b.decor) { drawDecor(ctx, b, it.x, it.y, it.w, it.h, p, false); return; }
@@ -1044,10 +1056,18 @@ function drawGrid(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOpt
 }
 
 // Large text: titles and authors bigger and set in full, wrapping to as many
-// lines as they need; the covers shrink to make room. Only if the covers
-// would get too small does the text step down, never below the usual sizes.
+// lines as they need; the covers shrink to make room. The text steps down, one
+// size for the whole grid, until every word fits its column and the covers
+// aren't too small, but never below LARGE_FLOOR; there, a word that still
+// doesn't fit is hyphenated. So is a very long word at any size, rather than
+// shrink the whole grid for it. If no size leaves the covers big enough, it's
+// set as a regular grid.
+const LARGE_FLOOR = 22, LONG_WORD = 14;
 function wrapAll(ctx: CanvasRenderingContext2D, text: string, w: number) {
-  return text ? noWidow(wrap(ctx, text, w), (_i, s) => ctx.measureText(s).width <= w) : [];
+  if (!text) return [];
+  // Words that have to be hyphenated are left where the breaks put them.
+  if (text.split(/\s+/).some(x => ctx.measureText(x).width > w)) return cardLines(ctx, text, w, 99);
+  return noWidow(wrap(ctx, text, w), (_i, s) => ctx.measureText(s).width <= w);
 }
 function drawGridLarge(ctx: CanvasRenderingContext2D, books: ShareBook[], o: ShareOptions, p: Palette, box: Box) {
   const gap = books.length > 6 ? 22 : 30, rowGap = gap + 10;
@@ -1057,18 +1077,23 @@ function drawGridLarge(ctx: CanvasRenderingContext2D, books: ShareBook[], o: Sha
   const floor = box.h * (books.length > 6 ? 0.1 : 0.16);
   // Each book's label as set at a slot width: its lines and height.
   const label = (b: ShareBook, sw: number, t: number, a: number, s: number) => {
-    if (b.decor) return { tl: [] as string[], al: [] as string[], h: 0 };
+    if (b.decor) return { tl: [] as string[], al: [] as string[], h: 0, fits: true };
+    const floorSize = t <= LARGE_FLOOR;
     const cw = Math.min(sw, (sw / BOOK_ASPECT) * imgRatio(b)), w = labelW(cw, sw);
     setFont(ctx, t, SANS, 600); const tl = titled ? wrapAll(ctx, b.title, w) : [];
     setFont(ctx, a, SANS, 400); const al = titled ? wrapAll(ctx, b.author, w) : [];
+    // A word wider than its label would run into the next book.
+    let fits = true;
+    const check = (text: string) => { if (!floorSize && text.split(/\s+/).some(x => x.length <= LONG_WORD && ctx.measureText(x).width > w)) fits = false; };
+    if (titled) { setFont(ctx, t, SANS, 600); check(b.title); setFont(ctx, a, SANS, 400); check(b.author); }
     const h = 22 + (titled ? Math.max(1, tl.length) * t * 1.12 + t * 0.13 + (al.length ? 6 + al.length * a * 1.2 : 0) : 0) + (stars && b.rating ? s * 1.5 : 0) + 6;
-    return { tl, al, h };
+    return { tl, al, h, fits };
   };
   type Pick = { rows: SlotRow[]; sw: number; t: number; a: number; s: number; rowH: number[] };
   const maxCols = drawGrid(ctx, books, { ...o, largeText: false }, p, { ...box, x: box.x + 16, w: box.w - 32 }, true);
   let pick: Pick | null = null;
-  for (const t of [40, 38, 36, 34, 32, 30]) {
-    const a = Math.max(28, Math.round(t * 0.85)), s = Math.max(26, Math.round(t * 0.78));
+  for (const t of [40, 38, 36, 34, 32, 30, 28, 26, 24, LARGE_FLOOR]) {
+    const a = t < 30 ? Math.round(t * 0.85) : Math.max(28, Math.round(t * 0.85)), s = t < 30 ? Math.round(t * 0.78) : Math.max(26, Math.round(t * 0.78));
     // Each column count at the widest slots whose covers and labels fit (a
     // row's labels are as tall as its tallest); the biggest covers win.
     let best: Pick | null = null;
@@ -1079,14 +1104,15 @@ function drawGridLarge(ctx: CanvasRenderingContext2D, books: ShareBook[], o: Sha
       if (Math.max(...rows.map(r => r.cols)) < cols) break;
       const maxW = Math.min((box.w - gap * (cols - 1)) / cols, box.h * 0.62 * BOOK_ASPECT);
       for (let sw = Math.floor(maxW); sw > 20; sw -= 4) {
-        const rowH = rows.map(r => Math.max(...r.items.map(it => label(books[it.k], sw, t, a, s).h)));
+        const labs = rows.map(r => r.items.map(it => label(books[it.k], sw, t, a, s)));
+        // Narrower slots only fit fewer words, so there's no use going on.
+        if (labs.some(r => r.some(l => !l.fits))) break;
+        const rowH = labs.map(r => Math.max(...r.map(l => l.h)));
         const total = rows.length * (sw / BOOK_ASPECT) + rowH.reduce((x, y) => x + y, 0) + (rows.length - 1) * rowGap;
         if (total <= box.h) { if (!best || sw > best.sw * 1.02) best = { rows, sw, t, a, s, rowH }; break; }
       }
     }
-    if (!best) continue;
-    pick = best;
-    if (best.sw / BOOK_ASPECT >= floor) break;
+    if (best && best.sw / BOOK_ASPECT >= floor) { pick = best; break; }
   }
   if (!pick) { drawGrid(ctx, books, { ...o, largeText: false }, p, box); return; }
   const { rows, sw, t, a, s, rowH } = pick;
@@ -1121,6 +1147,11 @@ function drawGridLarge(ctx: CanvasRenderingContext2D, books: ShareBook[], o: Sha
   });
 }
 
+// A caption as `clampLines` sets it, unless a word is too wide to stand whole.
+function capLines(ctx: CanvasRenderingContext2D, text: string, w: number, max: number, over = 0) {
+  return text.split(/\s+/).some(x => ctx.measureText(x).width > w + over) ? cardLines(ctx, text, w, max, over) : clampLines(ctx, text, w, max);
+}
+
 // Two columns, two rows at most, each cover at the outer edge of its half
 // with its title, author and stars beside it. Three books leave the last
 // spot empty rather than centering the third, so the grid stays even.
@@ -1148,8 +1179,8 @@ function drawGridSide(ctx: CanvasRenderingContext2D, books: ShareBook[], o: Shar
     const fits = books.every(b => {
       if (b.decor) return true;
       const c = S.coverAt(b), tw = cellW - c.w - gutter;
-      setFont(ctx, S.t, SANS, 600); const tl = wrap(ctx, b.title, tw).length;
-      setFont(ctx, S.a, SANS, 400); const al = b.author ? wrap(ctx, b.author, tw).length : 0;
+      setFont(ctx, S.t, SANS, 600); const tl = capLines(ctx, b.title, tw, 99).length;
+      setFont(ctx, S.a, SANS, 400); const al = b.author ? capLines(ctx, b.author, tw, 99).length : 0;
       return tl * S.lineH + (al ? 8 + al * S.a * 1.2 : 0) + (stars && b.rating ? 14 + S.s : 0) <= rowH;
     });
     if (fits) break;
@@ -1175,9 +1206,9 @@ function drawGridSide(ctx: CanvasRenderingContext2D, books: ShareBook[], o: Shar
     drawCover(ctx, b.img, x, y, c.w, c.h, p);
     const tx = x + c.w + gutter, tw = box.x + col * (cellW + colGap) + cellW - tx;
     setFont(ctx, t, SANS, 600);
-    const title = large ? wrapAll(ctx, b.title, tw) : clampLines(ctx, b.title, tw, 4);
+    const title = large ? wrapAll(ctx, b.title, tw) : capLines(ctx, b.title, tw, 4);
     setFont(ctx, a, SANS, 400);
-    const author = !b.author ? [] : large ? wrapAll(ctx, b.author, tw) : clampLines(ctx, b.author, tw, 3);
+    const author = !b.author ? [] : large ? wrapAll(ctx, b.author, tw) : capLines(ctx, b.author, tw, 3);
     const rated = stars && b.rating ? b.rating : 0;
     const textH = title.length * lineH + (author.length ? 8 + author.length * a * 1.2 : 0) + (rated ? 14 + s : 0);
     // Centered on the cover by its ink: from the top of the title's capitals
@@ -1353,25 +1384,33 @@ function paintStarTags(ctx: CanvasRenderingContext2D, list: Tag[], dark: boolean
     drawStars(ctx, t.b.rating!, t.x + (t.w - starsWidth(size)) / 2, t.y + pad, size);
   }
 }
-// Card text: a word too wide for the card on its own is hyphenated, and past
+// Caption and card text: a word too wide on its own is hyphenated, and past
 // `max` lines the text ends with an ellipsis.
 const TITLE_LINES = 3, AUTHOR_LINES = 2;
-// Where to break a word, at or before `fit` letters. The canvas can't
-// hyphenate, so this takes the nearest likely syllable break (between two
-// consonants, or before a consonant and vowel), else just what fits.
+// Where to break a word, at or before `fit` letters, leaving at least three on
+// each side. A hyphen already in the word comes first. The canvas can't
+// hyphenate, so otherwise this takes the nearest likely syllable break (between
+// two consonants, or before a consonant and vowel), else just what fits.
+// Accents are ignored in telling vowels from consonants.
 function breakAt(word: string, fit: number) {
-  const vowel = (c = '') => /[aeiouy\u00e0-\u00ff]/i.test(c) && !/[\u00e7\u00f1\u00f0\u00fe\u00df\u00d7\u00f7]/i.test(c);
-  for (let i = fit; i >= Math.max(3, fit - 4); i--) {
-    if (word.length - i < 3) continue;
+  const vowel = (c = '') => /[aeiouy\u00f8\u00e6\u0153\u0131\u0430\u0435\u0438\u043e\u0443\u044b\u044d\u044e\u044f\u0456\u0454\u03b1\u03b5\u03b7\u03b9\u03bf\u03c5\u03c9]/i.test(c.normalize('NFD').charAt(0));
+  const last = Math.min(fit, word.length - 3);
+  const dash = Math.max(...['-', '\u2010', '\u2013', '\u2014', '/'].map(d => word.lastIndexOf(d, fit - 1)));
+  if (dash >= 2 && word.length - dash > 3) return dash + 1;
+  for (let i = last; i >= Math.max(3, last - 6); i--) {
     const a = word[i - 1], b = word[i];
-    if (word[i - 1] === '-') return i;
+    // Never start a line with the hyphen or slash that was in the word.
+    if (/[-\u2010\u2013\u2014\/]/.test(b)) continue;
     if (/(th|ch|sh|ph|ck|gh|wh|qu)/i.test(a + b)) continue;
     if ((!vowel(a) && !vowel(b) && vowel(word[i - 2])) || (vowel(a) && !vowel(b) && vowel(word[i + 1]))) return i;
   }
-  return fit;
+  const n = last >= 3 ? last : fit;
+  return n > 1 && /[-\u2010\u2013\u2014\/]/.test(word[n] ?? '') ? n - 1 : n;
 }
-function cardLines(ctx: CanvasRenderingContext2D, text: string, maxW: number, max: number): string[] {
+// `over` is how far a word may run past the width before it's broken.
+function cardLines(ctx: CanvasRenderingContext2D, text: string, maxW: number, max: number, over = 0): string[] {
   const fits = (t: string) => ctx.measureText(t).width <= maxW;
+  const whole = (t: string) => ctx.measureText(t).width <= maxW + over;
   // `cut`: this line stops partway through a word; `added`: with our hyphen.
   const lines: { text: string; cut: boolean; added: boolean }[] = [];
   let line = '';
@@ -1381,13 +1420,13 @@ function cardLines(ctx: CanvasRenderingContext2D, text: string, maxW: number, ma
     // Only Latin, Greek and Cyrillic take a hyphen; other scripts just break.
     const hyphen = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u.test(word) ? '-' : '';
     let parts = graphemes(word);
-    while (!fits(word) && parts.length > 1) {
+    while (!whole(word) && parts.length > 1) {
       let n = parts.length - 1;
       while (n > 1 && !fits(parts.slice(0, n).join('') + hyphen)) n--;
       // The syllable guess counts letters, so only where each is one unit.
       if (hyphen && parts.length === word.length) n = breakAt(word, n);
       const head = parts.slice(0, n).join('');
-      const added = !!hyphen && !head.endsWith('-');
+      const added = !!hyphen && !/[-\u2010\u2013\u2014\/]$/.test(head);
       lines.push({ text: added ? head + '-' : head, cut: true, added });
       parts = parts.slice(n);
       word = parts.join('');
@@ -1945,9 +1984,6 @@ function drawAthenaeum(ctx: CanvasRenderingContext2D, books: ShareBook[], p: Pal
 
 type QuoteBlock = { h: number; draw: (x: number, y: number, align: 'left' | 'center') => void };
 
-const serif = (ctx: CanvasRenderingContext2D, size: number, italic = false) => {
-  ctx.font = `${italic ? 'italic ' : ''}400 ${size}px ${SERIF}`;
-};
 const spacing = (ctx: CanvasRenderingContext2D, px: number) => {
   if ('letterSpacing' in ctx) (ctx as any).letterSpacing = `${px}px`;
 };
@@ -1977,18 +2013,23 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, widthAt: (i: num
   return noWidow(lines, fits);
 }
 
-function quoteBlock(ctx: CanvasRenderingContext2D, text: string, style: QuoteStyle, tw: number, qs: number, p: Palette, max: number): QuoteBlock {
+function quoteBlock(ctx: CanvasRenderingContext2D, text: string, style: QuoteStyle, tw: number, qs: number, p: Palette, max: number, font: FontChoice): QuoteBlock {
+  const { family, body } = FONTS[font];
+  qs = Math.round(qs * body);
+  const face = (ctx: CanvasRenderingContext2D, size: number, italic = false) => {
+    ctx.font = `${italic ? 'italic ' : ''}400 ${size}px ${family}`;
+  };
   if (style === 'pull') {
     // Upright, larger and tighter, in quote marks, between two heavy rules.
     const size = Math.round(qs * 1.15), lh = size * 1.14, rule = Math.max(4, Math.round(qs * 0.1)), gap = Math.round(qs * 0.75);
-    serif(ctx, size);
-    const lines = wrapLines(ctx, `\u201c${text}\u201d`, () => tw, () => serif(ctx, size), (_i, s) => s, max);
+    face(ctx, size);
+    const lines = wrapLines(ctx, `\u201c${text}\u201d`, () => tw, () => face(ctx, size), (_i, s) => s, max);
     const h = rule + gap + lines.length * lh + gap * 0.8 + rule;
     return { h, draw: (x, y, align) => {
       ctx.fillStyle = p.text;
       const rx = align === 'center' ? x - tw / 2 : x;
       ctx.fillRect(rx, y, tw, rule);
-      serif(ctx, size);
+      face(ctx, size);
       ctx.textAlign = align;
       lines.forEach((l, i) => ctx.fillText(l, x, y + rule + gap + size * 0.8 + i * lh));
       ctx.fillRect(rx, y + h - rule, tw, rule);
@@ -2006,9 +2047,9 @@ function quoteBlock(ctx: CanvasRenderingContext2D, text: string, style: QuoteSty
       // Tall enough to reach from the first line's cap height to the last
       // spanned line's baseline.
       const capSize = Math.round(((span - 1) * lh + qs * 0.7) / 0.7);
-      serif(ctx, capSize);
+      face(ctx, capSize);
       const capW = ctx.measureText(cap).width + qs * 0.3;
-      const fontAt = (i: number) => { if (i === 0) { serif(ctx, sc); spacing(ctx, sc * 0.08); } else { serif(ctx, qs); spacing(ctx, 0); } };
+      const fontAt = (i: number) => { if (i === 0) { face(ctx, sc); spacing(ctx, sc * 0.08); } else { face(ctx, qs); spacing(ctx, 0); } };
       const lines = wrapLines(ctx, body, i => i < span ? tw - capW : tw, fontAt, (i, s) => i === 0 ? s.toUpperCase() : s, max);
       spacing(ctx, 0);
       return { capSize, capW, lines };
@@ -2017,11 +2058,11 @@ function quoteBlock(ctx: CanvasRenderingContext2D, text: string, style: QuoteSty
     if (L.lines.length < 3) { span = 2; L = lay(2); }
     // Too short to carry a drop cap: set plainly instead.
     if (L.lines.length < 2) {
-      serif(ctx, qs);
-      const lines = wrapLines(ctx, text, () => tw, () => serif(ctx, qs), (_i, s) => s, max);
+      face(ctx, qs);
+      const lines = wrapLines(ctx, text, () => tw, () => face(ctx, qs), (_i, s) => s, max);
       const h = qs * 0.95 + (lines.length - 1) * lh + qs * 0.3;
       return { h, draw: (x, y, align) => {
-        ctx.fillStyle = p.text; ctx.textAlign = align; serif(ctx, qs);
+        ctx.fillStyle = p.text; ctx.textAlign = align; face(ctx, qs);
         lines.forEach((l, i) => ctx.fillText(l, x, y + qs * 0.95 + i * lh));
       } };
     }
@@ -2032,10 +2073,10 @@ function quoteBlock(ctx: CanvasRenderingContext2D, text: string, style: QuoteSty
       const base = y + qs * 0.95;
       ctx.textAlign = 'left';
       ctx.fillStyle = p.text;
-      serif(ctx, L.capSize);
+      face(ctx, L.capSize);
       ctx.fillText(cap, left, base + (span - 1) * lh);
       L.lines.forEach((l, i) => {
-        if (i === 0) { serif(ctx, sc); spacing(ctx, sc * 0.08); } else { serif(ctx, qs); spacing(ctx, 0); }
+        if (i === 0) { face(ctx, sc); spacing(ctx, sc * 0.08); } else { face(ctx, qs); spacing(ctx, 0); }
         ctx.fillText(i === 0 ? l.toUpperCase() : l, left + (i < span ? L.capW : 0), base + i * lh);
       });
       spacing(ctx, 0);
@@ -2043,21 +2084,21 @@ function quoteBlock(ctx: CanvasRenderingContext2D, text: string, style: QuoteSty
   }
   // 'mark': italic, under a big pale quote mark that hangs off its top.
   const lh = qs * 1.3, M = Math.round(qs * 3.4);
-  serif(ctx, qs, true);
-  const lines = wrapLines(ctx, text, () => tw, () => serif(ctx, qs, true), (_i, s) => s, max);
+  face(ctx, qs, true);
+  const lines = wrapLines(ctx, text, () => tw, () => face(ctx, qs, true), (_i, s) => s, max);
   const top = M * 0.42;
   const h = top + qs * 0.95 + (lines.length - 1) * lh + qs * 0.3;
   return { h, draw: (x, y, align) => {
     ctx.save();
     ctx.globalAlpha = 0.22;
     ctx.fillStyle = p.text;
-    serif(ctx, M);
+    face(ctx, M);
     ctx.textAlign = align;
     ctx.fillText('\u201c', align === 'center' ? x : x - M * 0.06, y + M * 0.7);
     ctx.restore();
     ctx.fillStyle = p.text;
     ctx.textAlign = align;
-    serif(ctx, qs, true);
+    face(ctx, qs, true);
     lines.forEach((l, i) => ctx.fillText(l, x, y + top + qs * 0.95 + i * lh));
   } };
 }
@@ -2076,19 +2117,31 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
   // quote leads and the title steps down to sit with the author under it.
   const measure = (tw: number, ts: number, ss: number, maxSynLines: number) => {
     const tsz = quote ? Math.round(ts * 0.5) : ts;
-    { const df = display(o); setFont(ctx, Math.round(tsz * df.scale), df.family, df.weight); }
+    const df = display(o), dsz = Math.round(tsz * df.scale);
     const named = o.featureTitles !== false;
-    const title = named ? clampLines(ctx, book.title, tw, quote ? 2 : 3) : [];
-    setFont(ctx, ss, SANS);
+    // Stretched, a subtitle drops to a plain smaller line under the title.
+    const wide = named && stretches(o, book.title);
+    const cut = wide ? book.title.match(/^(.*?)(?:\s*:\s*|\s*;\s*(?=or\b)|\s+[\u2013\u2014]\s+)(.+)$/) : null;
+    setFont(ctx, dsz, df.family, df.weight);
+    let title = named ? clampLines(ctx, cut ? cut[1] : book.title, tw, quote ? 2 : 3) : [];
+    const st2: Stretched | null = wide ? stretch(title, capHeight(dsz) * STRETCH_CAP, tw) : null;
+    if (st2) title = st2.lines.map(l => l.chars.join(''));
+    const lineH = tsz * 1.08 * (st2 ? STRETCH_CAP : 1);
+    const subSize = Math.round(tsz * 0.55);
+    if (cut) setFont(ctx, subSize, df.family, 500);
+    const sub = cut ? clampLines(ctx, cut[2], tw, 2) : [];
+    const titleH = title.length * lineH + (sub.length ? 8 + sub.length * subSize * 1.3 : 0);
+    const sf = FONTS[o.synopsisFont], sss = Math.round(ss * sf.body);
+    setFont(ctx, sss, sf.family);
     const syn = synopsis ? clampText(ctx, synopsis, tw, maxSynLines) : [];
-    const q = quote ? quoteBlock(ctx, quote, o.quoteStyle, tw, ss, p, Math.max(1, maxSynLines)) : null;
+    const q = quote ? quoteBlock(ctx, quote, o.quoteStyle, tw, ss, p, Math.max(1, maxSynLines), o.quoteFont) : null;
     const as = named ? Math.round(large ? Math.max(30, ts * 0.46) : ts * 0.42) : 0;
     const st = rated ? Math.round(large ? Math.max(30, ts * 0.46) : ts * 0.42) : 0;
     // Without the title and author, whatever comes next takes their place.
     const qgap = q && (named || st || syn.length) ? Math.round(ss * 1.4) : 0;
     const stGap = named ? 20 : 0, synGap = named || st ? 44 : 0;
-    const h = (q ? q.h + qgap : 0) + (named ? title.length * tsz * 1.08 + 18 + as * 1.2 : 0) + (st ? stGap + st * 1.1 : 0) + (syn.length ? synGap + syn.length * ss * 1.5 : 0);
-    return { title, syn, q, qgap, ts: tsz, ss, as, st, h, named, stGap, synGap };
+    const h = (q ? q.h + qgap : 0) + (named ? titleH + 18 + as * 1.2 : 0) + (st ? stGap + st * 1.1 : 0) + (syn.length ? synGap + syn.length * ss * 1.5 : 0);
+    return { title, st2, lineH, sub, subSize, titleH, syn, q, qgap, ts: tsz, ss, as, st, h, named, stGap, synGap };
   };
 
   const drawText = (t: ReturnType<typeof measure>, x: number, y: number, align: 'left' | 'center') => {
@@ -2098,9 +2151,18 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
     ctx.textAlign = align;
     ctx.fillStyle = p.text;
     if (t.named) {
-      { const df = display(o); setFont(ctx, Math.round(t.ts * df.scale), df.family, df.weight); }
-      t.title.forEach((line, i) => ctx.fillText(line, x, y + t.ts * 0.85 + i * t.ts * 1.08));
-      y += t.title.length * t.ts * 1.08 + 18;
+      const df = display(o);
+      setFont(ctx, Math.round(t.ts * df.scale), df.family, df.weight);
+      if (t.st2) {
+        const { size, lines } = t.st2;
+        lines.forEach((l, i) => drawStretched(ctx, l, size, align === 'center' ? x - l.width / 2 : x, y + size + i * t.lineH));
+      } else t.title.forEach((line, i) => ctx.fillText(line, x, y + t.ts * 0.85 + i * t.lineH));
+      if (t.sub.length) {
+        setFont(ctx, t.subSize, df.family, 500);
+        const y0 = y + t.title.length * t.lineH + 8;
+        t.sub.forEach((line, i) => ctx.fillText(line, x, y0 + t.subSize + i * t.subSize * 1.3));
+      }
+      y += t.titleH + 18;
       setFont(ctx, t.as, SANS, 500);
       ctx.fillStyle = p.sub;
       if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '1px';
@@ -2118,7 +2180,8 @@ function drawFeature(ctx: CanvasRenderingContext2D, book: ShareBook, o: ShareOpt
     }
     if (t.syn.length) {
       y += t.synGap;
-      setFont(ctx, t.ss, SANS);
+      const sf = FONTS[o.synopsisFont];
+      setFont(ctx, Math.round(t.ss * sf.body), sf.family);
       ctx.fillStyle = p.text;
       t.syn.forEach((line, i) => ctx.fillText(line, x, y + t.ss * 1.0 + i * t.ss * 1.5));
     }
@@ -2280,22 +2343,26 @@ function fanOut(items: StackItem[], pose: FanPose, U: number) {
   });
 }
 
-// The titles in a run: Title – Author • Title – Author, the titles in the
-// serif and the authors in the sans (as on the feature slides), so each
-// entry stands apart without italics.
-type Run = { text: string; sans: boolean; sub: boolean };
+// The titles in a run: Title – Author • Title – Author, titles and authors each
+// in their own font (serif and sans unless changed), so each entry stands apart
+// without italics.
+type Run = { text: string; by: boolean; sub: boolean };
 function titleRuns(books: ShareBook[]): Run[][] {
   return books.map((b, i) => [
-    { text: b.title, sans: false, sub: false },
+    { text: b.title, by: false, sub: false },
     // The dash and the author's name stay together on one line.
-    ...(b.author ? [{ text: ` \u2013\u00a0${b.author.replace(/ /g, '\u00a0')}`, sans: true, sub: false }] : []),
-    ...(i < books.length - 1 ? [{ text: '  \u2022  ', sans: true, sub: true }] : []),
+    ...(b.author ? [{ text: ` \u2013\u00a0${b.author.replace(/ /g, '\u00a0')}`, by: true, sub: false }] : []),
+    ...(i < books.length - 1 ? [{ text: '  \u2022  ', by: true, sub: true }] : []),
   ]);
 }
 // Lays the runs out in centered lines, breaking between words.
-function layoutRuns(ctx: CanvasRenderingContext2D, entries: Run[][], size: number, maxW: number, large = false) {
+function layoutRuns(ctx: CanvasRenderingContext2D, entries: Run[][], size: number, maxW: number, o: ShareOptions) {
   type Piece = Run & { w: number };
-  const font = (r: Run) => { ctx.font = r.sans ? `400 ${Math.round(size * (large ? 0.88 : 0.8))}px ${SANS}` : `400 ${size}px ${SERIF}`; };
+  const t = FONTS[o.stackTitleFont], a = FONTS[o.stackAuthorFont];
+  const font = (r: Run) => {
+    if (r.by) setFont(ctx, Math.round(size * (o.largeText ? 0.88 : 0.8) * a.body), a.family);
+    else setFont(ctx, Math.round(size * t.head.scale), t.family, t.head.weight);
+  };
   const words: Piece[] = [];
   for (const e of entries) for (const r of e) {
     // Keep a bullet with the entry before it; split the rest into words.
@@ -2328,10 +2395,10 @@ function drawStack(ctx: CanvasRenderingContext2D, all: ShareBook[], o: ShareOpti
   const left = o.align === 'left';
   const entries = o.stackTitles ? titleRuns(books) : [];
   const large = !!o.largeText;
-  let size = o.size === 'story' ? (large ? 52 : 42) : large ? 40 : 30, L = layoutRuns(ctx, entries, size, box.w, large);
+  let size = o.size === 'story' ? (large ? 52 : 42) : large ? 40 : 30, L = layoutRuns(ctx, entries, size, box.w, o);
   // Large text never goes below 34; past that the list simply takes more lines.
   const minSize = large ? 34 : 22, maxLines = (o.size === 'story' ? 6 : 4) + (large ? 1 : 0);
-  while (entries.length && L.lines.length > maxLines && size > minSize) { size -= 2; L = layoutRuns(ctx, entries, size, box.w, large); }
+  while (entries.length && L.lines.length > maxLines && size > minSize) { size -= 2; L = layoutRuns(ctx, entries, size, box.w, o); }
   const lh = size * 1.45;
   const textH = entries.length ? L.lines.length * lh : 0;
   const gap = entries.length ? (o.size === 'story' ? 90 : 64) : 0;
