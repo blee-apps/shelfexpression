@@ -7,6 +7,9 @@ import { SITE as BUNDLED_SITE } from '../content/site';
 
 export type CoverInfo = { path: string | null; aspectRatio: number | null };
 export type NavLink = { label: string; href: string; current?: boolean };
+// "Follow me on" + a linked "Goodreads". Hidden when label or href is empty.
+export type SocialLink = { text: string; label: string; href: string };
+const NO_SOCIAL: SocialLink = { text: 'Follow me on', label: '', href: '' };
 
 // Site details a static site can change without a rebuild.
 export type StaticSiteSettings = {
@@ -16,6 +19,7 @@ export type StaticSiteSettings = {
   // `{count}` is replaced with the number of books.
   subtitle: string;
   nav: NavLink[];
+  social: SocialLink;
   // Whether the editor opens with the keystroke or 5 taps.
   editor: boolean;
 };
@@ -55,6 +59,8 @@ export const SITE = {
   title: staticSite?.title ?? BUNDLED_SITE.title,
   subtitle: staticSite ? (count: number) => fillCount(staticSite.subtitle, count) : BUNDLED_SITE.subtitle,
   nav: (staticSite?.nav ?? BUNDLED_SITE.nav) as NavLink[],
+  // Older site.ts files have no social link.
+  social: { ...NO_SOCIAL, ...((staticSite?.social ?? (BUNDLED_SITE as { social?: SocialLink }).social) || {}) } as SocialLink,
   // A static site has no GitHub repo to publish to. Otherwise an empty
   // github.repo means the repo this copy was built from.
   github: staticSite

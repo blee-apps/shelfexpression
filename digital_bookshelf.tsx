@@ -2292,7 +2292,18 @@ export default function App() {
             }}>
             {SITE.title}
           </h1>
-          <p className="text-lg text-gray-600 dark:text-neutral-400">{SITE.subtitle(BOOKS.length)}</p>
+          <div className="flex flex-col md:flex-row md:items-baseline md:justify-between gap-1 md:gap-8">
+            <p className="text-lg text-gray-600 dark:text-neutral-400">{SITE.subtitle(BOOKS.length)}</p>
+            {SITE.social.label && SITE.social.href && (
+              <p className="site-social-link text-sm text-gray-600 dark:text-neutral-400 md:text-right md:shrink-0">
+                {SITE.social.text && <>{SITE.social.text} </>}
+                <a href={SITE.social.href} target="_blank" rel="me noopener"
+                  className="text-gray-900 dark:text-neutral-100 underline decoration-gray-300 dark:decoration-neutral-600 underline-offset-4 hover:decoration-current transition-colors">
+                  {SITE.social.label}
+                </a>
+              </p>
+            )}
+          </div>
         </div>
 
         {/* ── Vitsoe-style physical bookshelf ───────────────────────────── */}

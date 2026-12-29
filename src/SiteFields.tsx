@@ -1,4 +1,4 @@
-// The site detail fields (name, link, heading, subtitle, menu). Shared by the
+// The site detail fields (name, link, heading, subtitle, social link, menu). Shared by the
 // Site details sheet and the Export site sheet, and remembered on this device,
 // so they're only typed once.
 import { Plus, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
@@ -15,6 +15,7 @@ export const siteDefaults = (): StaticSiteSettings => {
     title: saved?.title ?? SITE.title,
     subtitle: saved?.subtitle ?? subtitleTemplate(),
     nav: (saved?.nav ?? SITE.nav).map(l => ({ ...l })),
+    social: { ...SITE.social, ...(saved?.social || {}) },
     // Off unless you turned it on before.
     editor: saved?.editor ?? false,
   };
@@ -24,6 +25,7 @@ export const siteDefaults = (): StaticSiteSettings => {
 export const cleanSite = (s: StaticSiteSettings): StaticSiteSettings => ({
   ...s,
   name: s.name.trim(), url: s.url.trim(), title: s.title.trim(), subtitle: s.subtitle.trim(),
+  social: { text: s.social.text.trim(), label: s.social.label.trim(), href: s.social.href.trim() },
   nav: s.nav.filter(l => l.label.trim() && l.href.trim())
     .map(l => ({ label: l.label.trim(), href: l.href.trim(), ...(l.href.trim() === '/' ? { current: true } : {}) })),
 });
@@ -64,6 +66,14 @@ export function SiteFields({ value: s, onChange, bookCount }: {
     <label style={fieldLabel}>Line under the heading <span style={fieldHint}>({'{count}'} is the number of books)</span></label>
     <input value={s.subtitle} onChange={e => update({ subtitle: e.target.value })} style={fieldInput} />
     {s.subtitle.includes('{count}') && <div style={{ ...fieldHint, marginTop: 4 }}>{preview}</div>}
+
+    <label style={fieldLabel}>Social link <span style={fieldHint}>(optional: at the right of that line)</span></label>
+    <div className="site-social" style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+      <input value={s.social.text} onChange={e => update({ social: { ...s.social, text: e.target.value } })} style={{ ...fieldInput, flex: 1, minWidth: 0 }} placeholder="Follow me on" />
+      <input value={s.social.label} onChange={e => update({ social: { ...s.social, label: e.target.value } })} style={{ ...fieldInput, flex: 1, minWidth: 0 }} placeholder="Goodreads" />
+    </div>
+    <input value={s.social.href} onChange={e => update({ social: { ...s.social, href: e.target.value } })} style={fieldInput} placeholder="https://goodreads.com/you"
+      inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
 
     <label style={fieldLabel}>Menu links <span style={fieldHint}>(up to {MAX_LINKS}; none hides the menu)</span></label>
     {s.nav.map((l, i) => (

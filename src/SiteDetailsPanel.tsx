@@ -1,4 +1,4 @@
-// The Site details sheet: your site name, link, heading, subtitle and menu.
+// The Site details sheet: your site name, link, heading, subtitle, social link and menu.
 // Save puts them where the site reads them:
 // - on your computer (npm run dev): into content/site.ts
 // - on the live site: one commit to content/site.ts on GitHub

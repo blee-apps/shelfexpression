@@ -11,6 +11,10 @@ export const SITE = {
   // Line under the heading. `count` is the number of books on the shelf.
   subtitle: (count: number) => `${count} of the best books I\u2019ve read recently.`,
 
+  // A link at the far right of that line (under it on phones), e.g.
+  // "Follow me on Goodreads". Leave `label` or `href` empty to hide it.
+  social: { text: 'Follow me on', label: '', href: '' },
+
   // Links in the header menu. Leave the list empty to hide the menu.
   // Mark this page with `current: true` to show it as the page you're on.
   nav: [
